@@ -1,4 +1,39 @@
-const API_BASE_URL = "http://localhost:8000";
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// Turns a FastAPI error response into a readable message.
+async function fail(res: Response, fallback: string): Promise<never> {
+  let message = fallback;
+
+  try {
+    const body = await res.json();
+
+    if (typeof body.detail === "string") {
+      message = body.detail;
+    } else if (Array.isArray(body.detail) && body.detail.length > 0) {
+      message = body.detail
+        .map((d: { loc?: string[]; msg: string }) => {
+          const field = d.loc?.[d.loc.length - 1];
+          const msg = d.msg.replace(/^Value error, /, "");
+          return field && field !== "body" ? `${field}: ${msg}` : msg;
+        })
+        .join("; ");
+    }
+  } catch {
+    // Response had no JSON body. Keep the fallback message.
+  }
+
+  throw new ApiError(message, res.status);
+}
 
 export async function registerUser(data: {
   email: string;
@@ -12,7 +47,7 @@ export async function registerUser(data: {
     body: JSON.stringify(data),
   });
 
-  if (!res.ok) throw new Error("Registration failed");
+  if (!res.ok) await fail(res, "Registration failed");
 
   return res.json();
 }
@@ -31,7 +66,7 @@ export async function loginUser(email: string, password: string) {
     body: formData,
   });
 
-  if (!res.ok) throw new Error("Login failed");
+  if (!res.ok) await fail(res, "Login failed");
 
   return res.json();
 }
@@ -43,7 +78,7 @@ export async function getCurrentUser(token: string) {
     },
   });
 
-  if (!res.ok) throw new Error("Unauthorized");
+  if (!res.ok) await fail(res, "Unauthorized");
 
   return res.json();
 }
@@ -55,7 +90,7 @@ export async function getWorkouts(token: string) {
     },
   });
 
-  if (!res.ok) throw new Error("Failed to fetch workouts");
+  if (!res.ok) await fail(res, "Failed to fetch workouts");
 
   return res.json();
 }
@@ -79,7 +114,7 @@ export async function createWorkout(
     body: JSON.stringify(data),
   });
 
-  if (!res.ok) throw new Error("Failed to create workout");
+  if (!res.ok) await fail(res, "Failed to create workout");
 
   return res.json();
 }
@@ -104,7 +139,7 @@ export async function updateWorkout(
     body: JSON.stringify(data),
   });
 
-  if (!res.ok) throw new Error("Failed to update workout");
+  if (!res.ok) await fail(res, "Failed to update workout");
 
   return res.json();
 }
@@ -117,7 +152,7 @@ export async function deleteWorkout(token: string, workoutId: number) {
     },
   });
 
-  if (!res.ok) throw new Error("Failed to delete workout");
+  if (!res.ok) await fail(res, "Failed to delete workout");
 
   return res.json();
 }
@@ -129,7 +164,7 @@ export async function getGoals(token: string) {
     },
   });
 
-  if (!res.ok) throw new Error("Failed to fetch goals");
+  if (!res.ok) await fail(res, "Failed to fetch goals");
 
   return res.json();
 }
@@ -142,6 +177,9 @@ export async function createGoal(
     target_value: number;
     current_value?: number;
     unit: string;
+    tracking?: "manual" | "auto";
+    workout_type?: string;
+    start_date?: string;
   }
 ) {
   const res = await fetch(`${API_BASE_URL}/goals/`, {
@@ -153,7 +191,32 @@ export async function createGoal(
     body: JSON.stringify(data),
   });
 
-  if (!res.ok) throw new Error("Failed to create goal");
+  if (!res.ok) await fail(res, "Failed to create goal");
+
+  return res.json();
+}
+
+export async function updateGoal(
+  token: string,
+  goalId: number,
+  data: {
+    title?: string;
+    target_value?: number;
+    current_value?: number;
+    unit?: string;
+    workout_type?: string | null;
+  }
+) {
+  const res = await fetch(`${API_BASE_URL}/goals/${goalId}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(data),
+  });
+
+  if (!res.ok) await fail(res, "Failed to update goal");
 
   return res.json();
 }
@@ -166,7 +229,7 @@ export async function deleteGoal(token: string, goalId: number) {
     },
   });
 
-  if (!res.ok) throw new Error("Failed to delete goal");
+  if (!res.ok) await fail(res, "Failed to delete goal");
 
   return res.json();
 }
