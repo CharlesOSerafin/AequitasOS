@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from sqlalchemy import ( # type: ignore
     Column,
     Integer,
@@ -32,8 +34,11 @@ class Workout(Base):
 
     notes = Column(String(1000), nullable=True)
 
+    # Set in Python as well as in the database so every backend stores the
+    # same microsecond precision. Goal progress compares these timestamps.
     created_at = Column(
         DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
         server_default=func.now()
     )
 
