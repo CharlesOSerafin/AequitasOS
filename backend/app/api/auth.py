@@ -7,7 +7,7 @@ from app.schemas.user import UserCreate, UserRead
 from app.security.passwords import hash_password
 
 from fastapi.security import OAuth2PasswordRequestForm # type: ignore
-from app.security.passwords import verify_password
+from app.security.passwords import burn_verify_time, verify_password
 from app.security.jwt import create_access_token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -44,7 +44,8 @@ def login(
         User.email == form_data.username
     ).first()
 
-    if not user:
+    if user is None:
+        burn_verify_time(form_data.password)
         raise HTTPException(
             status_code=400,
             detail="Invalid credentials"
@@ -53,7 +54,7 @@ def login(
     if not verify_password(
         form_data.password,
         user.password_hash
-    ):
+    ) or not user.is_active:
         raise HTTPException(
             status_code=400,
             detail="Invalid credentials"

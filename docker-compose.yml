@@ -4,11 +4,13 @@ services:
     container_name: aequitas-db
     restart: always
     environment:
-      POSTGRES_USER: aequitas
-      POSTGRES_PASSWORD: strongpassword
-      POSTGRES_DB: aequitas
+      # Local development only. Override in a root .env file (see .env.example).
+      POSTGRES_USER: ${POSTGRES_USER:-aequitas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-strongpassword}
+      POSTGRES_DB: ${POSTGRES_DB:-aequitas}
     ports:
-      - "5432:5432"
+      # Bound to localhost so the database isn't reachable from your network.
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
