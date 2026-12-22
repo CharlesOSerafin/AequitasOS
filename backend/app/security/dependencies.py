@@ -16,6 +16,7 @@ def get_current_user(
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Invalid authentication credentials",
+        headers={"WWW-Authenticate": "Bearer"},
     )
 
     try:
@@ -35,7 +36,7 @@ def get_current_user(
 
     user = db.query(User).filter(User.email == email).first()
 
-    if user is None:
+    if user is None or not user.is_active:
         raise credentials_exception
 
     return user

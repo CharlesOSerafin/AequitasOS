@@ -12,6 +12,8 @@ _sqlite_path = os.path.join(tempfile.mkdtemp(), "aequitas_test.db")
 os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", f"sqlite:///{_sqlite_path}"
 )
+os.environ["SECRET_KEY"] = "test-only-secret-key-that-is-long-enough-1234"
+os.environ.setdefault("CORS_ORIGINS", "http://localhost:3001")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # type: ignore # noqa: E402
