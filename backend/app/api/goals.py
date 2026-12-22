@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status # type: ignore
 from sqlalchemy import func # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
-from app.db.session import SessionLocal
+from app.db.session import get_db
 from app.models.goal import Goal
 from app.models.user import User
 from app.models.workout import Workout
@@ -12,13 +12,6 @@ from app.schemas.goal import GoalCreate, GoalRead, GoalUpdate
 from app.security.dependencies import get_current_user
 
 router = APIRouter(prefix="/goals", tags=["goals"])
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 def calculate_progress(db: Session, goal: Goal) -> float:
@@ -131,7 +124,7 @@ def update_goal(
     for field in ("title", "target_value", "current_value", "unit"):
         if field in changes and changes[field] is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=422,
                 detail=f"{field} can't be empty"
             )
 
