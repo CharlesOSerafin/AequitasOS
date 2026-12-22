@@ -1,229 +1,112 @@
 # AequitasOS
 
-AequitasOS is a secure full-stack athlete training and analytics platform designed for endurance athletes, rowers, runners, cyclists, and strength-focused users.
+AequitasOS is a full-stack training log and analytics app for endurance and strength athletes. You log workouts, see your volume and training load over time, and set goals that fill in automatically from the workouts you log.
 
-Built as a portfolio-grade software engineering and cybersecurity project, AequitasOS combines secure authentication, workout tracking, analytics, and cloud-ready infrastructure into a modern training ecosystem.
-
----
-
-# Project Goals
-
-AequitasOS was designed to demonstrate:
-
-- Full-stack software engineering
-- Secure authentication and authorization
-- Backend API development
-- PostgreSQL database architecture
-- Modern frontend development with React/Next.js
-- Cybersecurity best practices
-- JWT authentication
-- Dockerized infrastructure
-- Analytics and performance visualization
-- Real-world usability for athletes
-- Production-style project organization
+It's also my portfolio project. I'm a college athlete and computer science student focused on software security, and I built it to be something I'd actually use for training and an example of how I build software.
 
 ---
 
-# Current Features
+## Features
 
-## Authentication & Security
+**Workouts**
+- Log rowing, running, biking, lifting, and recovery sessions with duration, distance, RPE (1 to 10), and notes
+- Edit and delete past workouts
+- Workout history, newest first
 
-- Secure user registration and login
-- JWT-based authentication
-- Protected API endpoints
+**Dashboard**
+- Totals for workouts, distance, training time, average RPE, and training load (duration × RPE)
+- Recent training load compared with your longer-term average
+- Charts for training load, distance volume, and the workout type breakdown
+
+The load and recovery numbers are simple app metrics. They aren't validated sports-science or medical assessments.
+
+**Goals**
+- Distance, time, training load, and strength goals with a progress bar
+- Distance, time, and load goals can track themselves. Progress is the sum of your workouts from the goal's start onward, optionally only one type (for example, only rowing).
+- Strength and other manual goals take a value you update yourself
+- Edit or delete any goal
+
+**Security**
 - Argon2 password hashing
-- OAuth2 password flow
-- Environment-based secret configuration
-- CORS protection
-
-## Backend
-
-- FastAPI REST API
-- PostgreSQL database integration
-- SQLAlchemy ORM models
-- Workout CRUD architecture
-- User-specific workout ownership
-- Pydantic validation schemas
-- Timestamped workout tracking
-
-## Frontend
-
-- Next.js App Router architecture
-- React + TypeScript frontend
-- Tailwind CSS UI
-- Login and registration flows
-- Protected dashboard routes
-- Local JWT session persistence
-- Responsive dashboard layout
-
-## Analytics
-
-- Workout history tracking
-- Total distance calculations
-- Training load calculations
-- Average RPE analytics
-- Training load visualization charts
-- Workout type distribution charts
-
-## Infrastructure
-
-- Docker-ready architecture
-- Environment configuration examples
-- GitHub-integrated workflow
-- Development Makefile
+- JWT auth through the OAuth2 password flow
+- Every workout and goal query is scoped to the logged-in user, and tests check it
+- Secrets come from the environment. The API refuses to start without a strong `SECRET_KEY`.
+- CORS restricted to configured frontend origins
+- Input validation on every write endpoint
 
 ---
 
-# Tech Stack
+## Tech stack
 
-## Frontend
-
-- Next.js
-- React
-- TypeScript
-- Tailwind CSS
-- Recharts
-
-## Backend
-
-- FastAPI
-- Python
-- SQLAlchemy
-- Pydantic
-- Uvicorn
-
-## Database
-
-- PostgreSQL
-
-## DevOps / Infrastructure
-
-- Docker
-- Docker Compose
-- GitHub
-
-## Security
-
-- JWT Authentication
-- Argon2 Password Hashing
-- OAuth2 Password Flow
+| Layer | Tools |
+| --- | --- |
+| Frontend | Next.js (App Router), React, TypeScript, Tailwind CSS, Recharts |
+| Backend | Python, FastAPI, SQLAlchemy, Pydantic, Alembic, Uvicorn |
+| Database | PostgreSQL 16 (Docker Compose for local development) |
+| Auth | JWT (python-jose), Argon2 (passlib) |
+| Testing and CI | pytest, GitHub Actions |
 
 ---
 
-# Project Structure
+## Getting started
 
-```text
-AequitasOS/
-│
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── db/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── security/
-│   │   └── main.py
-│   └── requirements.txt
-│
-├── frontend/
-│   ├── app/
-│   ├── lib/
-│   ├── public/
-│   └── package.json
-│
-├── docker-compose.yml
-├── Makefile
-├── .env.example
-└── README.md
-```
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), Python 3.10 or newer, Node.js 20 or newer, and Git.
 
----
-
-# Planned Features
-
-## Training Features
-
-- Workout creation UI
-- Rowing/running/cycling/lifting support
-- Training load calculations
-- Fatigue and recovery metrics
-- Goal planning system
-- Weekly training summaries
-- Workout history
-- PR detection
-
-## Analytics
-
-- Weekly volume trends
-- Performance dashboards
-- Progress graphs
-- Recovery analytics
-- Volume tracking
-- Intensity distribution analysis
-- Rolling averages
-- Fatigue scoring
-- Performance forecasting
-
-## Security & Infrastructure
-
-- Refresh token rotation
-- Rate limiting
-- Audit logging
-- Role-based access control
-- HTTPS deployment
-- CI/CD pipeline
-- Cloud deployment
-
-## Future Integrations
-
-- Garmin API integration
-- Strava integration
-- Concept2 rowing data sync
-- Wearable device support
-
----
-
-# Local Development Setup
-
-## Clone Repository
+### 1. Clone
 
 ```bash
 git clone https://github.com/CharlesOSerafin/AequitasOS.git
 cd AequitasOS
 ```
 
----
+### 2. Start the database
 
-# Backend Setup
+```bash
+docker compose up -d
+```
+
+This runs Postgres 16 on `localhost:5432` with the user, password, and database all set to `aequitas`/`strongpassword`/`aequitas`. To change them, copy `.env.example` to `.env` in the repo root and edit it before the first start.
+
+### 3. Set up the backend
 
 ```bash
 cd backend
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+python -m venv venv
 ```
 
-Run backend:
+Activate the virtual environment:
+
+| macOS / Linux | Windows (PowerShell) |
+| --- | --- |
+| `source venv/bin/activate` | `venv\Scripts\Activate.ps1` |
+
+Then install the dependencies and create your config file:
 
 ```bash
+pip install -r requirements-dev.txt
+cp .env.example .env          # Windows: copy .env.example .env
+```
+
+Generate a secret key and paste it into `backend/.env` as `SECRET_KEY=...`:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Create the database tables, then start the API:
+
+```bash
+python -m alembic upgrade head
 python -m uvicorn app.main:app --reload
 ```
 
-Backend available at:
+- API: http://localhost:8000
+- Interactive docs: http://localhost:8000/docs
+- Health check: http://localhost:8000/health
 
-```text
-http://127.0.0.1:8000
-```
+### 4. Start the frontend
 
-Swagger docs:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
----
-
-# Frontend Setup
+In a second terminal:
 
 ```bash
 cd frontend
@@ -231,113 +114,134 @@ npm install
 npm run dev -- --port 3001
 ```
 
-Frontend available at:
+Open http://localhost:3001, register an account, and log in.
 
-```text
-http://localhost:3001
+The frontend calls `http://localhost:8000` by default. To point it at another backend, copy `frontend/.env.example` to `frontend/.env.local` and set `NEXT_PUBLIC_API_BASE_URL`.
+
+### Makefile shortcuts (macOS / Linux)
+
+```bash
+make db-up        # start Postgres
+make migrate      # apply migrations
+make backend      # run the API
+make frontend     # run the frontend
+make test         # run the backend tests
 ```
 
 ---
 
-# Authentication Flow
+## Running the tests
 
-1. User registers account
-2. Password securely hashed with Argon2
-3. User logs in
-4. FastAPI generates JWT token
-5. Frontend stores token
-6. Protected endpoints validate JWT
-7. User accesses secure workout data
+```bash
+cd backend
+python -m pytest
+```
 
----
+The tests use a temporary SQLite database, so they need no setup. To run them against Postgres, point `TEST_DATABASE_URL` at a **separate, empty** database, because the tests delete every row between cases:
 
-# Why This Project Exists
+```bash
+TEST_DATABASE_URL=postgresql://aequitas:strongpassword@localhost:5432/aequitas_test python -m pytest
+```
 
-As a college athlete and computer science student focused on software security, I wanted to build a real-world application that combines:
-
-- Cybersecurity
-- Full-stack engineering
-- Data analytics
-- Athlete performance tracking
-- Modern software architecture
-
-AequitasOS is intended to be both:
-
-1. A genuinely useful daily training platform
-2. A professional portfolio project demonstrating modern engineering practices
+On every push and pull request, GitHub Actions applies all migrations to a fresh Postgres database and runs the tests there. It also type checks, lints, and builds the frontend.
 
 ---
 
-# Engineering Focus
+## Configuration
 
-AequitasOS is intentionally designed as a production-style engineering project rather than a tutorial CRUD application.
+Backend settings live in `backend/.env` (see `backend/.env.example`):
 
-Key engineering priorities include:
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `SECRET_KEY` | yes | none | Signs login tokens. At least 32 characters. |
+| `DATABASE_URL` | no | local Docker database | Postgres connection string |
+| `ALGORITHM` | no | `HS256` | JWT signing algorithm |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | no | `60` | How long a login lasts |
+| `CORS_ORIGINS` | no | `http://localhost:3001,http://127.0.0.1:3001` | Frontend origins allowed to call the API |
+| `ENABLE_API_DOCS` | no | `true` | Set `false` in production to hide `/docs` |
 
-- Secure authentication architecture
-- Scalable backend organization
-- Clean API separation
-- Typed frontend/backend communication
-- Modern React state management
-- Database normalization
-- Analytics computation pipelines
-- Visualization systems
-- Infrastructure portability
-- Real-world usability
-
-The project emphasizes both:
-
-- software engineering quality
-- practical value for endurance athletes
+Never commit a `.env` file. Only the `.env.example` files belong in Git.
 
 ---
 
-# Development Status
+## API
 
-## Current Phase
+All routes except register, login, `/`, and `/health` need an `Authorization: Bearer <token>` header.
 
-Analytics & Performance Platform Development
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/auth/register` | Create an account (JSON: `email`, `password`, optional `first_name`, `last_name`) |
+| POST | `/auth/login` | Log in (form fields `username` = email, `password`). Returns `access_token`. |
+| GET | `/me` | Current user |
+| GET | `/workouts/` | List your workouts |
+| POST | `/workouts/` | Log a workout |
+| PUT | `/workouts/{id}` | Replace a workout |
+| DELETE | `/workouts/{id}` | Delete a workout |
+| GET | `/goals/` | List your goals with current progress |
+| POST | `/goals/` | Create a goal (`tracking`: `manual` or `auto`) |
+| PATCH | `/goals/{id}` | Edit a goal's title, target, progress, or unit |
+| DELETE | `/goals/{id}` | Delete a goal |
+| GET | `/health` | API and database status |
 
-### Completed
-
-- Repository architecture
-- FastAPI backend
-- PostgreSQL integration
-- JWT authentication
-- Secure registration/login
-- Protected API routes
-- Frontend authentication flow
-- Workout logging system
-- Workout history dashboard
-- Analytics summary cards
-- Training load calculations
-- Interactive Recharts visualizations
-- Workout type analytics
-- Docker-ready configuration
-- Professional development tooling
-
-### In Progress
-
-- Weekly volume analytics
-- Rolling training metrics
-- Advanced data visualization
-- Recovery/fatigue calculations
-- Dashboard refinement
-- Mobile responsiveness
-
-### Planned
-
-- Garmin/Strava integration
-- Cloud deployment
-- CI/CD pipeline
-- AI coaching insights
-- Team/coach dashboards
-- Athlete goal planning
-- Recovery scoring engine
-- Performance forecasting
+Full request and response schemas are at `/docs` while the backend is running.
 
 ---
 
-# License
+## Project structure
 
-This project is currently under active personal development.
+```text
+AequitasOS/
+├── backend/
+│   ├── alembic/              database migrations
+│   ├── app/
+│   │   ├── api/              route handlers (auth, workouts, goals)
+│   │   ├── core/config.py    settings from the environment
+│   │   ├── db/session.py     database engine and sessions
+│   │   ├── models/           SQLAlchemy tables
+│   │   ├── schemas/          Pydantic request and response models
+│   │   ├── security/         JWT, password hashing, current-user dependency
+│   │   └── main.py           FastAPI app, CORS, routers
+│   ├── tests/                pytest suite
+│   ├── requirements.txt
+│   └── requirements-dev.txt
+├── frontend/
+│   ├── app/                  pages: login, register, dashboard
+│   ├── lib/api.ts            API client
+│   └── package.json
+├── .github/workflows/ci.yml
+├── docker-compose.yml
+└── Makefile
+```
+
+---
+
+## Troubleshooting
+
+**`RuntimeError: SECRET_KEY is not set`.** Create `backend/.env` from `backend/.env.example` and add a key (see step 3).
+
+**`connection refused` on port 5432.** The database isn't running. Start Docker Desktop, then run `docker compose up -d` from the repo root. `docker ps` should list `aequitas-db`.
+
+**`Could not import module "app.main"`.** Uvicorn was started from the wrong folder. Run it from `backend/`.
+
+**`alembic: command not found`.** Run it through Python with the venv active: `python -m alembic upgrade head`.
+
+**A database error about missing columns** (for example `goals.tracking`). Your database is behind the code. Run `python -m alembic upgrade head`. Check where you are with `python -m alembic current`.
+
+**Hydration warning in the browser console mentioning `data-gr-ext-installed`.** A browser extension (Grammarly) changed the page before React loaded. It's harmless. Disable the extension or use a private window to confirm.
+
+**The frontend can't reach the API.** Check that the backend is running on port 8000 and that the frontend's origin is in `CORS_ORIGINS`.
+
+---
+
+## Roadmap
+
+- Rate limiting on login, and a decision on token storage before public launch
+- Deployment
+- Strava, Garmin, and Concept2 imports
+- Weekly summaries, PR detection, and better recovery analytics
+
+---
+
+## License
+
+All rights reserved for now. The project is under active personal development.
