@@ -103,6 +103,7 @@ export async function createWorkout(
     distance_meters?: number;
     intensity_rpe?: number;
     notes?: string;
+    workout_date?: string;
   }
 ) {
   const res = await fetch(`${API_BASE_URL}/workouts/`, {
@@ -128,6 +129,7 @@ export async function updateWorkout(
     distance_meters?: number;
     intensity_rpe?: number;
     notes?: string;
+    workout_date?: string;
   }
 ) {
   const res = await fetch(`${API_BASE_URL}/workouts/${workoutId}`, {
@@ -205,6 +207,7 @@ export async function updateGoal(
     current_value?: number;
     unit?: string;
     workout_type?: string | null;
+    start_date?: string;
   }
 ) {
   const res = await fetch(`${API_BASE_URL}/goals/${goalId}`, {
