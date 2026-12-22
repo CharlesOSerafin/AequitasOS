@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status # type: ignore
@@ -24,6 +25,7 @@ def create_workout(
         distance_meters=workout_data.distance_meters,
         intensity_rpe=workout_data.intensity_rpe,
         notes=workout_data.notes,
+        workout_date=workout_data.workout_date or datetime.now(timezone.utc).date(),
     )
 
     db.add(workout)
@@ -39,7 +41,9 @@ def get_workouts(
 ):
     return db.query(Workout).filter(
         Workout.user_id == current_user.id
-    ).order_by(Workout.created_at.desc()).all()
+    ).order_by(
+        Workout.workout_date.desc(), Workout.created_at.desc(), Workout.id.desc()
+    ).all()
 
 @router.put("/{workout_id}", response_model=WorkoutRead)
 def update_workout(
@@ -64,6 +68,8 @@ def update_workout(
     workout.distance_meters = workout_data.distance_meters
     workout.intensity_rpe = workout_data.intensity_rpe
     workout.notes = workout_data.notes
+    if workout_data.workout_date is not None:
+        workout.workout_date = workout_data.workout_date
 
     db.commit()
     db.refresh(workout)

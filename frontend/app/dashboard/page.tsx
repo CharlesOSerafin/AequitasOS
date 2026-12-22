@@ -15,6 +15,14 @@ import {
   updateWorkout,
 } from "@/lib/api";
 
+import {
+  formatDate,
+  summarizeLoad,
+  toDateString,
+  weeklyTotals,
+  workoutLoad,
+} from "@/lib/training";
+
 import { useRouter } from "next/navigation";
 
 import {
@@ -24,13 +32,8 @@ import {
   XAxis,
   YAxis,
   Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-  LineChart,
-  Line,
   CartesianGrid,
+  LabelList,
 } from "recharts";
 
 type User = {
@@ -45,6 +48,7 @@ type Workout = {
   distance_meters?: number;
   intensity_rpe?: number;
   notes?: string;
+  workout_date: string;
   created_at: string;
 };
 
@@ -57,6 +61,7 @@ type Goal = {
   unit: string;
   tracking: "manual" | "auto";
   workout_type?: string | null;
+  start_date?: string | null;
   created_at: string;
 };
 
@@ -69,6 +74,18 @@ const AUTO_TRACK_UNITS: Record<string, string> = {
   load: "load",
 };
 
+const CHART_BLUE = "#257de0";
+
+// Newest training day first, like the API returns them.
+function sortWorkouts(workouts: Workout[]): Workout[] {
+  return [...workouts].sort(
+    (a, b) =>
+      b.workout_date.localeCompare(a.workout_date) ||
+      b.created_at.localeCompare(a.created_at) ||
+      b.id - a.id
+  );
+}
+
 export default function DashboardPage() {
   const router = useRouter();
 
@@ -76,11 +93,16 @@ export default function DashboardPage() {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
 
+  // Set in the browser after loading, since the server's day can differ.
+  const [today, setToday] = useState("");
+
   const [workoutType, setWorkoutType] = useState("rowing");
   const [durationMinutes, setDurationMinutes] = useState("");
   const [distanceMeters, setDistanceMeters] = useState("");
   const [intensityRpe, setIntensityRpe] = useState("");
   const [notes, setNotes] = useState("");
+  // Empty means today.
+  const [workoutDate, setWorkoutDate] = useState("");
 
   const [goalType, setGoalType] = useState("distance");
   const [goalTitle, setGoalTitle] = useState("");
@@ -89,12 +111,15 @@ export default function DashboardPage() {
   const [goalUnit, setGoalUnit] = useState("meters");
   const [goalAutoTrack, setGoalAutoTrack] = useState(true);
   const [goalWorkoutType, setGoalWorkoutType] = useState("");
+  // Empty means today.
+  const [goalStartDate, setGoalStartDate] = useState("");
 
   const [editingGoalId, setEditingGoalId] = useState<number | null>(null);
   const [editGoalTitle, setEditGoalTitle] = useState("");
   const [editGoalTarget, setEditGoalTarget] = useState("");
   const [editGoalCurrent, setEditGoalCurrent] = useState("");
   const [editGoalUnit, setEditGoalUnit] = useState("");
+  const [editGoalStart, setEditGoalStart] = useState("");
 
   const [error, setError] = useState("");
 
@@ -107,11 +132,7 @@ export default function DashboardPage() {
   const [editDistanceMeters, setEditDistanceMeters] = useState("");
   const [editIntensityRpe, setEditIntensityRpe] = useState("");
   const [editNotes, setEditNotes] = useState("");
-
-  const workoutLoads = workouts.map((workout) => ({
-    ...workout,
-    load: workout.duration_minutes * (workout.intensity_rpe || 1),
-  }));
+  const [editWorkoutDate, setEditWorkoutDate] = useState("");
 
   const totalWorkouts = workouts.length;
 
@@ -135,59 +156,22 @@ export default function DashboardPage() {
         ) / rpeWorkouts.length
       : 0;
 
-  const trainingLoad = workoutLoads.reduce(
-    (sum, workout) => sum + workout.load,
+  const trainingLoad = workouts.reduce(
+    (sum, workout) => sum + workoutLoad(workout),
     0
   );
 
-  const recentLoad = workoutLoads
-    .slice(0, 7)
-    .reduce((sum, workout) => sum + workout.load, 0);
+  const loadSummary = today ? summarizeLoad(workouts, today) : null;
+  const weeks = today ? weeklyTotals(workouts, today) : [];
 
-  const averageWorkoutLoad =
-    workoutLoads.length > 0 ? trainingLoad / workoutLoads.length : 0;
-
-  const fatigueScore =
-    averageWorkoutLoad > 0 ? recentLoad / averageWorkoutLoad : 0;
-
-  const recoveryStatus =
-    fatigueScore < 5 ? "Fresh" : fatigueScore < 9 ? "Balanced" : "Fatigued";
-
-  const workoutChartData = workoutLoads.map((workout, index) => ({
-    name: `${index + 1}`,
-    load: workout.load,
-  }));
-
-  const workoutTypeData = Object.values(
+  const workoutTypeData = Object.entries(
     workouts.reduce((acc, workout) => {
-      if (!acc[workout.workout_type]) {
-        acc[workout.workout_type] = {
-          name: workout.workout_type,
-          value: 0,
-        };
-      }
-
-      acc[workout.workout_type].value += 1;
+      acc[workout.workout_type] = (acc[workout.workout_type] || 0) + 1;
       return acc;
-    }, {} as Record<string, { name: string; value: number }>)
-  );
-
-  const weeklyVolumeData = Object.values(
-    workouts.reduce((acc, workout) => {
-      const date = new Date(workout.created_at);
-      const weekLabel = `${date.getMonth() + 1}/${date.getDate()}`;
-
-      if (!acc[weekLabel]) {
-        acc[weekLabel] = {
-          week: weekLabel,
-          distanceKm: 0,
-        };
-      }
-
-      acc[weekLabel].distanceKm += (workout.distance_meters || 0) / 1000;
-      return acc;
-    }, {} as Record<string, { week: string; distanceKm: number }>)
-  );
+    }, {} as Record<string, number>)
+  )
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count);
 
   useEffect(() => {
     async function loadDashboard() {
@@ -201,6 +185,7 @@ export default function DashboardPage() {
       try {
         const userData = await getCurrentUser(token);
         setUser(userData);
+        setToday(toDateString(new Date()));
       } catch (err) {
         // Only a rejected token sends the user back to login. A network
         // error or server error leaves them signed in with a message.
@@ -228,6 +213,13 @@ export default function DashboardPage() {
 
     loadDashboard();
   }, [router]);
+
+  // Keep "today" right when the page is left open overnight.
+  useEffect(() => {
+    const update = () => setToday(toDateString(new Date()));
+    window.addEventListener("focus", update);
+    return () => window.removeEventListener("focus", update);
+  }, []);
 
   function errorMessage(err: unknown) {
     return err instanceof Error ? err.message : "Something went wrong";
@@ -280,6 +272,7 @@ export default function DashboardPage() {
         distance_meters: distanceMeters ? Number(distanceMeters) : undefined,
         intensity_rpe: intensityRpe ? Number(intensityRpe) : undefined,
         notes: notes || undefined,
+        workout_date: workoutDate || toDateString(new Date()),
       });
       await refreshGoals(token);
       return created;
@@ -287,12 +280,13 @@ export default function DashboardPage() {
 
     if (!newWorkout) return;
 
-    setWorkouts([newWorkout, ...workouts]);
+    setWorkouts(sortWorkouts([newWorkout, ...workouts]));
 
     setDurationMinutes("");
     setDistanceMeters("");
     setIntensityRpe("");
     setNotes("");
+    setWorkoutDate("");
   }
 
   async function handleCreateGoal(e: React.FormEvent) {
@@ -306,7 +300,10 @@ export default function DashboardPage() {
         unit: goalIsAuto ? AUTO_TRACK_UNITS[goalType] : goalUnit,
         tracking: goalIsAuto ? "auto" : "manual",
         ...(goalIsAuto
-          ? { workout_type: goalWorkoutType || undefined }
+          ? {
+              workout_type: goalWorkoutType || undefined,
+              start_date: goalStartDate || toDateString(new Date()),
+            }
           : { current_value: goalCurrentValue ? Number(goalCurrentValue) : 0 }),
       })
     );
@@ -318,6 +315,7 @@ export default function DashboardPage() {
     setGoalTitle("");
     setGoalTargetValue("");
     setGoalCurrentValue("");
+    setGoalStartDate("");
   }
 
   function startEditingGoal(goal: Goal) {
@@ -326,6 +324,7 @@ export default function DashboardPage() {
     setEditGoalTarget(String(goal.target_value));
     setEditGoalCurrent(String(goal.current_value));
     setEditGoalUnit(goal.unit);
+    setEditGoalStart(goal.start_date || "");
   }
 
   async function handleUpdateGoal(goal: Goal) {
@@ -335,7 +334,9 @@ export default function DashboardPage() {
         target_value: Number(editGoalTarget),
         ...(goal.tracking === "manual"
           ? { current_value: Number(editGoalCurrent), unit: editGoalUnit }
-          : {}),
+          : editGoalStart
+            ? { start_date: editGoalStart }
+            : {}),
       })
     );
 
@@ -376,6 +377,7 @@ export default function DashboardPage() {
       workout.intensity_rpe ? String(workout.intensity_rpe) : ""
     );
     setEditNotes(workout.notes || "");
+    setEditWorkoutDate(workout.workout_date);
   }
 
   function cancelEditing() {
@@ -385,6 +387,7 @@ export default function DashboardPage() {
     setEditDistanceMeters("");
     setEditIntensityRpe("");
     setEditNotes("");
+    setEditWorkoutDate("");
   }
 
   async function handleUpdateWorkout(workoutId: number) {
@@ -397,6 +400,7 @@ export default function DashboardPage() {
           : undefined,
         intensity_rpe: editIntensityRpe ? Number(editIntensityRpe) : undefined,
         notes: editNotes || undefined,
+        workout_date: editWorkoutDate || undefined,
       });
       await refreshGoals(token);
       return updated;
@@ -405,8 +409,10 @@ export default function DashboardPage() {
     if (!updatedWorkout) return;
 
     setWorkouts(
-      workouts.map((workout) =>
-        workout.id === workoutId ? updatedWorkout : workout
+      sortWorkouts(
+        workouts.map((workout) =>
+          workout.id === workoutId ? updatedWorkout : workout
+        )
       )
     );
 
@@ -478,21 +484,44 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        <section className="grid gap-4 md:grid-cols-3">
-          <div className="bg-white border rounded-xl p-5">
-            <p className="text-sm text-gray-500">Recent Load</p>
-            <p className="text-2xl font-bold">{recentLoad.toFixed(0)}</p>
+        <section className="space-y-2">
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="bg-white border rounded-xl p-5">
+              <p className="text-sm text-gray-500">Load, Last 7 Days</p>
+              <p className="text-2xl font-bold">
+                {loadSummary ? loadSummary.last7.toFixed(0) : "–"}
+              </p>
+            </div>
+
+            <div className="bg-white border rounded-xl p-5">
+              <p className="text-sm text-gray-500">
+                Average Week, Last 28 Days
+              </p>
+              <p className="text-2xl font-bold">
+                {loadSummary?.averageWeek != null
+                  ? loadSummary.averageWeek.toFixed(0)
+                  : "–"}
+              </p>
+            </div>
+
+            <div className="bg-white border rounded-xl p-5">
+              <p className="text-sm text-gray-500">Last 7 Days vs Average</p>
+              <p className="text-2xl font-bold">
+                {loadSummary ? loadSummary.status : "–"}
+              </p>
+              {loadSummary?.changePercent != null && (
+                <p className="text-sm text-gray-500">
+                  {loadSummary.changePercent >= 0 ? "+" : "−"}
+                  {Math.abs(loadSummary.changePercent).toFixed(0)}%
+                </p>
+              )}
+            </div>
           </div>
 
-          <div className="bg-white border rounded-xl p-5">
-            <p className="text-sm text-gray-500">Fatigue Score</p>
-            <p className="text-2xl font-bold">{fatigueScore.toFixed(1)}</p>
-          </div>
-
-          <div className="bg-white border rounded-xl p-5">
-            <p className="text-sm text-gray-500">Recovery Status</p>
-            <p className="text-2xl font-bold">{recoveryStatus}</p>
-          </div>
+          <p className="text-sm text-gray-500">
+            Load is minutes × RPE. Workouts without an RPE count as RPE 1. This
+            compares your own numbers and isn&apos;t medical advice.
+          </p>
         </section>
 
         <section className="bg-white border rounded-xl p-6 space-y-4">
@@ -529,7 +558,7 @@ export default function DashboardPage() {
                   checked={goalAutoTrack}
                   onChange={(e) => setGoalAutoTrack(e.target.checked)}
                 />
-                Track progress automatically from workouts I log from now on
+                Track progress automatically from my workouts
               </label>
             )}
 
@@ -549,18 +578,29 @@ export default function DashboardPage() {
             />
 
             {goalIsAuto ? (
-              <select
-                className="border p-3 rounded"
-                value={goalWorkoutType}
-                onChange={(e) => setGoalWorkoutType(e.target.value)}
-              >
-                <option value="">Count all workout types</option>
-                {WORKOUT_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    Only {type}
-                  </option>
-                ))}
-              </select>
+              <>
+                <select
+                  className="border p-3 rounded"
+                  value={goalWorkoutType}
+                  onChange={(e) => setGoalWorkoutType(e.target.value)}
+                >
+                  <option value="">Count all workout types</option>
+                  {WORKOUT_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      Only {type}
+                    </option>
+                  ))}
+                </select>
+                <label className="flex items-center gap-3 md:col-span-2 text-gray-700">
+                  Count workouts from
+                  <input
+                    className="border p-3 rounded"
+                    type="date"
+                    value={goalStartDate || today}
+                    onChange={(e) => setGoalStartDate(e.target.value)}
+                  />
+                </label>
+              </>
             ) : (
               <>
                 <input
@@ -649,6 +689,18 @@ export default function DashboardPage() {
                       </>
                     )}
 
+                    {goal.tracking === "auto" && (
+                      <label className="flex items-center gap-3 text-gray-700">
+                        Count workouts from
+                        <input
+                          className="border p-3 rounded"
+                          type="date"
+                          value={editGoalStart}
+                          onChange={(e) => setEditGoalStart(e.target.value)}
+                        />
+                      </label>
+                    )}
+
                     <div className="flex gap-3">
                       <button
                         onClick={() => handleUpdateGoal(goal)}
@@ -678,7 +730,11 @@ export default function DashboardPage() {
                       <p className="text-sm text-gray-500 capitalize">
                         {goal.goal_type}
                         {goal.tracking === "auto" &&
-                          ` · from ${goal.workout_type || "all"} workouts`}
+                          ` · from ${goal.workout_type || "all"} workouts${
+                            goal.start_date
+                              ? ` since ${formatDate(goal.start_date)}`
+                              : ""
+                          }`}
                       </p>
 
                       <h3 className="text-lg font-semibold">
@@ -743,6 +799,17 @@ export default function DashboardPage() {
               <option value="recovery">Recovery</option>
             </select>
 
+            <label className="flex items-center gap-3 text-gray-700">
+              Date
+              <input
+                className="border p-3 rounded flex-1"
+                type="date"
+                max={today || undefined}
+                value={workoutDate || today}
+                onChange={(e) => setWorkoutDate(e.target.value)}
+              />
+            </label>
+
             <input
               className="border p-3 rounded"
               type="number"
@@ -789,59 +856,110 @@ export default function DashboardPage() {
         </section>
 
         <section className="bg-white border rounded-xl p-6 space-y-4">
-          <h2 className="text-xl font-semibold">Training Load Trend</h2>
-
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={workoutChartData}>
-                <XAxis dataKey="name" />
-                <YAxis />
-                <Tooltip />
-                <Bar dataKey="load" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+          <div>
+            <h2 className="text-xl font-semibold">Weekly Training Load</h2>
+            <p className="text-sm text-gray-500">
+              Weeks start on Monday. The last bar is this week so far.
+            </p>
           </div>
+
+          {weeks.length === 0 ? (
+            <p className="text-gray-600">No workouts logged yet.</p>
+          ) : (
+            <div className="h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={weeks}>
+                  <CartesianGrid vertical={false} stroke="#e5e7eb" />
+                  <XAxis dataKey="week" tickLine={false} />
+                  <YAxis tickLine={false} axisLine={false} />
+                  <Tooltip
+                    cursor={{ fill: "#f3f4f6" }}
+                    labelFormatter={(week) => `Week of ${week}`}
+                    formatter={(value) => [Number(value).toFixed(0), "Load"]}
+                  />
+                  <Bar
+                    dataKey="load"
+                    fill={CHART_BLUE}
+                    maxBarSize={24}
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </section>
 
         <section className="bg-white border rounded-xl p-6 space-y-4">
-          <h2 className="text-xl font-semibold">Weekly Volume Trend</h2>
-
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={weeklyVolumeData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="week" />
-                <YAxis />
-                <Tooltip />
-                <Line type="monotone" dataKey="distanceKm" strokeWidth={3} />
-              </LineChart>
-            </ResponsiveContainer>
+          <div>
+            <h2 className="text-xl font-semibold">Weekly Distance (km)</h2>
+            <p className="text-sm text-gray-500">
+              Weeks start on Monday. The last bar is this week so far.
+            </p>
           </div>
+
+          {weeks.length === 0 ? (
+            <p className="text-gray-600">No workouts logged yet.</p>
+          ) : (
+            <div className="h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={weeks}>
+                  <CartesianGrid vertical={false} stroke="#e5e7eb" />
+                  <XAxis dataKey="week" tickLine={false} />
+                  <YAxis tickLine={false} axisLine={false} />
+                  <Tooltip
+                    cursor={{ fill: "#f3f4f6" }}
+                    labelFormatter={(week) => `Week of ${week}`}
+                    formatter={(value) => [`${Number(value).toFixed(1)} km`, "Distance"]}
+                  />
+                  <Bar
+                    dataKey="distanceKm"
+                    fill={CHART_BLUE}
+                    maxBarSize={24}
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </section>
 
         <section className="bg-white border rounded-xl p-6 space-y-4">
-          <h2 className="text-xl font-semibold">Workout Type Breakdown</h2>
+          <h2 className="text-xl font-semibold">Workouts by Type</h2>
 
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
+          {workoutTypeData.length === 0 ? (
+            <p className="text-gray-600">No workouts logged yet.</p>
+          ) : (
+            <div style={{ height: workoutTypeData.length * 44 + 10 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
                   data={workoutTypeData}
-                  dataKey="value"
-                  nameKey="name"
-                  outerRadius={100}
-                  label
+                  layout="vertical"
+                  margin={{ right: 40 }}
                 >
-                  {workoutTypeData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} />
-                  ))}
-                </Pie>
-
-                <Tooltip />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
+                  <XAxis type="number" hide />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={80}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: "#f3f4f6" }}
+                    formatter={(value) => [value, "Workouts"]}
+                  />
+                  <Bar
+                    dataKey="count"
+                    fill={CHART_BLUE}
+                    maxBarSize={24}
+                    radius={[0, 4, 4, 0]}
+                  >
+                    <LabelList dataKey="count" position="right" fill="#374151" />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </section>
 
         <section className="space-y-4">
@@ -869,6 +987,15 @@ export default function DashboardPage() {
                         <option value="lifting">Lifting</option>
                         <option value="recovery">Recovery</option>
                       </select>
+
+                      <input
+                        className="border p-3 rounded"
+                        type="date"
+                        aria-label="Workout date"
+                        max={today || undefined}
+                        value={editWorkoutDate}
+                        onChange={(e) => setEditWorkoutDate(e.target.value)}
+                      />
 
                       <input
                         className="border p-3 rounded"
@@ -925,7 +1052,7 @@ export default function DashboardPage() {
                           </h3>
 
                           <p className="text-sm text-gray-500">
-                            {new Date(workout.created_at).toLocaleString()}
+                            {formatDate(workout.workout_date)}
                           </p>
                         </div>
 

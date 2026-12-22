@@ -5,8 +5,10 @@ from sqlalchemy import ( # type: ignore
     Integer,
     String,
     Float,
+    Date,
     DateTime,
     ForeignKey,
+    Index,
 )
 from sqlalchemy.sql import func # type: ignore
 from sqlalchemy.orm import relationship # type: ignore
@@ -15,6 +17,9 @@ from app.db.session import Base
 
 class Workout(Base):
     __tablename__ = "workouts"
+    __table_args__ = (
+        Index("ix_workouts_user_id_workout_date", "user_id", "workout_date"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 
@@ -34,8 +39,14 @@ class Workout(Base):
 
     notes = Column(String(1000), nullable=True)
 
-    # Set in Python as well as in the database so every backend stores the
-    # same microsecond precision. Goal progress compares these timestamps.
+    # The day the workout happened, in the user's own time zone.
+    workout_date = Column(
+        Date,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc).date()
+    )
+
+    # When the entry was saved. Use workout_date for anything about training.
     created_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
