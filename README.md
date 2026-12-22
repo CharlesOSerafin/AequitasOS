@@ -15,14 +15,14 @@ It's also my portfolio project. I'm a college athlete and computer science stude
 
 **Dashboard**
 - Totals for workouts, distance, training time, average RPE, and training load (duration × RPE)
-- Recent load, a fatigue score, and a recovery status
-- Charts for training load per workout, distance per day, and the workout type breakdown
+- Recent training load compared with your longer-term average
+- Charts for training load, distance volume, and the workout type breakdown
 
-The fatigue and recovery numbers are simple app metrics. They aren't validated sports-science or medical assessments.
+The load and recovery numbers are simple app metrics. They aren't validated sports-science or medical assessments.
 
 **Goals**
 - Distance, time, training load, and strength goals with a progress bar
-- Distance, time, and load goals can track themselves. Progress is the sum of the workouts you log after creating the goal, optionally only one type (for example, only rowing).
+- Distance, time, and load goals can track themselves. Progress is the sum of your workouts from the goal's start onward, optionally only one type (for example, only rowing).
 - Strength and other manual goals take a value you update yourself
 - Edit or delete any goal
 
