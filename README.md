@@ -33,6 +33,12 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Nothing is ever edited or deleted in Concept2, and later changes on either side aren't copied to the other.
 - The token is stored in the database, so it's also in the files `make backup` saves. Disconnecting deletes it from the database.
 
+**Garmin**
+- Connect it with a personal API key from [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken). Runs, rides, rowing, strength, yoga and Pilates then show up when you open the app and every few minutes while it's open. Other activities, such as walks, are left out.
+- One session recorded in two places is added once. A Concept2 row that ended while the watch was running is the same session, and Concept2's time and distance win over the watch's. Anything else has to match on type and day, and be close in time and distance.
+- The key can only read. Garmin lets it last up to a year, and the app tells you when it stops working. It's stored like the Concept2 token.
+- Strava isn't connected, because its [API policy](https://www.strava.com/legal/api_policy) doesn't allow keeping data for more than seven days or using it for analysis.
+
 **Security**
 - Argon2 password hashing
 - Login sessions in an HttpOnly cookie that page scripts can't read. The database stores only a hash of each session, and logging out ends it on the server.
@@ -202,6 +208,10 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | PATCH | `/concept2/` | Set `weight_class` (`H` or `L`) to send rows, or null to stop |
 | POST | `/concept2/sync` | Sync now |
 | DELETE | `/concept2/` | Disconnect. Workouts stay. |
+| GET | `/garmin/` | Whether Garmin is connected, and how the last sync went |
+| PUT | `/garmin/` | Connect with an `api_key` and a `start_date`, and do the first sync |
+| POST | `/garmin/sync` | Sync now |
+| DELETE | `/garmin/` | Disconnect. Workouts stay. |
 | GET | `/health` | API and database status |
 
 Full request and response schemas are at `/docs` while the backend is running.

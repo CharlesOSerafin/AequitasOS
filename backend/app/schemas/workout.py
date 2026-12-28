@@ -39,6 +39,7 @@ class WorkoutRead(BaseModel):
     notes: Optional[str]
     workout_date: date
     concept2_status: Optional[str]
+    garmin_status: Optional[str]
     created_at: datetime
 
     class Config:

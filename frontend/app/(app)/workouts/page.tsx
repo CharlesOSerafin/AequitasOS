@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
 import Concept2Card from "@/components/Concept2Card";
+import GarminCard from "@/components/GarminCard";
 import Figure from "@/components/Figure";
 import WorkoutForm from "@/components/WorkoutForm";
 import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
@@ -15,6 +16,11 @@ const CONCEPT2_LABELS = {
   queued: "Waiting to go to Concept2",
   sent: "Sent to Concept2",
   refused: "Concept2 didn't accept this row",
+};
+
+const GARMIN_LABELS = {
+  imported: "From Garmin",
+  matched: "In Garmin",
 };
 
 function WorkoutCard({ workout }: { workout: Workout }) {
@@ -54,6 +60,8 @@ function WorkoutCard({ workout }: { workout: Workout }) {
               {formatDate(workout.workout_date)}
               {workout.concept2_status &&
                 ` · ${CONCEPT2_LABELS[workout.concept2_status]}`}
+              {workout.garmin_status &&
+                ` · ${GARMIN_LABELS[workout.garmin_status]}`}
             </p>
           </div>
         </div>
@@ -108,6 +116,8 @@ export default function WorkoutsPage() {
       </section>
 
       <Concept2Card />
+
+      <GarminCard />
 
       <section className="space-y-4">
         <h2 className="text-lg font-bold">History</h2>

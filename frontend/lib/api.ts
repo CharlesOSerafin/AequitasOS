@@ -1,5 +1,6 @@
 import type {
   Concept2Status,
+  GarminStatus,
   Goal,
   GoalChanges,
   GoalInput,
@@ -138,4 +139,20 @@ export function syncConcept2() {
 
 export function disconnectConcept2() {
   return request<Concept2Status>("DELETE", "/concept2/", "Couldn't disconnect Concept2");
+}
+
+export function getGarmin() {
+  return request<GarminStatus>("GET", "/garmin/", "Couldn't check Garmin");
+}
+
+export function connectGarmin(data: { api_key: string; start_date: string }) {
+  return request<GarminStatus>("PUT", "/garmin/", "Couldn't connect to Garmin", data);
+}
+
+export function syncGarmin() {
+  return request<GarminStatus>("POST", "/garmin/sync", "Couldn't sync with Garmin");
+}
+
+export function disconnectGarmin() {
+  return request<GarminStatus>("DELETE", "/garmin/", "Couldn't disconnect Garmin");
 }

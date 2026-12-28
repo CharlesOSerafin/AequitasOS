@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session # type: ignore
 
 from app.core.config import CONCEPT2_ALLOW_SENDING, CONCEPT2_URL
 from app.models.concept2 import Concept2Connection, Concept2Result
+from app.models.garmin import GarminActivity
+from app.models.user import User
 from app.models.workout import Workout
 
 # Which Concept2 results to bring in, and the workout type each becomes.
@@ -36,6 +38,9 @@ SEND_DELAY = timedelta(hours=24)
 # Results are fetched by when Concept2 last changed them. Looking back a bit
 # further covers clocks that disagree. Results already seen are skipped.
 OVERLAP = timedelta(days=1)
+
+# A row can end a little after the watch that recorded it was stopped.
+ROW_END_SLACK = timedelta(minutes=10)
 
 
 class Concept2Error(Exception):
@@ -113,20 +118,33 @@ def fetch_rows(client: httpx.Client, connection: Concept2Connection) -> List[Log
 
 
 def find_match(db: Session, user_id: int, row: LogbookRow) -> Optional[Workout]:
-    """The workout logged by hand that is this same row, if there is one.
+    """The workout already here that is this same row, if there is one.
 
-    It has to be the same type and day, not already tied to another result,
-    and close in time and distance, since people round what they type.
+    It has to be the same type and not already tied to another result. A
+    Garmin workout matches if the row ended while the watch was running. Any
+    other has to be on the same day and close in time and distance, since
+    people round what they type.
     """
     minutes = row.time / 600
-    candidates = db.query(Workout).outerjoin(
+    ended_at = row.date.replace(tzinfo=None)
+    unmatched = db.query(Workout).outerjoin(
         Concept2Result, Concept2Result.workout_id == Workout.id
     ).filter(
         Workout.user_id == user_id,
         Workout.workout_type == WORKOUT_TYPES[row.type],
-        Workout.workout_date == row.date.date(),
         Concept2Result.result_id.is_(None),
-    ).all()
+    )
+
+    recorded = unmatched.join(
+        GarminActivity, GarminActivity.workout_id == Workout.id
+    ).filter(
+        GarminActivity.started_at < ended_at,
+        GarminActivity.ended_at >= ended_at - ROW_END_SLACK,
+    ).order_by(GarminActivity.started_at.desc()).first()
+    if recorded:
+        return recorded
+
+    candidates = unmatched.filter(Workout.workout_date == row.date.date()).all()
 
     def difference(workout):
         off = abs(workout.duration_minutes - minutes) / minutes
@@ -142,15 +160,40 @@ def find_match(db: Session, user_id: int, row: LogbookRow) -> Optional[Workout]:
     return min(scored)[2] if scored else None
 
 
+def use_row_numbers(db: Session, workout: Workout, row: LogbookRow) -> None:
+    """Replace a watch's numbers with the monitor's, unless they were edited.
+
+    The watch counts rest as rowing and guesses the distance. It may also have
+    recorded several rows as one, and the others are about to be added.
+    """
+    activity = db.query(GarminActivity).filter(
+        GarminActivity.workout_id == workout.id
+    ).first()
+    if (
+        activity
+        and workout.garmin_status == "imported"
+        and workout.duration_minutes == activity.duration_minutes
+        and workout.distance_meters == activity.distance_meters
+    ):
+        workout.duration_minutes = round(row.time / 600, 2) or 0.01
+        workout.distance_meters = row.distance or None
+
+
 def import_rows(db: Session, connection: Concept2Connection, rows: List[LogbookRow]) -> bool:
     user_id = connection.user_id
-    seen = {
-        result_id for (result_id,) in
-        db.query(Concept2Result.result_id).filter(Concept2Result.user_id == user_id)
+    # One sync at a time per user. If Concept2 and Garmin both brought in the
+    # same session at once, neither would see the other's copy.
+    db.query(User.id).filter(User.id == user_id).with_for_update(key_share=True).one()
+    results = {
+        result.result_id: result for result in
+        db.query(Concept2Result).filter(Concept2Result.user_id == user_id)
     }
+    seen = set(results)
     changed = False
 
     for row in sorted(rows, key=lambda r: r.date):
+        if row.id in results and results[row.id].ended_at is None:
+            results[row.id].ended_at = row.date.replace(tzinfo=None)
         if row.id in seen or row.type not in WORKOUT_TYPES:
             continue
         if row.date.date() < connection.start_date:
@@ -160,6 +203,7 @@ def import_rows(db: Session, connection: Concept2Connection, rows: List[LogbookR
         workout = find_match(db, user_id, row)
         if workout:
             workout.concept2_status = "matched"
+            use_row_numbers(db, workout, row)
         else:
             workout = Workout(
                 user_id=user_id,
@@ -172,7 +216,12 @@ def import_rows(db: Session, connection: Concept2Connection, rows: List[LogbookR
             )
             db.add(workout)
             db.flush()
-        db.add(Concept2Result(user_id=user_id, result_id=row.id, workout_id=workout.id))
+        db.add(Concept2Result(
+            user_id=user_id,
+            result_id=row.id,
+            workout_id=workout.id,
+            ended_at=row.date.replace(tzinfo=None),
+        ))
         db.flush()
         changed = True
 
