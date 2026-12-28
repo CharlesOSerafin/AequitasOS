@@ -44,6 +44,7 @@ export default function TeamSessionForm({
   const [minutes, setMinutes] = useState(String(session?.minutes ?? ""));
   const [rpe, setRpe] = useState(String(session?.rpe ?? ""));
   const [weeks, setWeeks] = useState("1");
+  const [own, setOwn] = useState(session?.is_own ?? false);
   const [saving, setSaving] = useState(false);
   const off = type === "off";
   // Keeps an effort that isn't one of the choices.
@@ -61,6 +62,7 @@ export default function TeamSessionForm({
         title: title || null,
         minutes: !off && minutes ? Number(minutes) : null,
         rpe: !off && rpe ? Number(rpe) : null,
+        is_own: own,
       },
       Number(weeks) || 1
     );
@@ -131,7 +133,18 @@ export default function TeamSessionForm({
           </label>
         </>
       )}
-      <label className={`field-label ${session ? "col-span-2" : ""}`}>
+      <label className="field-label">
+        <span>Set by</span>
+        <select
+          className="field"
+          value={own ? "me" : "team"}
+          onChange={(e) => setOwn(e.target.value === "me")}
+        >
+          <option value="team">Team</option>
+          <option value="me">Me</option>
+        </select>
+      </label>
+      <label className={`field-label ${session ? "" : "col-span-2 order-last"}`}>
         <span>What it is</span>
         <input
           className="field"
@@ -157,12 +170,12 @@ export default function TeamSessionForm({
         </label>
       )}
 
-      <div className="col-span-2 flex gap-3">
+      <div className="order-last col-span-2 flex gap-3">
         <button
           disabled={saving}
           className={`button flex-1 ${session ? "button-primary" : ""}`}
         >
-          {saving ? "Saving…" : session ? "Save" : "Add practice"}
+          {saving ? "Saving…" : session ? "Save" : "Add to calendar"}
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel} className="button">

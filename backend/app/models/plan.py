@@ -1,16 +1,17 @@
 """The weekly plan: team practices the user types in, and workouts the app
 proposes around them. See app/plan.py."""
 from sqlalchemy import ( # type: ignore
-    Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint,
+    Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint,
 )
 from sqlalchemy.orm import relationship # type: ignore
-from sqlalchemy.sql import func # type: ignore
+from sqlalchemy.sql import false, func # type: ignore
 
 from app.db.session import Base
 
 
 class TeamSession(Base):
-    """A practice someone else set. The app plans around it and never moves it."""
+    """A practice or workout that's already decided. The app plans around it and
+    never moves it."""
     __tablename__ = "team_sessions"
     __table_args__ = (Index("ix_team_sessions_user_id_session_date", "user_id", "session_date"),)
 
@@ -23,6 +24,8 @@ class TeamSession(Base):
     # Null when the schedule doesn't say.
     minutes = Column(Float, nullable=True)
     rpe = Column(Float, nullable=True)
+    # Set by the user for themselves, and not by the team.
+    is_own = Column(Boolean, nullable=False, server_default=false())
 
 
 class PlanWeek(Base):

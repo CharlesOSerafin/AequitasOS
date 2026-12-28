@@ -12,6 +12,7 @@ import type {
   Preferences,
   TeamSession,
   TeamSessionInput,
+  Workout,
 } from "@/lib/types";
 
 const SPORTS = ["rowing", "running", "biking"];
@@ -75,6 +76,34 @@ function Row({
   );
 }
 
+// A workout that nothing had planned.
+export function LoggedRow({ workout }: { workout: Workout }) {
+  const { preferences } = useAppData();
+
+  return (
+    <Row type={workout.workout_type}>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <h4 className="leading-tight font-bold break-words capitalize">
+          {workout.workout_type}
+        </h4>
+        <p className="text-sm text-muted">
+          {[
+            workout.distance_meters &&
+              formatDistance(
+                workout.distance_meters,
+                unitFor(workout.workout_type, preferences)
+              ),
+            workoutSpeed(workout, preferences)?.value,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        <Done workoutId={workout.id} />
+      </div>
+    </Row>
+  );
+}
+
 export function TeamRow({
   session,
   onSave,
@@ -86,7 +115,8 @@ export function TeamRow({
 }) {
   const [editing, setEditing] = useState(false);
   const off = session.workout_type === "off";
-  const name = off ? "Team day off" : `Team ${session.workout_type}`;
+  const whose = session.is_own ? "Your" : "Team";
+  const name = `${whose} ${off ? "day off" : session.workout_type}`;
 
   if (editing) {
     return (

@@ -190,6 +190,15 @@ export function getPlan(week: string, today: string) {
   );
 }
 
+// Up to six weeks in a row, for a month of the calendar.
+export function getPlans(start: string, count: number, today: string) {
+  return request<PlanWeek[]>(
+    "GET",
+    `/plan/weeks?start=${start}&count=${count}&today=${today}`,
+    "Couldn't load the calendar"
+  );
+}
+
 export function planWeek(
   week: string,
   data: { today: string; focus: string | null; answer: boolean }
@@ -219,6 +228,16 @@ export function dropPlanned(id: number) {
 
 export function addTeamSession(data: TeamSessionInput & { weeks: number }) {
   return request<TeamSession[]>("POST", "/plan/team", "Couldn't add the practice", data);
+}
+
+// Leaves out sessions that are already there, and returns the new ones.
+export function addSchedule(sessions: TeamSessionInput[]) {
+  return request<TeamSession[]>(
+    "POST",
+    "/plan/team/schedule",
+    "Couldn't add the schedule",
+    { sessions }
+  );
 }
 
 export function updateTeamSession(id: number, data: TeamSessionInput) {

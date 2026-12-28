@@ -1,9 +1,10 @@
 """The weekly plan. The rules that pick the workouts are in app/plan.py."""
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from math import inf
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException # type: ignore
+from fastapi import APIRouter, Depends, HTTPException, Query # type: ignore
 from sqlalchemy.exc import IntegrityError # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
@@ -20,6 +21,7 @@ from app.schemas.plan import (
     PlanRead,
     PlanRequest,
     Question,
+    TeamSchedule,
     TeamSessionBase,
     TeamSessionCreate,
     TeamSessionRead,
@@ -146,6 +148,19 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         warnings=find_warnings(user, team, workouts),
         question=None if saved else find_question(db, user, week, today),
     )
+
+
+@router.get("/weeks", response_model=List[PlanRead])
+def get_weeks(
+    start: date,
+    today: date,
+    count: int = Query(ge=1, le=6),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Several weeks in a row, for a month of the calendar."""
+    first, today = check_week(start), check_today(today)
+    return [read_week(db, current_user, first + n * plan.WEEK, today) for n in range(count)]
 
 
 @router.get("/weeks/{week}", response_model=PlanRead)
@@ -329,6 +344,32 @@ def add_team_session(
     db.add_all(sessions)
     db.commit()
     return sessions
+
+
+@router.post("/team/schedule", response_model=List[TeamSessionRead], status_code=201)
+def add_schedule(
+    data: TeamSchedule,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Add many sessions at once. Ones that are already there are left out, so
+    pasting a longer version of the same schedule doesn't double it."""
+    days = [s.session_date for s in data.sessions]
+    # Two alike on one day are two sessions, so count them.
+    there = Counter(
+        (s.session_date, s.workout_type, s.title)
+        for s in get_team(db, current_user, min(days), max(days) + DAY)
+    )
+    added = []
+    for session in data.sessions:
+        key = (session.session_date, session.workout_type, session.title)
+        if there[key]:
+            there[key] -= 1
+            continue
+        added.append(TeamSession(user_id=current_user.id, **session.model_dump()))
+    db.add_all(added)
+    db.commit()
+    return added
 
 
 def get_owned_session(db: Session, session_id: int, user: User) -> TeamSession:
