@@ -74,6 +74,7 @@ class WorkoutRead(BaseModel):
     workout_date: date
     concept2_status: Optional[str]
     garmin_status: Optional[str]
+    strava_status: Optional[str]
     created_at: datetime
     sets: List[SetRead]
 

@@ -17,6 +17,7 @@ from app.core.config import CONCEPT2_ALLOW_SENDING, CONCEPT2_URL
 from app.effort import refresh_estimates, usable_heart_rate
 from app.models.concept2 import Concept2Connection, Concept2Result
 from app.models.garmin import GarminActivity
+from app.models.strava import StravaActivity
 from app.models.user import User
 from app.models.workout import Workout
 
@@ -145,9 +146,9 @@ def find_match(db: Session, user_id: int, row: LogbookRow) -> Optional[Workout]:
     """The workout already here that is this same row, if there is one.
 
     It has to be the same type and not already tied to another result. A
-    Garmin workout matches if the row ended while the watch was running. Any
-    other has to be on the same day and close in time and distance, since
-    people round what they type.
+    workout that a watch recorded, from Garmin or a Strava file, matches if the
+    row ended while the watch was running. Any other has to be on the same day
+    and close in time and distance, since people round what they type.
     """
     minutes = row.time / 600
     ended_at = row.date.replace(tzinfo=None)
@@ -159,14 +160,13 @@ def find_match(db: Session, user_id: int, row: LogbookRow) -> Optional[Workout]:
         Concept2Result.result_id.is_(None),
     )
 
-    recorded = unmatched.join(
-        GarminActivity, GarminActivity.workout_id == Workout.id
-    ).filter(
-        GarminActivity.started_at < ended_at,
-        GarminActivity.ended_at >= ended_at - ROW_END_SLACK,
-    ).order_by(GarminActivity.started_at.desc()).first()
-    if recorded:
-        return recorded
+    for source in (GarminActivity, StravaActivity):
+        recorded = unmatched.join(source, source.workout_id == Workout.id).filter(
+            source.started_at < ended_at,
+            source.ended_at >= ended_at - ROW_END_SLACK,
+        ).order_by(source.started_at.desc()).first()
+        if recorded:
+            return recorded
 
     candidates = unmatched.filter(Workout.workout_date == row.date.date()).all()
 
@@ -190,15 +190,19 @@ def use_row_numbers(db: Session, workout: Workout, row: LogbookRow) -> None:
     The watch counts rest as rowing and guesses the distance. It may also have
     recorded several rows as one, and the others are about to be added.
     """
-    activity = db.query(GarminActivity).filter(
-        GarminActivity.workout_id == workout.id
+    if workout.garmin_status == "imported":
+        source = GarminActivity
+    elif workout.strava_status == "imported":
+        source = StravaActivity
+    else:
+        return
+    unedited = db.query(source).filter(
+        source.workout_id == workout.id,
+        source.started_at.isnot(None),
+        source.duration_minutes == workout.duration_minutes,
+        source.distance_meters.is_not_distinct_from(workout.distance_meters),
     ).first()
-    if (
-        activity
-        and workout.garmin_status == "imported"
-        and workout.duration_minutes == activity.duration_minutes
-        and workout.distance_meters == activity.distance_meters
-    ):
+    if unedited:
         workout.duration_minutes = round(row.time / 600, 2) or 0.01
         workout.distance_meters = row.distance or None
 

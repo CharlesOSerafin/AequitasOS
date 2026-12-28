@@ -80,6 +80,8 @@ type AppData = {
   connectToGarmin: (apiKey: string, startDate: string) => Promise<boolean>;
   syncGarminNow: () => Promise<boolean>;
   disconnectFromGarmin: () => Promise<boolean>;
+  // Loads workouts and goals again, after a change made outside these actions.
+  refresh: () => Promise<void>;
   // Whether the app couldn't find out if Concept2 or Garmin is connected.
   appCheckFailed: boolean;
   retryAppCheck: () => Promise<void>;
@@ -403,6 +405,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       run(async () => {
         setGarmin(await disconnectGarmin());
       }),
+
+    refresh,
 
     appCheckFailed,
 

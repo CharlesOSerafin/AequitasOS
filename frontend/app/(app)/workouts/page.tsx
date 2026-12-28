@@ -25,6 +25,11 @@ const GARMIN_LABELS = {
   matched: "In Garmin",
 };
 
+const STRAVA_LABELS = {
+  imported: "From Strava",
+  matched: "In Strava",
+};
+
 function WorkoutRow({ workout }: { workout: Workout }) {
   const { today, preferences, editWorkout, removeWorkout } = useAppData();
   const speed = workoutSpeed(workout, preferences);
@@ -68,6 +73,8 @@ function WorkoutRow({ workout }: { workout: Workout }) {
                 ` · ${CONCEPT2_LABELS[workout.concept2_status]}`}
               {workout.garmin_status &&
                 ` · ${GARMIN_LABELS[workout.garmin_status]}`}
+              {workout.strava_status &&
+                ` · ${STRAVA_LABELS[workout.strava_status]}`}
             </p>
           </div>
 

@@ -62,6 +62,34 @@ export type GarminStatus = {
   changed: boolean;
 };
 
+// One activity in a Strava file, and what importing it would do.
+export type StravaItem = {
+  activity_id: number;
+  // new: would be added. here: is here already. unclear: the user decides.
+  status: "new" | "here" | "unclear";
+  // Why it's unclear.
+  reasons: ("same_day" | "next_day" | "repeated" | "too_fast")[];
+  name: string;
+  workout_type: string;
+  workout_date: string;
+  duration_minutes: number;
+  distance_meters: number | null;
+  // The workout it is, or might be.
+  workout: {
+    workout_date: string;
+    duration_minutes: number;
+    distance_meters: number | null;
+  } | null;
+};
+
+export type StravaReview = {
+  items: StravaItem[];
+  // How many there are of each type the app doesn't log.
+  left_out: Record<string, number>;
+  // How many had no usable time or date.
+  unreadable: number;
+};
+
 export type EstimateSource =
   | "pace"
   | "heart_rate"
@@ -96,6 +124,8 @@ export type Workout = {
   concept2_status?: Concept2WorkoutStatus | null;
   // imported: came from Garmin. matched: was already here, and also in Garmin.
   garmin_status?: "imported" | "matched" | null;
+  // imported: came from a Strava file. matched: was already here, and also in it.
+  strava_status?: "imported" | "matched" | null;
   created_at: string;
   // In the order they were done. Empty for anything but lifting.
   sets: LiftingSet[];
