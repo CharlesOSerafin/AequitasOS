@@ -86,6 +86,10 @@ HEART_RATE_CURVE = ((0.5, 1), (0.6, 1.5), (0.7, 2.5), (0.77, 3.5), (0.86, 5.5), 
 # recorded maximum this far above it is more likely a mistake.
 MAX_HEART_RATE_SLACK = 25
 
+# A sensor on the wrist can jump far too high for a moment. So a recorded
+# maximum only counts if another workout came this close to it.
+MAX_HEART_RATE_MATCH = 5
+
 # The heart rate curve is for someone who rests at this rate. For anyone else,
 # the span between resting and maximum is stretched to fit it.
 TYPICAL_RESTING_HEART_RATE = 65
@@ -221,10 +225,16 @@ def _expected_max(user: User, year: int) -> float:
 
 
 def _max_heart_rate(user: User, year: int, recorded: list[float]) -> float:
+    """The maximum to use. `recorded` has the highest reading of each workout."""
     if user.max_heart_rate:
         return user.max_heart_rate
     expected = _expected_max(user, year)
-    return max([expected, *(m for m in recorded if m <= expected + MAX_HEART_RATE_SLACK)])
+    highest = sorted(m for m in recorded if m <= expected + MAX_HEART_RATE_SLACK)
+    confirmed = [
+        lower for lower, higher in zip(highest, highest[1:])
+        if higher - lower <= MAX_HEART_RATE_MATCH
+    ]
+    return max([expected, *confirmed])
 
 
 def _resting_heart_rate(user: User) -> Optional[float]:
@@ -380,15 +390,18 @@ def heart_rates(db: Session, user: User) -> dict:
         found.update(max=user.max_heart_rate, max_from="typed")
     elif user.birth_year:
         year = date.today().year
-        recorded = [
-            value for table in (Concept2Result, GarminActivity, StravaActivity)
-            for value, in db.query(table.max_heart_rate).filter(
-                table.user_id == user.id,
-                table.workout_id.isnot(None),
-                table.max_heart_rate.isnot(None),
+        # One per workout, so that a session in both apps can't confirm itself.
+        # As in the estimates, the monitor's numbers win.
+        recorded = {}
+        for table in (GarminActivity, Concept2Result):
+            recorded.update(
+                db.query(table.workout_id, table.max_heart_rate).filter(
+                    table.user_id == user.id,
+                    table.workout_id.isnot(None),
+                    table.average_heart_rate.isnot(None),
+                )
             )
-        ]
-        best = _max_heart_rate(user, year, recorded)
+        best = _max_heart_rate(user, year, [value for value in recorded.values() if value])
         expected = _expected_max(user, year)
         found.update(max=round(best), max_from="recorded" if best > expected else "age")
     return found

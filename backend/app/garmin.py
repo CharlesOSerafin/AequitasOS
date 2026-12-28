@@ -34,6 +34,9 @@ PAGE_SIZE = 50
 # The resting heart rate changes slowly, so it isn't read on every sync.
 RESTING_HEART_RATE_EVERY = 6 * 60 * 60
 
+# How many days back to look for one. A day the watch wasn't worn has none.
+RESTING_HEART_RATE_DAYS = 7
+
 # Activities can only be searched by the day they happened, not by when they
 # reached Garmin. Looking back this far catches a watch that synced late.
 LOOK_BACK = timedelta(days=14)
@@ -210,33 +213,35 @@ def fetch_activities(client: httpx.Client, connection: GarminConnection) -> List
 
 
 def fetch_resting_heart_rate(client: httpx.Client, connection: GarminConnection) -> Optional[float]:
-    """The latest resting heart rate, or None if Garmin doesn't have a usable one.
+    """The user's usual resting heart rate, or None if there's nothing new to use.
 
-    It only makes estimates better, so a problem here never fails a sync.
+    Only Garmin's average over seven days will do. The number for a single day
+    can be far off, above all while the watch has few readings for it, so today
+    isn't asked for either. It only makes estimates better, so a problem here
+    never fails a sync.
     """
     checked = _resting_checked.get(connection.user_id, 0)
     if time.time() - checked < RESTING_HEART_RATE_EVERY:
         return None
     _resting_checked[connection.user_id] = time.time()
-    try:
-        response = _request(
-            client, "GET", HEART_RATE_PATH,
-            headers={
-                "Accept": "application/json",
-                "Authorization": f"Bearer {get_token(client, connection.api_key)}",
-            },
-            params={"date": date.today().isoformat()},
-        )
-        found = response.json() if response.status_code == 200 else None
-    except (GarminError, ValueError):
-        return None
-    if not isinstance(found, dict):
-        return None
-    # One night can be off, so the week's average is better if it's there.
-    for name in ("lastSevenDaysAvgRestingHeartRate", "restingHeartRate"):
-        value = usable_heart_rate(found.get(name))
-        if value and value <= 110:
-            return value
+    for days_ago in range(1, RESTING_HEART_RATE_DAYS + 1):
+        try:
+            response = _request(
+                client, "GET", HEART_RATE_PATH,
+                headers={
+                    "Accept": "application/json",
+                    "Authorization": f"Bearer {get_token(client, connection.api_key)}",
+                },
+                params={"date": (date.today() - timedelta(days=days_ago)).isoformat()},
+            )
+            found = response.json() if response.status_code == 200 else None
+        except (GarminError, ValueError):
+            return None
+        if not isinstance(found, dict):
+            return None
+        average = usable_heart_rate(found.get("lastSevenDaysAvgRestingHeartRate"))
+        if average and average <= 110:
+            return average
     return None
 
 

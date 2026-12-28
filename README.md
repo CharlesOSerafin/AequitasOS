@@ -51,7 +51,7 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 **Background and effort estimates**
 - Fill in your birth year, weight, sex and fitness under **Settings > Background**, and workouts without an RPE get an estimated one. New and synced workouts get theirs as they arrive.
 - An estimate asks how close a workout was to the best you could have done for that long. Your best comes from your other workouts within 180 days, or from what's typical for your profile if that's higher. Average heart rate counts too when Garmin or Concept2 has it. It counts for more than pace in steady workouts, and for less in intervals.
-- Your resting and maximum heart rate are optional and make the estimates better. The resting one comes from Garmin if you don't type it. The maximum is the highest one recorded, or a guess from your age if that's higher.
+- Your resting and maximum heart rate are optional and make the estimates better. The resting one is Garmin's seven day average if you don't type it. The maximum is the highest one that two workouts came within 5 beats of, so one bad reading doesn't count, or a guess from your age if that's higher. What you type always wins.
 - Lifting is judged by how close your sets were to your best on the same exercises, once an exercise is in at least three workouts.
 - Each estimate from the last week says what it rests on. One tap says it felt easier, about right or harder, which moves it by one point. Skipping that is fine.
 - Without any of these, it's a usual value for the type: 4 for rowing, running and biking (more past 90 minutes), 5 for lifting, 2 for recovery. A watch's guess at rowing distance isn't used.
