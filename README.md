@@ -32,7 +32,7 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Requests that change data are refused if they come from another site
 - Every workout and goal query is scoped to the logged-in user, and tests check it
 - Input validation on every write endpoint
-- Rate limits on login (per IP and per account) and on registration
+- Rate limits on login (per account and per IP) and on registration
 - Content Security Policy and other security headers on every page
 
 ---

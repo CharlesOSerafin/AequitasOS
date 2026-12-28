@@ -68,7 +68,7 @@ Do this after the first Render deploy has created the tables. Don't commit `loca
 ## Security notes
 
 - `/docs` is off in production (`ENABLE_API_DOCS=false`).
-- The per-IP limits trust the `X-Forwarded-For` header from Render's proxy, so a determined attacker can spread attempts across fake IPs. The per-account limit (10 failed logins per 15 minutes) doesn't depend on IPs and is the real protection against password guessing.
+- The per-IP limits trust the `X-Forwarded-For` header, so a determined attacker can spread attempts across fake IPs. On your own computer, every visitor comes through the frontend and counts as one IP. The per-account limit (10 failed logins per 15 minutes) doesn't depend on IPs and is the real protection against password guessing.
 - Login and registration are rate limited in memory. That's correct as long as the backend runs as a single instance, which is all the free and Starter plans run. With more instances, the counters need to move to Redis.
 - The browser only talks to the Vercel site, which passes `/backend/*` on to Render. That keeps the login cookie on one domain, so it can be HttpOnly (scripts can't read it) without buying a domain. `COOKIE_SECURE=true` keeps it off plain HTTP.
 - `BACKEND_URL` is read when the frontend is built, so redeploy on Vercel after changing it.
