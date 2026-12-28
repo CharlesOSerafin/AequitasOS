@@ -3,7 +3,8 @@
 const TYPES: Record<string, { color: string; icon: string }> = {
   rowing: {
     color: "var(--chart)",
-    icon: "M4 4l11 11M14 12l5 3 1 5-5-1-3-5M3 20c2-1.5 4-1.5 6 0",
+    // A rower on an erg, like the app icon.
+    icon: "M18.5 3a1 1 0 100 2 1 1 0 000-2zM18.5 9L17 16l-5-3-2.2 3.3M18.5 9l-11 2.5M2 20.5h20M4.3 12a2.6 2.6 0 100 5.2 2.6 2.6 0 000-5.2z",
   },
   running: {
     color: "var(--good)",
