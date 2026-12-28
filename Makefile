@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: backend frontend db-up db-down migrate test install-backend install-frontend
+.PHONY: backend frontend db-up db-down migrate test install-backend install-frontend phone phone-install
 
 backend:
 	cd backend && source venv/bin/activate && python -m uvicorn app.main:app --reload
@@ -25,3 +25,11 @@ install-backend:
 
 install-frontend:
 	cd frontend && npm install
+
+# Serve the app to your iPhone over home Wi-Fi. Needs `make backend` running.
+phone:
+	./scripts/phone.sh
+
+# Build the iPhone app and install it on the connected iPhone.
+phone-install:
+	./scripts/phone-install.sh

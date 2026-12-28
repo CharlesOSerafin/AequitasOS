@@ -1,5 +1,8 @@
+// In phone mode, calls go through the frontend's own address (see next.config.ts).
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+  process.env.NEXT_PUBLIC_PHONE_MODE === "1"
+    ? "/backend"
+    : process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
 export class ApiError extends Error {
   status: number;
