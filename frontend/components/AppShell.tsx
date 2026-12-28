@@ -35,6 +35,7 @@ const PAGES = [
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, loading, error, clearError } = useAppData();
+  const onDashboard = pathname === "/dashboard";
   const errorBox = useRef<HTMLDivElement>(null);
 
   // The message sits above the forms, so bring it into view on a phone.
@@ -46,17 +47,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     // Pages only scroll up and down. Everything should fit, and clipping keeps
     // one thing that doesn't from moving the whole page.
     <div className="min-h-screen overflow-x-clip">
-      {/* On a phone only the tab bar shows, which leaves more room for the
-          page. The iPhone app fills the strip beside the notch with the page
-          color. */}
+      {/* On a phone the logo only shows on the dashboard, which leaves more
+          room on the other pages. The iPhone app fills the strip beside the
+          notch with the page color, so the logo sits on that color too. */}
       <header className="on-brand-wide sm:bg-brand sm:text-white">
         <div className="mx-auto flex max-w-6xl items-center gap-8 sm:px-8 sm:py-3">
           <Link
             href="/dashboard"
-            className="hidden items-center gap-2.5 text-lg font-bold sm:flex"
+            className={`min-h-11 items-center gap-2.5 text-lg font-bold max-sm:px-4 sm:flex sm:min-h-0 ${
+              onDashboard ? "flex" : "hidden"
+            }`}
           >
-            <Logo className="size-9" />
-            Aequitas
+            <Logo className="size-8 sm:size-9" />
+            AequitasOS
           </Link>
 
           <nav
@@ -104,7 +107,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-4 px-4 pt-3 pb-24 sm:pt-5 sm:px-8 sm:pb-12">
+      <main
+        className={`mx-auto max-w-6xl space-y-4 px-4 pb-24 sm:pt-5 sm:px-8 sm:pb-12 ${
+          onDashboard ? "pt-1" : "pt-3"
+        }`}
+      >
         {error && (
           <div
             ref={errorBox}
