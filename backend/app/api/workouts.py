@@ -2,11 +2,12 @@ from datetime import datetime, timezone
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status # type: ignore
-from sqlalchemy.orm import Session # type: ignore
+from sqlalchemy.orm import Session, selectinload # type: ignore
 
 from app.concept2 import can_send
 from app.db.session import get_db
 from app.effort import refresh_estimates
+from app.models.lifting_set import LiftingSet
 from app.models.user import User
 from app.models.workout import Workout
 from app.schemas.common import RowId
@@ -14,6 +15,14 @@ from app.schemas.workout import WorkoutCreate, WorkoutRead
 from app.security.dependencies import get_current_user
 
 router = APIRouter(prefix="/workouts", tags=["workouts"])
+
+
+def build_sets(workout_data: WorkoutCreate) -> List[LiftingSet]:
+    return [
+        LiftingSet(position=position, **data.model_dump())
+        for position, data in enumerate(workout_data.sets or [])
+    ]
+
 
 @router.post("/", response_model=WorkoutRead)
 def create_workout(
@@ -29,6 +38,7 @@ def create_workout(
         intensity_rpe=workout_data.intensity_rpe,
         notes=workout_data.notes,
         workout_date=workout_data.workout_date or datetime.now(timezone.utc).date(),
+        sets=build_sets(workout_data),
     )
 
     if workout_data.send_to_concept2 and can_send(workout):
@@ -46,7 +56,7 @@ def get_workouts(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    return db.query(Workout).filter(
+    return db.query(Workout).options(selectinload(Workout.sets)).filter(
         Workout.user_id == current_user.id
     ).order_by(
         Workout.workout_date.desc(), Workout.created_at.desc(), Workout.id.desc()
@@ -77,6 +87,8 @@ def update_workout(
     workout.notes = workout_data.notes
     if workout_data.workout_date is not None:
         workout.workout_date = workout_data.workout_date
+    if workout_data.sets is not None or workout.workout_type != "lifting":
+        workout.sets = build_sets(workout_data)
     if workout.concept2_status == "queued" and not can_send(workout):
         workout.concept2_status = None
 

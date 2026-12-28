@@ -14,6 +14,7 @@ import {
   logoutOtherDevices,
   updateAccount,
 } from "@/lib/api";
+import { saveDraft } from "@/lib/draft";
 import { toDateString } from "@/lib/training";
 import type { Preferences } from "@/lib/types";
 
@@ -471,7 +472,7 @@ function LogoutSection() {
 
 function DeleteSection() {
   const router = useRouter();
-  const { workouts, goals } = useAppData();
+  const { user, workouts, goals } = useAppData();
   const { busy, error, run } = useAction();
   const [confirming, setConfirming] = useState(false);
   const [password, setPassword] = useState("");
@@ -492,6 +493,7 @@ function DeleteSection() {
             e.preventDefault();
             run(async () => {
               await deleteAccount({ current_password: password });
+              if (user) saveDraft(user.email, null);
               router.push("/");
               return "";
             });

@@ -6,6 +6,7 @@ import { useAppData } from "@/components/AppData";
 import EditButton from "@/components/EditButton";
 import WorkoutForm from "@/components/WorkoutForm";
 import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
+import { describeSets, groupSets } from "@/lib/lifting";
 import { formatDate } from "@/lib/training";
 import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
 import type { Workout } from "@/lib/types";
@@ -98,6 +99,26 @@ function WorkoutRow({ workout }: { workout: Workout }) {
           />
         </div>
 
+        {workout.sets.length > 0 && (
+          <ul className="text-sm">
+            {groupSets(workout.sets).map(({ exercise, sets }, index) => (
+              <li key={index} className="break-words">
+                <span className="font-semibold">{exercise}</span>{" "}
+                {describeSets(sets, preferences.weight_unit)}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {workout.workout_type === "lifting" && workout.sets.length === 0 && (
+          <button
+            onClick={() => setEditing(true)}
+            className="-my-2 min-h-11 cursor-pointer text-sm font-semibold text-primary"
+          >
+            Add sets
+          </button>
+        )}
+
         {workout.notes && (
           <p className="text-sm break-words">{workout.notes}</p>
         )}
@@ -138,7 +159,7 @@ function ConnectedAppsNote() {
 }
 
 export default function WorkoutsPage() {
-  const { workouts, today, addWorkout, concept2 } = useAppData();
+  const { user, workouts, today, addWorkout, concept2 } = useAppData();
 
   return (
     <>
@@ -151,6 +172,8 @@ export default function WorkoutsPage() {
           <section className="card card-wide space-y-3 p-4">
             <h2 className="font-bold">Log a workout</h2>
             <WorkoutForm
+              // Start over once the user is known, to pick up their draft.
+              key={user?.email}
               today={today}
               onSave={addWorkout}
               offerConcept2={

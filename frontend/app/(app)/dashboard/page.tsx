@@ -5,8 +5,9 @@ import { useAppData } from "@/components/AppData";
 import { TypeChart, WeeklyChart } from "@/components/Charts";
 import Figure from "@/components/Figure";
 import GoalProgress from "@/components/GoalProgress";
+import { bestLifts } from "@/lib/lifting";
 import { formatDistance, fromMeters } from "@/lib/units";
-import { effortOf, summarizeLoad, weeklyTotals, workoutLoad } from "@/lib/training";
+import { effortOf, formatDate, summarizeLoad, weeklyTotals, workoutLoad } from "@/lib/training";
 
 export default function DashboardPage() {
   const { workouts, goals, today, preferences } = useAppData();
@@ -33,6 +34,8 @@ export default function DashboardPage() {
   const rpes = workouts.flatMap((workout) => effortOf(workout) ?? []);
   const averageRpe =
     rpes.length > 0 ? rpes.reduce((sum, rpe) => sum + rpe, 0) / rpes.length : 0;
+
+  const lifts = bestLifts(workouts, preferences.weight_unit);
 
   const counts: Record<string, number> = {};
   for (const workout of workouts) {
@@ -133,6 +136,42 @@ export default function DashboardPage() {
           </section>
         )}
       </div>
+
+      {lifts.length > 0 && (
+        <section className="card card-wide space-y-2 p-4">
+          <h2 className="font-bold">Best lifts</h2>
+          <table className="w-full">
+            <thead className="text-left text-sm text-muted">
+              <tr>
+                <th className="pb-1 font-medium">Exercise</th>
+                <th className="pb-1 pl-3 font-medium">Heaviest</th>
+                <th className="pb-1 pl-3 text-right font-medium">
+                  Est. 1 rep max
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {lifts.map(({ exercise, best, day, oneRepMax }) => (
+                <tr key={exercise} className="align-top">
+                  <td className="py-2 font-semibold break-words">{exercise}</td>
+                  <td className="py-2 pl-3 font-bold tabular-nums">
+                    {best}
+                    <span className="block text-sm font-normal text-muted">
+                      {formatDate(day)}
+                    </span>
+                  </td>
+                  <td className="py-2 pl-3 text-right font-bold tabular-nums">
+                    {oneRepMax ?? "–"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-sm text-muted">
+            The 1 rep max is estimated from your sets of 12 reps or fewer.
+          </p>
+        </section>
+      )}
 
       {workouts.length > 0 && (
         <section className="card card-wide grid gap-x-10 gap-y-4 p-4 md:grid-cols-2">

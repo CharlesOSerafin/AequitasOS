@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAppData } from "@/components/AppData";
 import DistanceField from "@/components/DistanceField";
+import SetsEditor, { fromDrafts, toDrafts } from "@/components/SetsEditor";
+import { loadDraft, saveDraft } from "@/lib/draft";
 import { toDateString } from "@/lib/training";
 import { unitFor } from "@/lib/units";
 import { WORKOUT_TYPES, type Workout, type WorkoutInput } from "@/lib/types";
@@ -24,24 +26,45 @@ export default function WorkoutForm({
   onCancel?: () => void;
   onDelete?: () => void;
 }) {
-  const { preferences } = useAppData();
-  const [type, setType] = useState(workout?.workout_type ?? "rowing");
+  const { user, preferences } = useAppData();
+  const draftOwner = workout ? null : user?.email;
+  const [draft] = useState(() => (draftOwner ? loadDraft(draftOwner) : null));
+  const [type, setType] = useState(
+    workout?.workout_type ?? (draft ? "lifting" : "rowing")
+  );
   // Empty means today for a new workout, or the saved date for an edit.
-  const [date, setDate] = useState(workout?.workout_date ?? "");
+  const [date, setDate] = useState(workout?.workout_date ?? draft?.date ?? "");
   const [duration, setDuration] = useState(
-    workout ? String(workout.duration_minutes) : ""
+    workout ? String(workout.duration_minutes) : (draft?.duration ?? "")
   );
   const [meters, setMeters] = useState(workout?.distance_meters || null);
   const unit = unitFor(type, preferences);
   const [rpe, setRpe] = useState(
-    workout?.intensity_rpe ? String(workout.intensity_rpe) : ""
+    workout?.intensity_rpe ? String(workout.intensity_rpe) : (draft?.rpe ?? "")
   );
-  const [notes, setNotes] = useState(workout?.notes ?? "");
+  const [notes, setNotes] = useState(workout?.notes ?? draft?.notes ?? "");
+  const [exercises, setExercises] = useState(() =>
+    workout ? toDrafts(workout.sets) : (draft?.exercises ?? [])
+  );
   const [sendToConcept2, setSendToConcept2] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const canSend =
     offerConcept2 && !workout && type === "rowing" && (meters ?? 0) > 0;
+
+  const lifting = type === "lifting";
+  // Lifting has no distance, but one that's already there stays editable.
+  const showDistance = !lifting || meters !== null;
+
+  useEffect(() => {
+    if (!draftOwner) return;
+    saveDraft(
+      draftOwner,
+      lifting && exercises.length > 0
+        ? { date, duration, rpe, notes, exercises }
+        : null
+    );
+  }, [draftOwner, lifting, date, duration, rpe, notes, exercises]);
 
   // Keep a type that isn't in the list, so editing doesn't change it.
   const types = WORKOUT_TYPES.includes(type)
@@ -61,8 +84,11 @@ export default function WorkoutForm({
       workout_date:
         date || workout?.workout_date || toDateString(new Date()),
       send_to_concept2: canSend && sendToConcept2,
+      sets: lifting ? fromDrafts(exercises) : [],
     });
 
+    // Here too, in case the page was left while saving.
+    if (saved && draftOwner) saveDraft(draftOwner, null);
     setSaving(false);
 
     if (saved && !workout) {
@@ -71,6 +97,7 @@ export default function WorkoutForm({
       setMeters(null);
       setRpe("");
       setNotes("");
+      setExercises([]);
     }
   }
 
@@ -102,7 +129,22 @@ export default function WorkoutForm({
         />
       </label>
 
-      <label className="field-label col-span-2">
+      {lifting && (
+        <SetsEditor
+          exercises={exercises}
+          day={date || today}
+          workoutId={workout?.id}
+          onChange={(changed) => {
+            // A workout that runs past midnight keeps the day it started.
+            if (!date) setDate(toDateString(new Date()));
+            setExercises(changed);
+          }}
+        />
+      )}
+
+      <label
+        className={`field-label ${showDistance ? "col-span-2" : "col-span-3"}`}
+      >
         <span>Minutes</span>
         <input
           className="field"
@@ -116,16 +158,20 @@ export default function WorkoutForm({
         />
       </label>
 
-      <DistanceField
-        className="col-span-2"
-        label={`Distance (${unit})`}
-        placeholder="Optional"
-        unit={unit}
-        meters={meters}
-        onChange={setMeters}
-      />
+      {showDistance && (
+        <DistanceField
+          className="col-span-2"
+          label={`Distance (${unit})`}
+          placeholder="Optional"
+          unit={unit}
+          meters={meters}
+          onChange={setMeters}
+        />
+      )}
 
-      <label className="field-label col-span-2">
+      <label
+        className={`field-label ${showDistance ? "col-span-2" : "col-span-3"}`}
+      >
         <span>RPE, 1–10</span>
         <input
           className="field"

@@ -204,6 +204,9 @@ def find_match(db: Session, user_id: int, activity: Activity) -> Optional[Workou
     however different the numbers are: the watch counts the rest between
     pieces and guesses the distance. Otherwise the workout has to be the same
     type and day, and close in time and distance.
+
+    A lifting workout with sets was logged by hand at the gym. Its minutes are
+    often a guess, so they can be further off.
     """
     candidates = db.query(Workout, Concept2Result.ended_at).outerjoin(
         Concept2Result, Concept2Result.workout_id == Workout.id
@@ -233,7 +236,8 @@ def find_match(db: Session, user_id: int, activity: Activity) -> Optional[Workou
             if off_distance > 0.05:
                 return None
             off += off_distance
-        return off if off <= 0.15 else None
+        limit = 0.5 if workout.sets else 0.15
+        return off if off <= limit else None
 
     scored = [(difference(w), w.id, w) for w, _ in candidates]
     scored = [s for s in scored if s[0] is not None]

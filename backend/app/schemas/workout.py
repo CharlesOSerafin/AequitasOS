@@ -1,6 +1,25 @@
-from typing import Optional
+from typing import List, Optional
 from datetime import date, datetime, timedelta, timezone
-from pydantic import BaseModel, Field, field_validator # type: ignore
+from pydantic import BaseModel, Field, field_validator, model_validator # type: ignore
+
+class SetInput(BaseModel):
+    exercise: str = Field(min_length=1, max_length=80)
+    reps: int = Field(ge=1, le=1000)
+    # Left out for body weight only.
+    weight_kg: Optional[float] = Field(default=None, gt=0, le=2000)
+
+    @field_validator("exercise", mode="before")
+    @classmethod
+    def tidy_exercise(cls, value):
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+class SetRead(BaseModel):
+    exercise: str
+    reps: int
+    weight_kg: Optional[float]
+
+    class Config:
+        from_attributes = True
 
 class WorkoutCreate(BaseModel):
     workout_type: str = Field(min_length=1, max_length=50)
@@ -12,6 +31,8 @@ class WorkoutCreate(BaseModel):
     workout_date: Optional[date] = None
     # Only used when creating. Applies to rowing workouts with a distance.
     send_to_concept2: bool = False
+    # In the order they were done. Left out: an edited workout keeps its sets.
+    sets: Optional[List[SetInput]] = Field(default=None, max_length=200)
 
     @field_validator("workout_type", mode="before")
     @classmethod
@@ -30,6 +51,12 @@ class WorkoutCreate(BaseModel):
             raise ValueError("is too far in the past")
         return value
 
+    @model_validator(mode="after")
+    def only_lifting_has_sets(self):
+        if self.sets and self.workout_type != "lifting":
+            raise ValueError("Only lifting workouts can have sets")
+        return self
+
 class WorkoutRead(BaseModel):
     id: int
     workout_type: str
@@ -42,6 +69,7 @@ class WorkoutRead(BaseModel):
     concept2_status: Optional[str]
     garmin_status: Optional[str]
     created_at: datetime
+    sets: List[SetRead]
 
     class Config:
         from_attributes = True
