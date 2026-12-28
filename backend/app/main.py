@@ -8,6 +8,7 @@ from app.api.auth import router as auth_router
 from app.api.concept2 import router as concept2_router
 from app.api.garmin import router as garmin_router
 from app.api.goals import router as goals_router
+from app.api.strava import router as strava_router
 from app.api.workouts import router as workouts_router
 from app.core.config import ENABLE_API_DOCS
 from app.db.session import engine
@@ -48,6 +49,7 @@ app.include_router(workouts_router)
 app.include_router(goals_router)
 app.include_router(concept2_router)
 app.include_router(garmin_router)
+app.include_router(strava_router)
 
 @app.get("/")
 def root():

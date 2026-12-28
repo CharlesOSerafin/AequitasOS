@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session # type: ignore
 from app.effort import refresh_estimates, usable_heart_rate
 from app.models.concept2 import Concept2Result
 from app.models.garmin import GarminActivity, GarminConnection
+from app.models.strava import StravaActivity
 from app.models.user import User
 from app.models.workout import Workout
 
@@ -39,6 +40,9 @@ LOOK_BACK = timedelta(days=14)
 
 # A Concept2 row can end a little after the watch was stopped.
 ROW_END_SLACK = timedelta(minutes=10)
+
+# The same recording can reach Strava with a slightly different start.
+SAME_START = timedelta(minutes=10)
 
 # Every kind of run or ride, such as trail running, has one of Garmin's main
 # running and cycling types as its parent. These are the ids of those two.
@@ -241,8 +245,9 @@ def find_match(db: Session, user_id: int, activity: Activity) -> Optional[Workou
 
     A Concept2 row that ended while the watch was running is the same session,
     however different the numbers are: the watch counts the rest between
-    pieces and guesses the distance. Otherwise the workout has to be the same
-    type and day, and close in time and distance.
+    pieces and guesses the distance. So is one imported from Strava that
+    started when the watch did. Otherwise the workout has to be the same type
+    and day, and close in time and distance.
 
     A lifting workout with sets was logged by hand at the gym. Its minutes are
     often a guess, so they can be further off.
@@ -265,6 +270,17 @@ def find_match(db: Session, user_id: int, activity: Activity) -> Optional[Workou
     ]
     if during:
         return max(during, key=lambda w: (w.duration_minutes, w.id))
+
+    started_together = {
+        id for id, in db.query(StravaActivity.workout_id).filter(
+            StravaActivity.user_id == user_id,
+            StravaActivity.started_at >= activity.started_at - SAME_START,
+            StravaActivity.started_at <= activity.started_at + SAME_START,
+        )
+    }
+    for workout, _ in candidates:
+        if workout.id in started_together:
+            return workout
 
     def difference(workout):
         if workout.workout_date != activity.started_at.date():

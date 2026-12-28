@@ -67,6 +67,9 @@ class Workout(Base):
     # imported: came from Garmin. matched: was already here, and also in Garmin.
     garmin_status = Column(String(10), nullable=True)
 
+    # imported: came from a Strava file. matched: was already here, and also in it.
+    strava_status = Column(String(10), nullable=True)
+
     # When the entry was saved. Use workout_date for anything about training.
     created_at = Column(
         DateTime(timezone=True),

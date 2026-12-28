@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session, selectinload # type: ignore
 from app.models.concept2 import Concept2Result
 from app.models.garmin import GarminActivity
 from app.models.lifting_set import LiftingSet
+from app.models.strava import StravaActivity
 from app.models.user import User
 from app.models.workout import Workout
 
@@ -128,6 +129,8 @@ class Entry(NamedTuple):
     average_heart_rate: Optional[float]
     max_heart_rate: Optional[float]
     rest_minutes: Optional[float]
+    # A watch only guesses the distance of a row.
+    distance_is_guess: bool = False
 
 
 class Estimate(NamedTuple):
@@ -198,8 +201,7 @@ def output(entry: Entry) -> Optional[float]:
         # On a BikeErg, and about the same on a flat road, 1000 m takes the
         # power that 500 m takes on a RowErg.
         return _watts(meters / 2, workout.duration_minutes)
-    # A watch only guesses the distance of a row.
-    if workout.garmin_status == "imported" and workout.concept2_status is None:
+    if entry.distance_is_guess:
         return None
     return _watts(meters, workout.duration_minutes)
 
@@ -299,8 +301,9 @@ def estimate(user: User, entries: list[Entry]) -> dict[int, Estimate]:
 
     # Every good effort as (day, output over the reference time), by type.
     bests = {}
+    ceilings = {}
     for kind in FADE:
-        ceiling = expected_best(kind, WORLD_CLASS_VO2MAX, user)
+        ceiling = ceilings[kind] = expected_best(kind, WORLD_CLASS_VO2MAX, user)
         efforts = []
         for entry in entries:
             minutes = entry.workout.duration_minutes
@@ -331,7 +334,7 @@ def estimate(user: User, entries: list[Entry]) -> dict[int, Estimate]:
         source = []
 
         done = output(entry)
-        if done:
+        if done and _at_reference(kind, done, minutes) <= ceilings[kind]:
             days, values = bests[kind]
             nearby = values[
                 bisect_left(days, workout.workout_date - BEST_WINDOW):
@@ -378,7 +381,7 @@ def heart_rates(db: Session, user: User) -> dict:
     elif user.birth_year:
         year = date.today().year
         recorded = [
-            value for table in (Concept2Result, GarminActivity)
+            value for table in (Concept2Result, GarminActivity, StravaActivity)
             for value, in db.query(table.max_heart_rate).filter(
                 table.user_id == user.id,
                 table.workout_id.isnot(None),
@@ -406,15 +409,34 @@ def refresh_estimates(db: Session, user_id: int) -> bool:
         GarminActivity, GarminActivity.workout_id == Workout.id
     ).options(selectinload(Workout.sets)).filter(Workout.user_id == user_id).all()
 
+    # Looked up apart, because several can be the same workout.
+    from_strava = {}
+    for record in db.query(StravaActivity).filter(
+        StravaActivity.user_id == user_id, StravaActivity.workout_id.isnot(None)
+    ).order_by(StravaActivity.activity_id):
+        kept = from_strava.get(record.workout_id)
+        if kept is None or not kept.average_heart_rate:
+            from_strava[record.workout_id] = record
+
     entries = {}
     for workout, result, activity in rows:
+        strava = from_strava.get(workout.id)
         # The monitor's numbers leave out the rest that a watch counts.
-        monitor = result if result and result.average_heart_rate else activity
+        monitor = next(
+            (record for record in (result, activity, strava) if record and record.average_heart_rate),
+            activity or strava,
+        )
+        recorded_by_watch = workout.garmin_status == "imported" or (
+            workout.strava_status == "imported" and strava and strava.started_at
+        )
         entries[workout.id] = Entry(
             workout,
             monitor.average_heart_rate if monitor else None,
             monitor.max_heart_rate if monitor else None,
             result.rest_minutes if result else None,
+            workout.workout_type == "rowing"
+            and bool(recorded_by_watch)
+            and workout.concept2_status is None,
         )
 
     estimates = estimate(user, list(entries.values())) if has_profile(user) else {}
