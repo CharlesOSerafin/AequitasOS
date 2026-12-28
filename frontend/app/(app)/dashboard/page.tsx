@@ -153,7 +153,7 @@ export default function DashboardPage() {
             <tbody className="divide-y divide-line">
               {lifts.map(({ exercise, best, day, oneRepMax }) => (
                 <tr key={exercise} className="align-top">
-                  <td className="py-2 font-semibold break-words">{exercise}</td>
+                  <td className="py-2 font-semibold wrap-anywhere">{exercise}</td>
                   <td className="py-2 pl-3 font-bold tabular-nums">
                     {best}
                     <span className="block text-sm font-normal text-muted">
