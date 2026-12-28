@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { loginUser } from "@/lib/api";
+import { ApiError, loginUser } from "@/lib/api";
 import { useRouter, useSearchParams } from "next/navigation";
 
 function LoginForm() {
@@ -24,8 +24,12 @@ function LoginForm() {
       const data = await loginUser(email, password);
       localStorage.setItem("aequitas_token", data.access_token);
       router.push("/dashboard");
-    } catch {
-      setError("That email and password don't match an account.");
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 429
+          ? err.message
+          : "That email and password don't match an account."
+      );
       setSubmitting(false);
     }
   }

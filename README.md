@@ -33,6 +33,8 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Secrets come from the environment. The API refuses to start without a strong `SECRET_KEY`.
 - CORS restricted to configured frontend origins
 - Input validation on every write endpoint
+- Rate limits on login (per IP and per account) and on registration
+- Content Security Policy and other security headers on every page
 
 ---
 
@@ -159,6 +161,7 @@ Backend settings live in `backend/.env` (see `backend/.env.example`):
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | no | `60` | How long a login lasts |
 | `CORS_ORIGINS` | no | `http://localhost:3001,http://127.0.0.1:3001` | Frontend origins allowed to call the API |
 | `ENABLE_API_DOCS` | no | `true` | Set `false` in production to hide `/docs` |
+| `RATE_LIMIT_ENABLED` | no | `true` | Login and registration limits. Leave on. |
 
 Never commit a `.env` file. Only the `.env.example` files belong in Git.
 
@@ -184,6 +187,12 @@ All routes except register, login, `/`, and `/health` need an `Authorization: Be
 | GET | `/health` | API and database status |
 
 Full request and response schemas are at `/docs` while the backend is running.
+
+---
+
+## Deploying
+
+See [DEPLOY.md](DEPLOY.md) for putting the app online with Vercel, Render, and Neon.
 
 ---
 
@@ -235,8 +244,6 @@ AequitasOS/
 
 ## Roadmap
 
-- Rate limiting on login, and a decision on token storage before public launch
-- Deployment
 - Strava, Garmin, and Concept2 imports
 - Weekly summaries, PR detection, and better recovery analytics
 

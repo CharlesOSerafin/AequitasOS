@@ -122,3 +122,26 @@ def test_unauthorized_response_includes_bearer_challenge(client):
 
 def test_health_endpoint(client):
     assert client.get("/health").json() == {"status": "ok", "database": "connected"}
+
+
+def test_security_headers_on_api_responses(client, alice):
+    res = client.get("/me", headers=alice)
+
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert res.headers["x-frame-options"] == "DENY"
+    assert res.headers["cache-control"] == "no-store"
+
+
+def test_postgres_scheme_is_normalized(monkeypatch):
+    import subprocess, sys, os
+    from pathlib import Path
+
+    out = subprocess.run(
+        [sys.executable, "-c", "from app.core.config import DATABASE_URL; print(DATABASE_URL)"],
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "DATABASE_URL": "postgres://u:p@host:5432/db"},
+        capture_output=True,
+        text=True,
+    )
+
+    assert out.stdout.strip() == "postgresql://u:p@host:5432/db"

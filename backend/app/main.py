@@ -27,6 +27,16 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    # API responses hold personal data. Don't let shared caches keep them.
+    response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 app.include_router(auth_router)
 app.include_router(workouts_router)
 app.include_router(goals_router)
