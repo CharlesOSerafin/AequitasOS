@@ -205,7 +205,7 @@ AequitasOS/
 │   ├── requirements.txt
 │   └── requirements-dev.txt
 ├── frontend/
-│   ├── app/                  pages: login, register, dashboard
+│   ├── app/                  pages: home, login, register, dashboard, workouts, goals
 │   ├── lib/api.ts            API client
 │   └── package.json
 ├── .github/workflows/ci.yml
