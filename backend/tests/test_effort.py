@@ -1,4 +1,6 @@
 """Estimated RPE, for a made-up person."""
+from datetime import date, timedelta
+
 import httpx
 import pytest
 
@@ -226,8 +228,7 @@ def used(client, headers):
 
 
 def test_a_typed_maximum_is_used(client, alice, profile, watch):
-    heart_rate_run(client, alice, watch, highest=190)
-    assert used(client, alice)["max_from"] == "recorded"
+    heart_rate_run(client, alice, watch, highest=195)
     usual = only_estimate(client, alice)
     save_profile(client, alice, max_heart_rate=165)
     assert only_estimate(client, alice) > usual
@@ -261,8 +262,11 @@ def test_where_heart_rates_come_from(client, alice):
     assert used(client, alice)["max_from"] == "age"
 
 
+RESTING_48 = {"restingHeartRate": 95, "lastSevenDaysAvgRestingHeartRate": 48}
+
+
 def test_garmin_fills_in_the_resting_heart_rate(client, alice, bob, profile, watch):
-    watch.heart_rate = httpx.Response(200, json={"restingHeartRate": 48})
+    watch.heart_rate = httpx.Response(200, json=RESTING_48)
     heart_rate_run(client, alice, watch)
     assert (used(client, alice)["resting"], used(client, alice)["resting_from"]) == (48, "garmin")
     assert used(client, bob)["resting"] is None
@@ -276,7 +280,7 @@ def test_a_new_resting_heart_rate_updates_estimates(client, alice, profile, watc
     usual = only_estimate(client, alice)
     garmin._resting_checked.clear()
     watch.heart_rate = httpx.Response(200, json={
-        "restingHeartRate": 65, "lastSevenDaysAvgRestingHeartRate": 40,
+        "restingHeartRate": 90, "lastSevenDaysAvgRestingHeartRate": 40,
     })
     assert sync_garmin(client, alice)["changed"] is True
     assert only_estimate(client, alice) > usual
@@ -285,7 +289,10 @@ def test_a_new_resting_heart_rate_updates_estimates(client, alice, profile, watc
 @pytest.mark.parametrize("answer", [
     httpx.Response(500), httpx.Response(403), httpx.Response(429), httpx.Response(200, text="?"),
     httpx.Response(200, json=[]), httpx.Response(200, json={"restingHeartRate": None}),
-    httpx.Response(200, json={"restingHeartRate": 0}), httpx.Response(200, json={"restingHeartRate": 170}),
+    httpx.Response(200, json={"lastSevenDaysAvgRestingHeartRate": 0}),
+    httpx.Response(200, json={"lastSevenDaysAvgRestingHeartRate": 170}),
+    # Without the week's average, one day's number isn't used.
+    httpx.Response(200, json={"restingHeartRate": 48, "lastSevenDaysAvgRestingHeartRate": None}),
 ])
 def test_no_resting_heart_rate_does_not_stop_a_sync(client, alice, profile, watch, answer):
     watch.heart_rate = answer
@@ -293,6 +300,53 @@ def test_no_resting_heart_rate_does_not_stop_a_sync(client, alice, profile, watc
     status = sync_garmin(client, alice)
     assert status["error"] is None and len(workouts(client, alice)) == 1
     assert used(client, alice)["resting"] is None
+
+
+def test_the_resting_heart_rate_skips_today_and_days_without_an_average(client, alice, watch):
+    asked = []
+
+    def answer(day):
+        asked.append(day)
+        return RESTING_48 if len(asked) == 3 else {"restingHeartRate": 95}
+
+    watch.heart_rate = answer
+    connect_garmin(client, alice)
+    today = date.today()
+    assert asked == [(today - timedelta(days=n)).isoformat() for n in (1, 2, 3)]
+    assert used(client, alice)["resting"] == 48
+
+    # With nothing to use, the saved one stays, and it stops looking after a week.
+    garmin._resting_checked.clear()
+    sync_garmin(client, alice)
+    assert len(asked) == 10
+    assert used(client, alice)["resting"] == 48
+
+
+def test_one_spike_does_not_set_the_maximum(client, alice, profile, watch):
+    def add(id, ago, highest):
+        watch.add(id, ago=ago, minutes=60, distance=None)
+        watch.activities[-1].update(averageHR=150, maxHR=highest)
+
+    add(1, 1, 199)
+    add(2, 2, 193)
+    connect_garmin(client, alice)
+    before = estimates(client, alice)
+    assert used(client, alice)["max_from"] == "age"
+    add(3, 3, 190)
+    sync_garmin(client, alice)
+    assert (used(client, alice)["max"], used(client, alice)["max_from"]) == (190, "recorded")
+    assert set(estimates(client, alice).values()) != set(before.values())
+
+
+def test_a_session_in_both_apps_does_not_confirm_its_own_maximum(client, alice, profile, watch, logbook):
+    logbook.add(1, minutes=60, distance=12000)
+    logbook.rows[-1].update(heart_rate={"average": 150, "max": 195})
+    connect_concept2(client, alice)
+    watch.add(1, start="17:30:00", minutes=60, distance=12000, type="rowing")
+    watch.activities[-1].update(averageHR=150, maxHR=195)
+    connect_garmin(client, alice)
+    assert len(workouts(client, alice)) == 1
+    assert used(client, alice)["max_from"] == "age"
 
 
 def test_the_resting_heart_rate_is_not_read_on_every_sync(client, alice, watch):

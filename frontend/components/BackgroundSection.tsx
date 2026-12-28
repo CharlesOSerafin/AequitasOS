@@ -218,7 +218,7 @@ export default function BackgroundSection() {
           range={[120, 230]}
           found={
             rates?.max_from === "recorded"
-              ? `Using ${rates.max}, your highest recorded`
+              ? `Using ${rates.max}, reached in two workouts`
               : rates?.max_from === "age"
                 ? `Using ${rates.max}, a guess from your age`
                 : ""

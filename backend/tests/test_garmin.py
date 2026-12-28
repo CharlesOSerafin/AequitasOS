@@ -53,6 +53,8 @@ class FakeGarmin:
         if auth != f"Bearer {self.tokens[-1]}":
             return httpx.Response(401)
         if request.url.path == garmin.HEART_RATE_PATH:
+            if callable(self.heart_rate):
+                return httpx.Response(200, json=self.heart_rate(request.url.params["date"]))
             return self.heart_rate
         params = request.url.params
         found = [a for a in self.activities if a["startTimeLocal"][:10] >= params["startDate"]]
