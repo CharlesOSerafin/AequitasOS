@@ -7,7 +7,12 @@ import SetsEditor, { fromDrafts, toDrafts } from "@/components/SetsEditor";
 import { loadDraft, saveDraft } from "@/lib/draft";
 import { toDateString } from "@/lib/training";
 import { unitFor } from "@/lib/units";
-import { WORKOUT_TYPES, type Workout, type WorkoutInput } from "@/lib/types";
+import {
+  DISTANCE_TYPES,
+  WORKOUT_TYPES,
+  type Workout,
+  type WorkoutInput,
+} from "@/lib/types";
 
 // Used both to log a new workout and, when `workout` is given, to edit one.
 export default function WorkoutForm({
@@ -54,6 +59,7 @@ export default function WorkoutForm({
 
   const lifting = type === "lifting";
   // Lifting has no distance, but one that's already there stays editable.
+  const needsDistance = DISTANCE_TYPES.includes(type);
   const showDistance = !lifting || meters !== null;
 
   useEffect(() => {
@@ -162,7 +168,8 @@ export default function WorkoutForm({
         <DistanceField
           className="col-span-2"
           label={`Distance (${unit})`}
-          placeholder="Optional"
+          required={needsDistance}
+          placeholder={needsDistance ? undefined : "Optional"}
           unit={unit}
           meters={meters}
           onChange={setMeters}

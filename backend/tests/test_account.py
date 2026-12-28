@@ -23,7 +23,7 @@ def log_in_again(client):
 
 
 def add_training(client, headers, note):
-    workout = {"workout_type": "rowing", "duration_minutes": 30, "notes": note}
+    workout = {"workout_type": "rowing", "duration_minutes": 30, "distance_meters": 6000, "notes": note}
     goal = {"goal_type": "strength", "title": note, "target_value": 100, "unit": "kg"}
     assert client.post("/workouts/", json=workout, headers=headers).status_code == 200
     assert client.post("/goals/", json=goal, headers=headers).status_code == 201

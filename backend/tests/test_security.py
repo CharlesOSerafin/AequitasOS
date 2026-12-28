@@ -8,7 +8,7 @@ import pytest
 from tests.conftest import PASSWORD
 
 ORIGIN = "http://testserver"
-WORKOUT = {"workout_type": "rowing", "duration_minutes": 30}
+WORKOUT = {"workout_type": "rowing", "duration_minutes": 30, "distance_meters": 6000}
 
 
 @pytest.mark.parametrize("origin", ["https://evil.example.com", "http://testserver:9999", "null"])

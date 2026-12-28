@@ -10,6 +10,7 @@ It's also my portfolio project. I'm a college athlete and computer science stude
 
 **Workouts**
 - Log rowing, running, biking, lifting, and recovery sessions with duration, distance, RPE (1 to 10), and notes
+- Rowing, running and biking need a distance. One that syncs or imports without it is kept and marked, so you can add it.
 - On a lifting workout, log exercises with sets, reps and weight. A new set copies the one before it, and each exercise shows what you did last time.
 - A lifting workout you haven't saved yet stays on your device if the page reloads. Logging out clears it.
 - Edit and delete past workouts

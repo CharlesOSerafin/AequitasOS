@@ -182,6 +182,9 @@ export const WORKOUT_TYPES = [
   "recovery",
 ];
 
+// Types that can't be saved without a distance. The API checks this too.
+export const DISTANCE_TYPES = ["rowing", "running", "biking"];
+
 // Goal types that can be filled in from logged workouts, and their unit.
 export const AUTO_TRACK_UNITS: Record<string, string> = {
   distance: "meters",

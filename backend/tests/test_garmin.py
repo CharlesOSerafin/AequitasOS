@@ -302,3 +302,23 @@ def test_deleting_the_account_forgets_garmin(client, alice, watch):
     with SessionLocal() as db:
         assert db.query(GarminConnection).count() == 0
         assert db.query(GarminActivity).count() == 0
+
+
+def test_a_missing_distance_can_be_added_and_stays(client, alice, logbook, watch):  # noqa: F811
+    connect_concept2(client, alice)
+    watch.add(1, minutes=30, distance=None, type="indoor_rowing", parent=29)
+    connect(client, alice)
+    [row] = workouts(client, alice)
+    assert row["distance_meters"] is None
+
+    res = client.put(f"/workouts/{row['id']}", headers=alice, json={
+        "workout_type": "rowing", "duration_minutes": row["duration_minutes"], "distance_meters": 7000,
+    })
+    assert res.status_code == 200, res.text
+    watch.activities[0]["distance"] = 6500
+    sync(client, alice)
+    logbook.add(1, distance=6900, minutes=30)
+    sync_concept2(client, alice)
+
+    [only] = workouts(client, alice)
+    assert (only["distance_meters"], only["concept2_status"]) == (7000, "matched")

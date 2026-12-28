@@ -10,7 +10,7 @@ from app.models.garmin import GarminActivity
 from app.models.strava import StravaActivity
 from tests.conftest import PASSWORD
 from tests.test_concept2 import connect as connect_concept2
-from tests.test_concept2 import day, log, logbook, workouts  # noqa: F401
+from tests.test_concept2 import day, log, log_without_distance, logbook, workouts  # noqa: F401
 from tests.test_concept2 import sync as sync_concept2
 from tests.test_garmin import connect as connect_garmin
 from tests.test_garmin import sync as sync_garmin
@@ -211,7 +211,8 @@ def test_workout_logged_here_is_kept_as_typed(client, alice, file):
     ({"distance_meters": 14500, "duration_minutes": 62}, "unclear"),  # With a warm-up.
 ])
 def test_rows_typed_here_before_the_file_arrives(client, alice, file, typed, expected):
-    log(client, alice, workout_date=day(9), **typed)
+    save = log if typed["distance_meters"] else log_without_distance
+    save(client, alice, workout_date=day(9), **{**typed, "distance_meters": typed["distance_meters"] or 12500})
     file.add(1, ago=9, meters=12500, minutes=52, name="5 x 2500 easy")
     assert statuses(client, alice, file)[1][0] == expected
     assert load(client, alice, file) == 0
