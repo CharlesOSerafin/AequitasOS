@@ -36,6 +36,13 @@ export function formatDate(day: string): string {
   });
 }
 
+// Whether a day is one of the last seven.
+export function isRecent(day: string, today: string): boolean {
+  if (!today) return false;
+  const age = dayNumber(today) - dayNumber(day);
+  return age >= 0 && age < 7;
+}
+
 // The typed RPE, or else the estimated one. Null if there's neither.
 export function effortOf(workout: TrainingEntry): number | null {
   return workout.intensity_rpe || workout.estimated_rpe || null;

@@ -3,8 +3,9 @@
 Each estimate asks how close a workout was to the best the user could have
 done for that long. The best comes from their other workouts, or from what's
 typical for their profile if that's higher. Average heart rate is used too,
-where a watch or monitor recorded it. A workout with neither gets a usual
-value for its type.
+where a watch or monitor recorded it. Lifting is judged by how close the sets
+were to the user's best on the same exercises. A workout with none of these
+gets a usual value for its type.
 
 These are rough numbers for adding up training load, not a measurement. An
 RPE that the user typed is kept apart and never changed.
@@ -17,19 +18,23 @@ Sources:
 - Biking: the ACSM leg cycling equation
 - Best over other durations: Riegel's formula
 - Maximum heart rate: Tanaka's formula, 208 - 0.7 x age
+- One rep max: Epley's formula
 - Heart rate to RPE: roughly the American College of Sports Medicine's
   intensity table, moved from the 6 to 20 scale to this one
-The step from share of best to RPE, and the usual values, are judgment calls.
+The steps from share of best to RPE, the usual values, the typical resting
+heart rate and the weights are judgment calls.
 """
 from bisect import bisect_left, bisect_right
-from datetime import timedelta
+from collections import defaultdict
+from datetime import date, timedelta
 from math import exp, log2, sqrt
 from typing import NamedTuple, Optional
 
-from sqlalchemy.orm import Session # type: ignore
+from sqlalchemy.orm import Session, selectinload # type: ignore
 
 from app.models.concept2 import Concept2Result
 from app.models.garmin import GarminActivity
+from app.models.lifting_set import LiftingSet
 from app.models.user import User
 from app.models.workout import Workout
 
@@ -80,9 +85,38 @@ HEART_RATE_CURVE = ((0.5, 1), (0.6, 1.5), (0.7, 2.5), (0.77, 3.5), (0.86, 5.5), 
 # recorded maximum this far above it is more likely a mistake.
 MAX_HEART_RATE_SLACK = 25
 
-# Hills, wind and stops slow a workout down without making it easier, so heart
-# rate counts for more than pace.
-HEART_RATE_WEIGHT = 2
+# The heart rate curve is for someone who rests at this rate. For anyone else,
+# the span between resting and maximum is stretched to fit it.
+TYPICAL_RESTING_HEART_RATE = 65
+
+# How much pace and heart rate count. Hills, wind and stops slow a workout down
+# without making it easier, so heart rate counts for more. In intervals it lags
+# behind the work and drops in the rest, so pace does. In one study of skiers
+# it agreed with RPE much less in hard sessions than in easy ones:
+# https://pmc.ncbi.nlm.nih.gov/articles/PMC11155691/
+STEADY_WEIGHTS = (1, 2)
+INTERVAL_WEIGHTS = (2, 1)
+
+# From a set's share of the best on that exercise, both as one rep maxes, to
+# the RPE of a workout made of such sets. The top isn't 10, because the best on
+# record may not have been all-out.
+LIFTING_CURVE = ((0.5, 2.5), (0.7, 4), (0.8, 5), (0.9, 6.5), (1, 8))
+
+# With an exercise in fewer workouts than this, a best says little.
+LIFTING_HISTORY = 3
+
+# Epley's formula gets unreliable with more reps.
+LIFTING_MAX_REPS = 12
+
+# How far an answer of easier or harder moves an estimate. About how far off
+# estimates like these tend to be: https://pmc.ncbi.nlm.nih.gov/articles/PMC11622056/
+ANSWER_STEP = 1
+ANSWERS = {"easier": -ANSWER_STEP, "right": 0, "harder": ANSWER_STEP}
+
+# The parts of the account that estimates depend on.
+PROFILE_FIELDS = {
+    "birth_year", "sex", "weight_kg", "fitness_level", "max_heart_rate", "resting_heart_rate",
+}
 
 LIFTING_RPE = 5
 RECOVERY_RPE = 2
@@ -94,6 +128,11 @@ class Entry(NamedTuple):
     average_heart_rate: Optional[float]
     max_heart_rate: Optional[float]
     rest_minutes: Optional[float]
+
+
+class Estimate(NamedTuple):
+    rpe: Optional[float]
+    source: Optional[str]
 
 
 def usable_heart_rate(value) -> Optional[float]:
@@ -175,17 +214,86 @@ def _usual_rpe(kind: str, minutes: float) -> Optional[float]:
     return None
 
 
-def _heart_rate_rpe(entry: Entry, max_heart_rate: float) -> Optional[float]:
+def _expected_max(user: User, year: int) -> float:
+    return 208 - 0.7 * (year - user.birth_year)
+
+
+def _max_heart_rate(user: User, year: int, recorded: list[float]) -> float:
+    if user.max_heart_rate:
+        return user.max_heart_rate
+    expected = _expected_max(user, year)
+    return max([expected, *(m for m in recorded if m <= expected + MAX_HEART_RATE_SLACK)])
+
+
+def _resting_heart_rate(user: User) -> Optional[float]:
+    return user.resting_heart_rate or user.garmin_resting_heart_rate
+
+
+def _heart_rate_rpe(
+    entry: Entry, max_heart_rate: float, resting: Optional[float]
+) -> Optional[float]:
     # Lifting raises the heart rate too little for how hard it is.
     if not entry.average_heart_rate or entry.workout.workout_type not in FADE:
         return None
-    rpe = _interpolate(HEART_RATE_CURVE, entry.average_heart_rate / max_heart_rate)
+    heart_rate = entry.average_heart_rate
+    if resting:
+        used = (heart_rate - resting) / (max_heart_rate - resting)
+        typical = TYPICAL_RESTING_HEART_RATE
+        heart_rate = typical + used * (max_heart_rate - typical)
+    rpe = _interpolate(HEART_RATE_CURVE, heart_rate / max_heart_rate)
     # The same heart rate feels harder the longer it lasts.
     longer = log2(entry.workout.duration_minutes / 60)
     return rpe + min(max(longer, -0.5), 2)
 
 
-def estimate(user: User, entries: list[Entry]) -> dict[int, Optional[float]]:
+def _one_rep_max(lifting_set: LiftingSet) -> Optional[float]:
+    if not lifting_set.weight_kg or lifting_set.reps > LIFTING_MAX_REPS:
+        return None
+    if lifting_set.reps == 1:
+        return lifting_set.weight_kg
+    return lifting_set.weight_kg * (1 + lifting_set.reps / 30)
+
+
+def _lifts(workout: Workout) -> list[tuple[str, float]]:
+    """The exercise and one rep max of every set that has one."""
+    return [
+        (s.exercise.lower(), one_rep_max)
+        for s in workout.sets if (one_rep_max := _one_rep_max(s))
+    ]
+
+
+def _lifting_rpes(entries: list[Entry]) -> dict[int, float]:
+    """The RPE of lifting workouts whose sets can be judged, by workout id."""
+    history = defaultdict(list)
+    for entry in entries:
+        best = {}
+        for exercise, one_rep_max in _lifts(entry.workout):
+            best[exercise] = max(one_rep_max, best.get(exercise, 0))
+        for exercise, one_rep_max in best.items():
+            history[exercise].append((entry.workout.workout_date, one_rep_max))
+
+    rpes = {}
+    for entry in entries:
+        workout = entry.workout
+        shares = []
+        for exercise, one_rep_max in _lifts(workout):
+            nearby = [
+                best for day, best in history[exercise]
+                if abs(day - workout.workout_date) <= BEST_WINDOW
+            ]
+            if len(nearby) >= LIFTING_HISTORY:
+                shares.append(one_rep_max / max(nearby))
+        # A few sets don't stand for the whole workout.
+        if not shares or len(shares) * 2 < len(workout.sets):
+            continue
+        # The harder half, so that warm-up sets don't make it look easy.
+        shares.sort(reverse=True)
+        hardest = shares[:(len(shares) + 1) // 2]
+        rpes[workout.id] = _interpolate(LIFTING_CURVE, sum(hardest) / len(hardest))
+    return rpes
+
+
+def estimate(user: User, entries: list[Entry]) -> dict[int, Estimate]:
     """The estimated RPE of every workout, by workout id."""
     age_group = VO2MAX[user.sex][user.fitness_level]
 
@@ -210,13 +318,17 @@ def estimate(user: User, entries: list[Entry]) -> dict[int, Optional[float]]:
         bests[kind] = ([day for day, _ in efforts], [value for _, value in efforts])
 
     recorded_max = [e.max_heart_rate for e in entries if e.max_heart_rate]
+    resting = _resting_heart_rate(user)
+    lifting = _lifting_rpes(entries)
 
     estimates = {}
     for entry in entries:
         workout = entry.workout
         kind, minutes = workout.workout_type, workout.duration_minutes
         age = workout.workout_date.year - user.birth_year
+        pace_weight, heart_rate_weight = INTERVAL_WEIGHTS if entry.rest_minutes else STEADY_WEIGHTS
         signals = []
+        source = []
 
         done = output(entry)
         if done:
@@ -230,21 +342,53 @@ def estimate(user: User, entries: list[Entry]) -> dict[int, Optional[float]]:
             # Rest makes a faster pace possible. The more there was, the shorter
             # the work counts as.
             effective = minutes * minutes / (minutes + (entry.rest_minutes or 0))
-            signals.append(_interpolate(OUTPUT_CURVE, _at_reference(kind, done, effective) / best))
+            from_pace = _interpolate(OUTPUT_CURVE, _at_reference(kind, done, effective) / best)
+            signals += [from_pace] * pace_weight
+            source.append("pace")
 
-        expected_max = 208 - 0.7 * age
-        max_heart_rate = max([
-            expected_max,
-            *(m for m in recorded_max if m <= expected_max + MAX_HEART_RATE_SLACK),
-        ])
-        from_heart_rate = _heart_rate_rpe(entry, max_heart_rate)
+        max_heart_rate = _max_heart_rate(user, workout.workout_date.year, recorded_max)
+        from_heart_rate = _heart_rate_rpe(entry, max_heart_rate, resting)
         if from_heart_rate is not None:
-            signals += [from_heart_rate] * HEART_RATE_WEIGHT
+            signals += [from_heart_rate] * heart_rate_weight
+            source.append("heart_rate")
+
+        if workout.id in lifting:
+            signals.append(lifting[workout.id])
+            source.append("sets")
 
         rpe = sum(signals) / len(signals) if signals else _usual_rpe(kind, minutes)
+        if rpe is None:
+            estimates[workout.id] = Estimate(None, None)
+            continue
+        rpe += ANSWERS.get(workout.estimate_answer, 0)
         # To the nearest half. Anything finer would look more certain than it is.
-        estimates[workout.id] = rpe and min(max(round(rpe * 2) / 2, 1), 10)
+        estimates[workout.id] = Estimate(
+            min(max(round(rpe * 2) / 2, 1), 10), "_".join(source) or "usual"
+        )
     return estimates
+
+
+def heart_rates(db: Session, user: User) -> dict:
+    """The heart rates that estimates use for a workout today."""
+    found = dict(max=None, max_from=None, resting=_resting_heart_rate(user), resting_from=None)
+    if found["resting"]:
+        found["resting_from"] = "typed" if user.resting_heart_rate else "garmin"
+    if user.max_heart_rate:
+        found.update(max=user.max_heart_rate, max_from="typed")
+    elif user.birth_year:
+        year = date.today().year
+        recorded = [
+            value for table in (Concept2Result, GarminActivity)
+            for value, in db.query(table.max_heart_rate).filter(
+                table.user_id == user.id,
+                table.workout_id.isnot(None),
+                table.max_heart_rate.isnot(None),
+            )
+        ]
+        best = _max_heart_rate(user, year, recorded)
+        expected = _expected_max(user, year)
+        found.update(max=round(best), max_from="recorded" if best > expected else "age")
+    return found
 
 
 def refresh_estimates(db: Session, user_id: int) -> bool:
@@ -260,7 +404,7 @@ def refresh_estimates(db: Session, user_id: int) -> bool:
         Concept2Result, Concept2Result.workout_id == Workout.id
     ).outerjoin(
         GarminActivity, GarminActivity.workout_id == Workout.id
-    ).filter(Workout.user_id == user_id).all()
+    ).options(selectinload(Workout.sets)).filter(Workout.user_id == user_id).all()
 
     entries = {}
     for workout, result, activity in rows:
@@ -277,8 +421,9 @@ def refresh_estimates(db: Session, user_id: int) -> bool:
     changed = False
     for entry in entries.values():
         workout = entry.workout
-        rpe = None if workout.intensity_rpe else estimates.get(workout.id)
-        if workout.estimated_rpe != rpe:
-            workout.estimated_rpe = rpe
+        found = None if workout.intensity_rpe else estimates.get(workout.id)
+        rpe, source = found or (None, None)
+        if (workout.estimated_rpe, workout.estimated_from) != (rpe, source):
+            workout.estimated_rpe, workout.estimated_from = rpe, source
             changed = True
     return changed

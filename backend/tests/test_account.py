@@ -48,6 +48,7 @@ def test_account_never_shows_the_password_hash(client, alice):
         "email", "first_name", "last_name", "created_at",
         "distance_unit", "weight_unit", "rowing_display", "running_display",
         "week_start", "birth_year", "sex", "weight_kg", "fitness_level",
+        "max_heart_rate", "resting_heart_rate", "garmin_resting_heart_rate",
     }
 
 

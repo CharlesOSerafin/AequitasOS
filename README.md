@@ -42,11 +42,14 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - The key can only read. Garmin lets it last up to a year, and the app tells you when it stops working. It's stored like the Concept2 token.
 - Strava isn't connected, because its [API policy](https://www.strava.com/legal/api_policy) doesn't allow keeping data for more than seven days or using it for analysis.
 
-**Effort estimates**
-- Fill in your birth year, weight, sex and fitness on the Settings page, and workouts without an RPE get an estimated one. New and synced workouts get theirs as they arrive.
-- An estimate asks how close a workout was to the best you could have done for that long. Your best comes from your other workouts within 180 days, or from what's typical for your profile if that's higher. Average heart rate counts too when Garmin or Concept2 has it.
-- Without pace or heart rate, it's a usual value for the type: 4 for rowing, running and biking (more past 90 minutes), 5 for lifting, 2 for recovery. A watch's guess at rowing distance isn't used.
-- Estimates are marked, they count toward training load and load goals, and they're worked out again when your workouts or profile change. An RPE you type is never replaced. Removing the profile removes the estimates.
+**Background and effort estimates**
+- Fill in your birth year, weight, sex and fitness under **Settings > Background**, and workouts without an RPE get an estimated one. New and synced workouts get theirs as they arrive.
+- An estimate asks how close a workout was to the best you could have done for that long. Your best comes from your other workouts within 180 days, or from what's typical for your profile if that's higher. Average heart rate counts too when Garmin or Concept2 has it. It counts for more than pace in steady workouts, and for less in intervals.
+- Your resting and maximum heart rate are optional and make the estimates better. The resting one comes from Garmin if you don't type it. The maximum is the highest one recorded, or a guess from your age if that's higher.
+- Lifting is judged by how close your sets were to your best on the same exercises, once an exercise is in at least three workouts.
+- Each estimate from the last week says what it rests on. One tap says it felt easier, about right or harder, which moves it by one point. Skipping that is fine.
+- Without any of these, it's a usual value for the type: 4 for rowing, running and biking (more past 90 minutes), 5 for lifting, 2 for recovery. A watch's guess at rowing distance isn't used.
+- Estimates are marked, they count toward training load and load goals, and they're worked out again when your workouts or profile change. An RPE you type is never replaced. Removing your background removes the estimates.
 - They're rough guesses. `backend/app/effort.py` lists the formulas and which parts are judgment calls.
 
 **Settings**
@@ -212,15 +215,17 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | POST | `/auth/login` | Log in (form fields `username` = email, `password`). Sets the session cookie. |
 | POST | `/auth/logout` | End the session and clear the cookie |
 | GET | `/me` | Your account |
-| PATCH | `/me` | Change your name or preferences (`distance_unit`, `weight_unit`, `rowing_display`, `running_display`, `week_start`) |
+| PATCH | `/me` | Change your name or preferences (`distance_unit`, `weight_unit`, `rowing_display`, `running_display`, `week_start`), or your background (`birth_year`, `sex`, `weight_kg`, `fitness_level`, `max_heart_rate`, `resting_heart_rate`) |
 | PUT | `/me/email` | Change your email. Needs `current_password`. |
 | PUT | `/me/password` | Set a `new_password` and log out other devices. Needs `current_password`. |
+| GET | `/me/heart-rates` | The resting and maximum heart rate that estimates use, and where each came from |
 | POST | `/me/logout-others` | Log out every other device |
 | GET | `/me/export` | Your account, workouts and goals as JSON, without passwords or tokens |
 | POST | `/me/delete` | Delete the account and everything in it. Needs `current_password`. |
 | GET | `/workouts/` | List your workouts |
 | POST | `/workouts/` | Log a workout |
 | PUT | `/workouts/{id}` | Replace a workout |
+| PUT | `/workouts/{id}/estimate-answer` | Say if a workout felt `easier`, `right` or `harder` than its estimated RPE |
 | DELETE | `/workouts/{id}` | Delete a workout |
 | GET | `/goals/` | List your goals with current progress |
 | POST | `/goals/` | Create a goal (`tracking`: `manual` or `auto`) |
