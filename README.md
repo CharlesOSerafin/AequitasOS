@@ -34,10 +34,16 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - The token is stored in the database, so it's also in the files `make backup` saves. Disconnecting deletes it from the database.
 
 **Garmin**
-- Connect it with a personal API key from [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken). Runs, rides, rowing, strength, yoga and Pilates then show up when you open the app and every few minutes while it's open. Other activities, such as walks, are left out.
+- Connect it on the Settings page with a personal API key from [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken). Runs, rides, rowing, strength, yoga and Pilates then show up when you open the app and every few minutes while it's open. Other activities, such as walks, are left out.
 - One session recorded in two places is added once. A Concept2 row that ended while the watch was running is the same session, and Concept2's time and distance win over the watch's. Anything else has to match on type and day, and be close in time and distance.
 - The key can only read. Garmin lets it last up to a year, and the app tells you when it stops working. It's stored like the Concept2 token.
 - Strava isn't connected, because its [API policy](https://www.strava.com/legal/api_policy) doesn't allow keeping data for more than seven days or using it for analysis.
+
+**Settings**
+- Change your name, email, or password. A new password logs out your other devices.
+- Log out here, or on every other device at once
+- Download your workouts and goals as a JSON file
+- Delete your account and everything in it
 
 **Security**
 - Argon2 password hashing
@@ -237,7 +243,7 @@ AequitasOS/
 ├── backend/
 │   ├── alembic/              database migrations
 │   ├── app/
-│   │   ├── api/              route handlers (auth, account, workouts, goals, concept2)
+│   │   ├── api/              route handlers (auth, account, workouts, goals, concept2, garmin)
 │   │   ├── core/config.py    settings from the environment
 │   │   ├── db/session.py     database engine and sessions
 │   │   ├── models/           SQLAlchemy tables

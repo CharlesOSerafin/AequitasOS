@@ -7,8 +7,10 @@ import httpx
 import pytest
 
 from app import garmin
-from app.db.session import SessionLocal
+from app.db.session import SessionLocal, engine
 from app.models.concept2 import Concept2Connection, Concept2Result
+from app.models.garmin import GarminActivity, GarminConnection
+from tests.conftest import PASSWORD
 from tests.test_concept2 import connect as connect_concept2
 from tests.test_concept2 import day, log, logbook, workouts  # noqa: F401
 from tests.test_concept2 import sync as sync_concept2
@@ -282,3 +284,17 @@ def test_connections_are_private(client, alice, bob, watch):
     assert client.post("/garmin/sync", headers=bob).status_code == 404
     assert workouts(client, bob) == []
     assert client.get("/garmin/").status_code == 401
+
+
+@pytest.mark.skipif(
+    engine.dialect.name != "postgresql",
+    reason="SQLite doesn't apply ON DELETE CASCADE unless asked to",
+)
+def test_deleting_the_account_forgets_garmin(client, alice, watch):
+    watch.add(1)
+    connect(client, alice)
+    res = client.post("/me/delete", json={"current_password": PASSWORD}, headers=alice)
+    assert res.status_code == 200, res.text
+    with SessionLocal() as db:
+        assert db.query(GarminConnection).count() == 0
+        assert db.query(GarminActivity).count() == 0

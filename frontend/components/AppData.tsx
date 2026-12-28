@@ -70,6 +70,8 @@ type AppData = {
   connectToGarmin: (apiKey: string, startDate: string) => Promise<boolean>;
   syncGarminNow: () => Promise<boolean>;
   disconnectFromGarmin: () => Promise<boolean>;
+  // Takes in the account as saved by the settings page.
+  updateUser: (user: User) => void;
   logout: () => void;
 };
 
@@ -359,6 +361,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       run(async () => {
         setGarmin(await disconnectGarmin());
       }),
+
+    updateUser: setUser,
 
     logout: async () => {
       const done = await run(async () => {
