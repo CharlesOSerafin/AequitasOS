@@ -7,8 +7,13 @@ import type {
   GoalChanges,
   GoalInput,
   HeartRates,
+  PlanWeek,
+  PlannedWorkout,
   Preferences,
   StravaReview,
+  TeamSession,
+  TeamSessionInput,
+  TrainingWeek,
   User,
   Workout,
   WorkoutInput,
@@ -96,7 +101,9 @@ export function getCurrentUser() {
 
 export function updateAccount(
   data: Partial<
-    Preferences & EffortProfile & { first_name: string; last_name: string }
+    Preferences &
+      EffortProfile &
+      TrainingWeek & { first_name: string; last_name: string }
   >
 ) {
   return request<User>("PATCH", "/me", "Couldn't save the change", data);
@@ -172,6 +179,59 @@ export function updateGoal(id: number, data: GoalChanges) {
 
 export function deleteGoal(id: number) {
   return request("DELETE", `/goals/${id}`, "Failed to delete goal");
+}
+
+// `week` is any day of the week, and `today` is the user's own day.
+export function getPlan(week: string, today: string) {
+  return request<PlanWeek>(
+    "GET",
+    `/plan/weeks/${week}?today=${today}`,
+    "Couldn't load your plan"
+  );
+}
+
+export function planWeek(
+  week: string,
+  data: { today: string; focus: string | null; answer: boolean }
+) {
+  return request<PlanWeek>("PUT", `/plan/weeks/${week}`, "Couldn't plan this week", data);
+}
+
+export function clearPlan(week: string) {
+  return request("DELETE", `/plan/weeks/${week}`, "Couldn't remove the plan");
+}
+
+export function updatePlanned(
+  id: number,
+  data: { planned_date?: string; workout_type?: string }
+) {
+  return request<PlannedWorkout>(
+    "PATCH",
+    `/plan/workouts/${id}`,
+    "Couldn't change the workout",
+    data
+  );
+}
+
+export function dropPlanned(id: number) {
+  return request("DELETE", `/plan/workouts/${id}`, "Couldn't remove the workout");
+}
+
+export function addTeamSession(data: TeamSessionInput & { weeks: number }) {
+  return request<TeamSession[]>("POST", "/plan/team", "Couldn't add the practice", data);
+}
+
+export function updateTeamSession(id: number, data: TeamSessionInput) {
+  return request<TeamSession>(
+    "PUT",
+    `/plan/team/${id}`,
+    "Couldn't change the practice",
+    data
+  );
+}
+
+export function deleteTeamSession(id: number) {
+  return request("DELETE", `/plan/team/${id}`, "Couldn't remove the practice");
 }
 
 export function getConcept2() {

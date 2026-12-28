@@ -305,15 +305,11 @@ def _lifting_rpes(entries: list[Entry]) -> dict[int, float]:
     return rpes
 
 
-def estimate(user: User, entries: list[Entry]) -> dict[int, Estimate]:
-    """The estimated RPE of every workout, by workout id."""
-    age_group = VO2MAX[user.sex][user.fitness_level]
-
-    # Every good effort as (day, output over the reference time), by type.
+def _find_bests(user: User, entries: list[Entry]) -> dict[str, tuple[list, list]]:
+    """Every good effort's day and output over the reference time, by type."""
     bests = {}
-    ceilings = {}
     for kind in FADE:
-        ceiling = ceilings[kind] = expected_best(kind, WORLD_CLASS_VO2MAX, user)
+        ceiling = expected_best(kind, WORLD_CLASS_VO2MAX, user)
         efforts = []
         for entry in entries:
             minutes = entry.workout.duration_minutes
@@ -329,7 +325,31 @@ def estimate(user: User, entries: list[Entry]) -> dict[int, Estimate]:
                 efforts.append((entry.workout.workout_date, equivalent))
         efforts.sort()
         bests[kind] = ([day for day, _ in efforts], [value for _, value in efforts])
+    return bests
 
+
+def _best(user: User, bests, kind: str, day: date) -> float:
+    """The best output over the reference time around this day."""
+    days, values = bests[kind]
+    nearby = values[
+        bisect_left(days, day - BEST_WINDOW):bisect_right(days, day + BEST_WINDOW)
+    ]
+    age = day.year - user.birth_year
+    vo2max = VO2MAX[user.sex][user.fitness_level][min(max(age // 10 - 2, 0), 5)]
+    return max([expected_best(kind, vo2max, user), *nearby])
+
+
+def _effective_minutes(minutes: float, rest_minutes: Optional[float]) -> float:
+    # Rest makes a faster pace possible. The more there was, the shorter the
+    # work counts as.
+    return minutes * minutes / (minutes + (rest_minutes or 0))
+
+
+def estimate(user: User, entries: list[Entry]) -> dict[int, Estimate]:
+    """The estimated RPE of every workout, by workout id."""
+    bests = _find_bests(user, entries)
+    # A pace above this is a mistake, and says nothing.
+    ceilings = {kind: expected_best(kind, WORLD_CLASS_VO2MAX, user) for kind in FADE}
     recorded_max = [e.max_heart_rate for e in entries if e.max_heart_rate]
     resting = _resting_heart_rate(user)
     lifting = _lifting_rpes(entries)
@@ -338,23 +358,14 @@ def estimate(user: User, entries: list[Entry]) -> dict[int, Estimate]:
     for entry in entries:
         workout = entry.workout
         kind, minutes = workout.workout_type, workout.duration_minutes
-        age = workout.workout_date.year - user.birth_year
         pace_weight, heart_rate_weight = INTERVAL_WEIGHTS if entry.rest_minutes else STEADY_WEIGHTS
         signals = []
         source = []
 
         done = output(entry)
         if done and _at_reference(kind, done, minutes) <= ceilings[kind]:
-            days, values = bests[kind]
-            nearby = values[
-                bisect_left(days, workout.workout_date - BEST_WINDOW):
-                bisect_right(days, workout.workout_date + BEST_WINDOW)
-            ]
-            vo2max = age_group[min(max(age // 10 - 2, 0), 5)]
-            best = max([expected_best(kind, vo2max, user), *nearby])
-            # Rest makes a faster pace possible. The more there was, the shorter
-            # the work counts as.
-            effective = minutes * minutes / (minutes + (entry.rest_minutes or 0))
+            best = _best(user, bests, kind, workout.workout_date)
+            effective = _effective_minutes(minutes, entry.rest_minutes)
             from_pace = _interpolate(OUTPUT_CURVE, _at_reference(kind, done, effective) / best)
             signals += [from_pace] * pace_weight
             source.append("pace")
@@ -407,15 +418,68 @@ def heart_rates(db: Session, user: User) -> dict:
     return found
 
 
-def refresh_estimates(db: Session, user_id: int) -> bool:
-    """Work out all of a user's estimates again. Returns whether any changed.
+class Target(NamedTuple):
+    """What an RPE should look like. Speeds are in meters per minute."""
+    speed_low: Optional[float] = None
+    speed_high: Optional[float] = None
+    heart_rate_low: Optional[float] = None
+    heart_rate_high: Optional[float] = None
 
-    One workout can change what the others are compared with, so call this
-    after any change to workouts, heart rates or the profile. The caller
-    commits.
+
+def _swap(curve):
+    return [(y, x) for x, y in curve]
+
+
+def targets(user: User, entries: list[Entry], day: date):
+    """A function from a planned workout to its Target.
+
+    It runs the same formulas as the estimates the other way around, so a
+    workout done at its target gets about the RPE that was planned.
     """
-    db.flush()
-    user = db.get(User, user_id)
+    if not has_profile(user):
+        return lambda kind, rpe, minutes, rest_minutes=0: Target()
+    bests = _find_bests(user, entries)
+    max_heart_rate = _max_heart_rate(
+        user, day.year, [e.max_heart_rate for e in entries if e.max_heart_rate]
+    )
+    resting = _resting_heart_rate(user)
+
+    def speed(kind: str, rpe: float, effective: float) -> float:
+        share = _interpolate(_swap(OUTPUT_CURVE), rpe)
+        output = share * _best(user, bests, kind, day)
+        output /= (effective / REFERENCE_MINUTES) ** FADE[kind]
+        if kind == "running":
+            return output
+        return 60 * (output / 2.8) ** (1 / 3)
+
+    def heart_rate(rpe: float, minutes: float) -> float:
+        rpe -= min(max(log2(minutes / 60), -0.5), 2)
+        found = _interpolate(_swap(HEART_RATE_CURVE), rpe) * max_heart_rate
+        if resting:
+            typical = TYPICAL_RESTING_HEART_RATE
+            used = (found - typical) / (max_heart_rate - typical)
+            found = resting + used * (max_heart_rate - resting)
+        return found
+
+    def target(kind: str, rpe: float, minutes: float, rest_minutes: float = 0) -> Target:
+        if kind not in FADE:
+            return Target()
+        low, high = rpe - 0.5, rpe + 0.5
+        speeds = heart_rates = (None, None)
+        # Wind and hills make a bike's speed say little.
+        if kind != "biking":
+            effective = _effective_minutes(minutes, rest_minutes)
+            speeds = (speed(kind, low, effective), speed(kind, high, effective))
+        # In intervals it lags too far behind to aim for.
+        if not rest_minutes:
+            heart_rates = (round(heart_rate(low, minutes)), round(heart_rate(high, minutes)))
+        return Target(*speeds, *heart_rates)
+
+    return target
+
+
+def load_entries(db: Session, user_id: int) -> dict[int, Entry]:
+    """All of a user's workouts with what other apps recorded, by workout id."""
     rows = db.query(Workout, Concept2Result, GarminActivity).outerjoin(
         Concept2Result, Concept2Result.workout_id == Workout.id
     ).outerjoin(
@@ -451,6 +515,19 @@ def refresh_estimates(db: Session, user_id: int) -> bool:
             and bool(recorded_by_watch)
             and workout.concept2_status is None,
         )
+    return entries
+
+
+def refresh_estimates(db: Session, user_id: int) -> bool:
+    """Work out all of a user's estimates again. Returns whether any changed.
+
+    One workout can change what the others are compared with, so call this
+    after any change to workouts, heart rates or the profile. The caller
+    commits.
+    """
+    db.flush()
+    user = db.get(User, user_id)
+    entries = load_entries(db, user_id)
 
     estimates = estimate(user, list(entries.values())) if has_profile(user) else {}
     changed = False

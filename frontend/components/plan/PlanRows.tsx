@@ -1,0 +1,263 @@
+"use client";
+
+import { useState } from "react";
+import { useAppData } from "@/components/AppData";
+import EditButton from "@/components/EditButton";
+import TeamSessionForm from "@/components/plan/TeamSessionForm";
+import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
+import { addDays, effortOf, formatDate } from "@/lib/training";
+import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
+import type {
+  PlannedWorkout,
+  Preferences,
+  TeamSession,
+  TeamSessionInput,
+} from "@/lib/types";
+
+const SPORTS = ["rowing", "running", "biking"];
+
+// The pace, speed or power and the heart rate that the target RPE stands for.
+function targetText(workout: PlannedWorkout, preferences: Preferences): string {
+  const parts = [];
+  const speeds = [workout.speed_low, workout.speed_high].map(
+    (speed) =>
+      speed &&
+      workoutSpeed(
+        {
+          workout_type: workout.workout_type,
+          duration_minutes: 1,
+          distance_meters: speed,
+        },
+        preferences
+      )?.value
+  );
+  if (speeds[0] && speeds[1]) {
+    // The unit once is enough.
+    parts.push(`${speeds[0].split(" ")[0]} to ${speeds[1]}`);
+  }
+  if (workout.heart_rate_low && workout.heart_rate_high) {
+    parts.push(`${workout.heart_rate_low} to ${workout.heart_rate_high} bpm`);
+  }
+  return parts.join(", ");
+}
+
+// "Done", with how hard it was when that's known.
+function Done({ workoutId }: { workoutId: number | null }) {
+  const { workouts } = useAppData();
+  const workout = workouts.find((w) => w.id === workoutId);
+  if (!workout) return null;
+  const effort = effortOf(workout);
+
+  return (
+    <p className="text-sm font-semibold text-success">
+      Done, {workout.duration_minutes} min
+      {effort ? ` at RPE ${effort}` : ""}
+      {workout.intensity_rpe || !effort ? "" : " (estimated)"}
+    </p>
+  );
+}
+
+function Row({
+  type,
+  children,
+}: {
+  type: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <li
+      className="flex gap-3 border-l-4 px-3 py-3 sm:px-4"
+      style={{ borderLeftColor: typeColor(type) }}
+    >
+      <WorkoutIcon type={type} />
+      {children}
+    </li>
+  );
+}
+
+export function TeamRow({
+  session,
+  onSave,
+  onDelete,
+}: {
+  session: TeamSession;
+  onSave: (data: TeamSessionInput) => Promise<boolean>;
+  onDelete: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const off = session.workout_type === "off";
+  const name = off ? "Team day off" : `Team ${session.workout_type}`;
+
+  if (editing) {
+    return (
+      <li className="p-4">
+        <TeamSessionForm
+          session={session}
+          day={session.session_date}
+          onSave={async (data) => {
+            const saved = await onSave(data);
+            if (saved) setEditing(false);
+            return saved;
+          }}
+          onCancel={() => setEditing(false)}
+          onDelete={onDelete}
+        />
+      </li>
+    );
+  }
+
+  return (
+    <Row type={off ? "recovery" : session.workout_type}>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <h4 className="leading-tight font-bold break-words">
+          {session.title || name}
+        </h4>
+        <p className="text-sm text-muted">
+          {[
+            session.title && name,
+            !off &&
+              (session.minutes
+                ? `${session.minutes} min`
+                : "length not known"),
+            session.rpe && `RPE ${session.rpe}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        <Done workoutId={session.workout_id} />
+      </div>
+      <EditButton
+        label={`Edit ${name}, ${formatDate(session.session_date)}`}
+        onClick={() => setEditing(true)}
+      />
+    </Row>
+  );
+}
+
+export function PlannedRow({
+  workout,
+  week,
+  onChange,
+  onDrop,
+}: {
+  workout: PlannedWorkout;
+  week: string;
+  onChange: (data: {
+    planned_date?: string;
+    workout_type?: string;
+  }) => Promise<boolean>;
+  onDrop: () => void;
+}) {
+  const { preferences } = useAppData();
+  const [editing, setEditing] = useState(false);
+  const target = targetText(workout, preferences);
+  const cardio = workout.workout_type !== "lifting";
+  const intervals = workout.slot.includes("intervals") || workout.slot === "steady_hard";
+
+  return (
+    <Row type={workout.workout_type}>
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h4 className="leading-tight font-bold break-words">
+              {workout.title}
+              {cardio && (
+                <span className="font-normal text-muted">
+                  {" "}
+                  {workout.workout_type}
+                </span>
+              )}
+            </h4>
+            <p className="flex flex-wrap items-baseline gap-x-3 font-bold tabular-nums">
+              {workout.distance_meters && (
+                <span>
+                  {formatDistance(
+                    workout.distance_meters,
+                    unitFor(workout.workout_type, preferences)
+                  )}
+                </span>
+              )}
+              <span>
+                {workout.distance_meters ? "about " : ""}
+                {workout.minutes} min
+              </span>
+              <span>RPE {workout.rpe}</span>
+            </p>
+          </div>
+          <EditButton
+            label={`Change ${workout.title}, ${formatDate(workout.planned_date)}`}
+            onClick={() => setEditing(!editing)}
+          />
+        </div>
+
+        <Done workoutId={workout.workout_id} />
+        {!workout.workout_id && (
+          <>
+            <p className="text-sm">{workout.detail}</p>
+            {target && (
+              <p className="text-sm tabular-nums">
+                <span className="font-semibold">
+                  {intervals ? "Hard parts: " : "Aim for: "}
+                </span>
+                {target}
+              </p>
+            )}
+            <p className="text-sm text-muted">
+              {workout.why}{" "}
+              <a
+                href={workout.source}
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                Source
+              </a>
+            </p>
+          </>
+        )}
+
+        {editing && (
+          <div className="flex flex-wrap items-end gap-3 pt-1">
+            <label className="field-label">
+              <span>Day</span>
+              <select
+                className="field"
+                value={workout.planned_date}
+                onChange={(e) => onChange({ planned_date: e.target.value })}
+              >
+                {[0, 1, 2, 3, 4, 5, 6].map((n) => {
+                  const day = addDays(week, n);
+                  return (
+                    <option key={day} value={day}>
+                      {formatDate(day)}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            {cardio && (
+              <label className="field-label">
+                <span>Sport</span>
+                <select
+                  className="field capitalize"
+                  value={workout.workout_type}
+                  onChange={(e) => onChange({ workout_type: e.target.value })}
+                >
+                  {SPORTS.map((sport) => (
+                    <option key={sport}>{sport}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button
+              onClick={onDrop}
+              className="button button-quiet button-danger"
+            >
+              Drop it
+            </button>
+          </div>
+        )}
+      </div>
+    </Row>
+  );
+}

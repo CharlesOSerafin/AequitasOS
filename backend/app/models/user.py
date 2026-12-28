@@ -1,5 +1,5 @@
-from sqlalchemy import Column, Float, Integer, String, DateTime, Boolean # type: ignore
-from sqlalchemy.sql import func # type: ignore
+from sqlalchemy import Column, Date, Float, JSON, Integer, String, DateTime, Boolean # type: ignore
+from sqlalchemy.sql import false, func # type: ignore
 from app.db.session import Base
 
 class User(Base):
@@ -32,3 +32,15 @@ class User(Base):
     max_heart_rate = Column(Float, nullable=True)
     resting_heart_rate = Column(Float, nullable=True)
     garmin_resting_heart_rate = Column(Float, nullable=True)
+
+    # What the weekly plan starts from. Nothing is planned until the first and
+    # the last are set. Hours include team practices.
+    weekly_hours = Column(Float, nullable=True)
+    max_weekly_hours = Column(Float, nullable=True)
+    easy_row_meters = Column(Float, nullable=True)
+    # Weekdays the app may use, 0 for Monday. Null means every day.
+    free_days = Column(JSON(none_as_null=True), nullable=True)
+    # The Monday the four week pattern counts from.
+    plan_start = Column(Date, nullable=True)
+    # Whether the two weeks before that ease back in after a break.
+    plan_eases_in = Column(Boolean, nullable=False, server_default=false())

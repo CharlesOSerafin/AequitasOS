@@ -59,11 +59,21 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Estimates are marked, they count toward training load and load goals, and they're worked out again when your workouts or profile change. An RPE you type is never replaced. Removing your background removes the estimates.
 - They're rough guesses. `backend/app/effort.py` lists the formulas and which parts are judgment calls.
 
+**Weekly plan**
+- Set your usual hours, the most you want, your free days and a start date under **Settings > Background** or on the Plan page. The plan proposes workouts with a target RPE, and with a pace and heart rate range if your background is filled in.
+- Weeks go easy, hard, easy, medium, at 75, 115, 75 and 100% of your usual load. Load is minutes × RPE.
+- Add team practices, once or for several weeks in a row. They go in first and count toward your hours. The app only fills what's left, so it adds nothing when the team fills the week.
+- Pick a focus if you want one. It changes what the workouts are, not how much there is.
+- Hard sessions never go next to another hard day, there are two lifts a week with the team's counted, and one day stays free. A run is at most 10% longer than your longest from the last 30 days.
+- A gap in your log isn't treated as rest. After two weeks with nothing logged, or a week with little, the app asks first.
+- A planned week stays as it is until you plan it again. You can move, swap or drop workouts, and logged ones tick themselves off.
+- Fixed rules pick the workouts. `backend/app/plan.py` lists them with their sources, and says which parts are judgment calls.
+
 **Settings**
 - Choose kilometers or miles, kilograms or pounds, rowing pace or watts, running pace or speed, and the day your week starts. Distances are always saved in meters, so switching changes no data.
 - Change your name, email, or password. A new password logs out your other devices.
 - Log out here, or on every other device at once
-- Download your workouts and goals as a JSON file
+- Download your workouts, goals and plans as a JSON file
 - Delete your account and everything in it
 
 **Security**
@@ -222,12 +232,12 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | POST | `/auth/login` | Log in (form fields `username` = email, `password`). Sets the session cookie. |
 | POST | `/auth/logout` | End the session and clear the cookie |
 | GET | `/me` | Your account |
-| PATCH | `/me` | Change your name or preferences (`distance_unit`, `weight_unit`, `rowing_display`, `running_display`, `week_start`), or your background (`birth_year`, `sex`, `weight_kg`, `fitness_level`, `max_heart_rate`, `resting_heart_rate`) |
+| PATCH | `/me` | Change your name or preferences (`distance_unit`, `weight_unit`, `rowing_display`, `running_display`, `week_start`), or your background (`birth_year`, `sex`, `weight_kg`, `fitness_level`, `max_heart_rate`, `resting_heart_rate`), or your training week (`weekly_hours`, `max_weekly_hours`, `easy_row_meters`, `free_days`, `plan_start`) |
 | PUT | `/me/email` | Change your email. Needs `current_password`. |
 | PUT | `/me/password` | Set a `new_password` and log out other devices. Needs `current_password`. |
 | GET | `/me/heart-rates` | The resting and maximum heart rate that estimates use, and where each came from |
 | POST | `/me/logout-others` | Log out every other device |
-| GET | `/me/export` | Your account, workouts and goals as JSON, without passwords or tokens |
+| GET | `/me/export` | Your account, workouts, goals and plans as JSON, without passwords or tokens |
 | POST | `/me/delete` | Delete the account and everything in it. Needs `current_password`. |
 | GET | `/workouts/` | List your workouts |
 | POST | `/workouts/` | Log a workout |
@@ -238,6 +248,14 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | POST | `/goals/` | Create a goal (`tracking`: `manual` or `auto`) |
 | PATCH | `/goals/{id}` | Edit a goal's title, target, progress, or unit |
 | DELETE | `/goals/{id}` | Delete a goal |
+| GET | `/plan/weeks/{date}` | The week that day is in: practices, planned workouts and warnings. Needs `today`. |
+| PUT | `/plan/weeks/{date}` | Plan that week (`today`, optional `focus` and `answer`) |
+| DELETE | `/plan/weeks/{date}` | Remove that week's plan. Practices stay. |
+| PATCH | `/plan/workouts/{id}` | Move a planned workout to another day of its week, or swap its sport |
+| DELETE | `/plan/workouts/{id}` | Drop a planned workout |
+| POST | `/plan/team` | Add a team practice, for one or more `weeks` |
+| PUT | `/plan/team/{id}` | Change a team practice |
+| DELETE | `/plan/team/{id}` | Remove a team practice |
 | GET | `/concept2/` | Whether Concept2 is connected, and how the last sync went |
 | PUT | `/concept2/` | Connect with a `token` and a `start_date`, and do the first sync |
 | PATCH | `/concept2/` | Set `weight_class` (`H` or `L`) to send rows, or null to stop |

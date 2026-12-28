@@ -1,0 +1,439 @@
+"""Proposes a week of workouts around the team's practices.
+
+Fixed rules pick everything, so the same data always gives the same week:
+
+- Weeks go easy, hard, easy, medium. Each gets a target load, which is minutes
+  times RPE, as a share of the user's usual week.
+- Team practices come first and count toward the load and the most hours the
+  user wants. The app only fills what's left.
+- Hard sessions go on days with no other hard one on either side.
+- Lifts are two a week, counting the team's, with a day between.
+- Easy sessions fill the rest, and one day stays free.
+
+Sources:
+- At most two hard sessions a week, spaced apart:
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC12423243
+- Most minutes easy: https://pmc.ncbi.nlm.nih.gov/articles/PMC12568352
+- Lifting each muscle group twice a week, near 80% of the maximum:
+  https://acsm.org/resistance-training-guidelines-update-2026/
+- A run at most 10% longer than the longest of the past 30 days:
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110
+- Easing back in after two weeks off:
+  https://dxpprod.nsca.com/contentassets/202023e9d6c440dab582d9d87c0f3729/cscca_and_nsca_joint_consensus_guidelines_for.1.pdf
+The shares, session lengths and the numbers assumed for practices without
+details are judgment calls.
+"""
+from collections import defaultdict
+from datetime import date, timedelta
+from math import ceil, inf
+from typing import NamedTuple, Optional
+
+from app.effort import FADE
+from app.models.plan import PlannedWorkout, TeamSession
+from app.models.user import User
+from app.models.workout import Workout
+
+WEEK = timedelta(days=7)
+
+# The pattern, with each week's load as a share of the usual week.
+CYCLE = (("easy", 0.75), ("hard", 1.15), ("easy", 0.75), ("medium", 1.0))
+
+# The two weeks before the pattern starts, after a break.
+EASING_IN = (("return", 0.5), ("return", 0.7))
+
+# A gap this long in the log might be a break. The app asks, because workouts
+# can be missing from the log.
+BREAK = timedelta(days=14)
+
+# With less than this share of last week done, the app asks if it was missed.
+MOST_OF_A_WEEK = 0.5
+
+# The average RPE of a usual week, to turn its hours into load.
+USUAL_RPE = 4
+
+HARD_RPE = 6
+HARD_SESSIONS = {"hard": 2, "medium": 1}
+
+LIFTS = 2
+LIFT_MINUTES = 45
+
+# For practices whose length or effort isn't known.
+TEAM_MINUTES = 90
+TEAM_RPE = 5
+
+EASY_RPE = 3
+EASY_MINUTES = (30, 90)
+LONG_SHARE = 1.25
+
+# Meters a minute in an easy row, 2:30 for 500 m. Only for someone whose
+# background isn't filled in. Anyone else has a target pace.
+EASY_ROW_SPEED = 200
+
+# For someone with no run in the last 30 days.
+FIRST_RUN_MINUTES = 30
+RUN_GROWTH = 1.1
+
+# Which day stays free if the user could train on all of them.
+REST_ORDER = (3, 6, 0, 4, 2, 1, 5)
+
+
+class Slot(NamedTuple):
+    title: str
+    detail: str
+    why: str
+    source: str
+    minutes: float = 0
+    rpe: float = 0
+    # The hard part, and the rest inside it, for the target pace.
+    work_minutes: float = 0
+    rest_minutes: float = 0
+
+
+_HARD = "Hard sessions raise your fitness, and recovering from one can take two days."
+_HARD_SOURCE = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12423243"
+_EASY = "Endurance plans keep about three quarters of the training easy."
+_EASY_SOURCE = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12568352"
+_LIFT = "Lifting each muscle group twice a week is what the guideline recommends."
+_LIFT_SOURCE = "https://acsm.org/resistance-training-guidelines-update-2026/"
+
+SLOTS = {
+    "easy": Slot(
+        "Easy", "Steady the whole way. You should be able to talk in full sentences.",
+        _EASY, _EASY_SOURCE, rpe=EASY_RPE,
+    ),
+    "long": Slot(
+        "Long and easy", "The longest one of the week, just as easy as the others.",
+        _EASY, _EASY_SOURCE, rpe=EASY_RPE,
+    ),
+    "intervals": Slot(
+        "Intervals", "Warm up for 12 minutes, then 5 x 4 minutes hard with 3 minutes easy "
+        "between. Finish easy.",
+        _HARD, _HARD_SOURCE, 50, 7, 20, 12,
+    ),
+    "short_intervals": Slot(
+        "Intervals", "Warm up for 12 minutes, then 4 x 4 minutes hard with 3 minutes easy "
+        "between. Finish easy.",
+        _HARD, _HARD_SOURCE, 45, 7, 16, 9,
+    ),
+    "steady_hard": Slot(
+        "Steady hard", "Warm up for 10 minutes, then hold a strong, even effort for 20 "
+        "minutes. Finish easy.",
+        _HARD, _HARD_SOURCE, 40, 6, 20,
+    ),
+    "lift_a": Slot(
+        "Lift A", "Back squat 3 x 5, bench pull 3 x 6, Romanian deadlift 3 x 8, plank "
+        "3 x 45 seconds. Stop each set with 2 or 3 reps left.",
+        _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 5,
+    ),
+    "lift_b": Slot(
+        "Lift B", "Trap bar deadlift 3 x 5, dumbbell bench press 3 x 8, one-arm row 3 x 8 "
+        "each side, split squat 2 x 8 each side. Stop each set with 2 or 3 reps left.",
+        _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 5,
+    ),
+    "light_lift_a": Slot(
+        "Light lift A", "Back squat, bench pull and Romanian deadlift, 2 sets of 6 each, and "
+        "plank 2 x 45 seconds. Stop each set with 4 reps left.",
+        _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 4,
+    ),
+    "light_lift_b": Slot(
+        "Light lift B", "Trap bar deadlift, dumbbell bench press, one-arm row and split squat, "
+        "2 sets of 6 each. Stop each set with 4 reps left.",
+        _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 4,
+    ),
+}
+
+
+class Proposal(NamedTuple):
+    workouts: list[PlannedWorkout]
+    note: Optional[str]
+
+
+def monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def week_kind(user: User, week: date) -> Optional[tuple[str, float]]:
+    """The kind of week and its share of a usual one. None before the plan starts."""
+    if not user.plan_start:
+        return None
+    ahead = (week - user.plan_start).days // 7
+    if ahead >= 0:
+        return CYCLE[ahead % len(CYCLE)]
+    if user.plan_eases_in and ahead >= -len(EASING_IN):
+        return EASING_IN[ahead]
+    return None
+
+
+def team_minutes(session: TeamSession) -> float:
+    if session.workout_type == "off":
+        return 0
+    return session.minutes or (LIFT_MINUTES if session.workout_type == "lifting" else TEAM_MINUTES)
+
+
+def team_load(session: TeamSession) -> float:
+    return team_minutes(session) * (session.rpe or TEAM_RPE)
+
+
+def may_be_hard(session: TeamSession) -> bool:
+    """Whether to keep hard sessions away from it. Without an effort, it might be."""
+    if session.workout_type in ("off", "lifting", "recovery"):
+        return False
+    return session.rpe is None or session.rpe >= HARD_RPE
+
+
+def match(
+    workouts: list[Workout], team: list[TeamSession], planned: list[PlannedWorkout]
+) -> tuple[dict[int, int], dict[int, int]]:
+    """Which logged workout did each team and planned session, by their ids.
+
+    A practice has to be on its day. A planned workout can be done on another
+    day of its week, but the same day goes first.
+    """
+    left = list(workouts)
+
+    def take(kind, minutes, day, same_day):
+        fits = [
+            w for w in left
+            if w.workout_type == kind and (w.workout_date == day or not same_day)
+        ]
+        if not fits:
+            return None
+        found = min(fits, key=lambda w: (
+            abs(w.workout_date - day), abs(w.duration_minutes - (minutes or 0)), w.id,
+        ))
+        left.remove(found)
+        return found.id
+
+    team_done = {}
+    for session in team:
+        found = take(session.workout_type, session.minutes, session.session_date, True)
+        if found:
+            team_done[session.id] = found
+    planned_done = {}
+    for same_day in (True, False):
+        for workout in planned:
+            if workout.id in planned_done:
+                continue
+            found = take(workout.workout_type, workout.minutes, workout.planned_date, same_day)
+            if found:
+                planned_done[workout.id] = found
+    return team_done, planned_done
+
+
+def main_sport(focus: Optional[str], workouts: list[Workout], team: list[TeamSession]) -> str:
+    """What easy and hard sessions are: the focus, or else what the user does most."""
+    if focus in FADE:
+        return focus
+    minutes = defaultdict(float)
+    for workout in workouts:
+        minutes[workout.workout_type] += workout.duration_minutes
+    for session in team:
+        minutes[session.workout_type] += team_minutes(session)
+    return max(FADE, key=lambda sport: minutes[sport])
+
+
+def longest_run(workouts: list[Workout], today: date) -> float:
+    """The longest run to propose, in minutes."""
+    recent = [
+        w.duration_minutes for w in workouts
+        if w.workout_type == "running" and timedelta(0) <= today - w.workout_date <= timedelta(days=30)
+    ]
+    return max(recent) * RUN_GROWTH if recent else FIRST_RUN_MINUTES
+
+
+def easy_row_speed(target) -> float:
+    """Meters a minute in an easy hour of rowing."""
+    aim = target("rowing", EASY_RPE, 60)
+    return (aim.speed_low + aim.speed_high) / 2 if aim.speed_low else EASY_ROW_SPEED
+
+
+def make(
+    slot: str, day: date, sport: str, target, minutes: Optional[float] = None
+) -> PlannedWorkout:
+    """A planned workout. `target` comes from app.effort.targets."""
+    kind = SLOTS[slot]
+    lifting = "lift" in slot
+    minutes = minutes or kind.minutes
+    aim = target(sport, kind.rpe, kind.work_minutes or minutes, kind.rest_minutes)
+    meters = None
+    if sport == "rowing" and slot in ("easy", "long"):
+        meters = round(minutes * easy_row_speed(target) / 500) * 500
+    return PlannedWorkout(
+        planned_date=day,
+        workout_type="lifting" if lifting else sport,
+        slot=slot,
+        minutes=minutes,
+        distance_meters=meters,
+        rpe=kind.rpe,
+        **({} if lifting else aim._asdict()),
+    )
+
+
+def _spread(day: date, others) -> int:
+    """How many days this is from the nearest of the others."""
+    return min((abs((day - other).days) for other in others), default=7)
+
+
+def propose(
+    user: User,
+    week: date,
+    first_day: date,
+    kind: str,
+    share: float,
+    sport: str,
+    target,
+    *,
+    focus: Optional[str] = None,
+    team: list[TeamSession] = (),
+    hard_nearby: set[date] = frozenset(),
+    trained: set[date] = frozenset(),
+    lifted: list[date] = (),
+    hard_done: int = 0,
+    minutes_done: float = 0,
+    run_limit: float = inf,
+) -> Proposal:
+    """The app's own workouts from `first_day` to the end of the week.
+
+    `team` is the whole week's practices. `hard_nearby` are days with a hard
+    session, including just outside the week. The rest describes what's already
+    done this week, before `first_day`.
+    """
+    days = [week + timedelta(days=n) for n in range(7) if week + timedelta(days=n) >= first_day]
+    by_day = defaultdict(list)
+    for session in team:
+        by_day[session.session_date].append(session)
+    off = {s.session_date for s in team if s.workout_type == "off"}
+    ahead = [s for s in team if s.session_date >= first_day and s.workout_type != "off"]
+
+    # A week that has already started only gets the part that's left.
+    goal = user.weekly_hours * 60 * USUAL_RPE * share * len(days) / 7
+    load_left = goal - sum(map(team_load, ahead))
+    minutes_left = (
+        (user.max_weekly_hours * 60 if user.max_weekly_hours else inf)
+        - minutes_done - sum(map(team_minutes, ahead))
+    )
+    shortest = EASY_MINUTES[0]
+    if sport == "rowing" and user.easy_row_meters:
+        # Up to 5 minutes, so that rounding never makes it too short.
+        shortest = max(shortest, ceil(user.easy_row_meters / easy_row_speed(target) / 5) * 5)
+    longest = max(shortest, EASY_MINUTES[1] if kind != "return" else 60)
+    if sport == "running":
+        longest = min(longest, run_limit)
+        shortest = min(shortest, longest)
+
+    if ahead and load_left < shortest * EASY_RPE / 2:
+        return Proposal([], "Team practices already cover this week, so there's nothing to add.")
+    if minutes_left < shortest:
+        return Proposal([], "This week is already at your maximum hours, so there's nothing to add.")
+
+    allowed = set(user.free_days if user.free_days is not None else range(7))
+    usable = [
+        day for day in days
+        if day.weekday() in allowed and day not in off
+        and sum(s.session_date == day for s in ahead) < 2
+    ]
+    team_days = {s.session_date for s in ahead}
+    empty = [day for day in usable if day not in team_days]
+    # One day of the week stays free of training.
+    room = max(6 - len(team_days | set(trained)), 0)
+    for weekday in REST_ORDER:
+        if len(empty) <= room:
+            break
+        if week + timedelta(days=weekday) in empty:
+            empty.remove(week + timedelta(days=weekday))
+    usable = [day for day in usable if day in team_days or day in empty]
+
+    found = []
+    used = {}  # What the app put on each day.
+
+    def add(slot, day, minutes=None):
+        nonlocal load_left, minutes_left
+        workout = make(slot, day, sport, target, minutes)
+        found.append(workout)
+        used.setdefault(day, []).append(slot)
+        load_left -= workout.minutes * workout.rpe
+        minutes_left -= workout.minutes
+
+    # Hard sessions.
+    hard_days = set(hard_nearby) | {s.session_date for s in ahead if may_be_hard(s)}
+    in_week = sum(may_be_hard(s) for s in ahead) + hard_done
+    first = "intervals" if kind == "hard" else "short_intervals"
+    for slot in (first, "steady_hard")[:max(HARD_SESSIONS.get(kind, 0) - in_week, 0)]:
+        minutes, rpe = SLOTS[slot].minutes, SLOTS[slot].rpe
+        # Half of the load stays for easy work.
+        if minutes * rpe > max(load_left, 0) * 0.6 or minutes > minutes_left:
+            continue
+        if sport == "running" and minutes > run_limit:
+            continue
+        fits = [day for day in empty if day not in used and _spread(day, hard_days) > 1]
+        if fits:
+            # Not the first day if there's a choice, and far from the others.
+            day = max(fits, key=lambda d: (min(_spread(d, hard_days), 3), d != days[0], -d.toordinal()))
+            add(slot, day)
+            hard_days.add(day)
+
+    # Lifts.
+    lift_days = set(lifted) | {s.session_date for s in ahead if s.workout_type == "lifting"}
+    lifts = LIFTS + (focus == "lifting") - len(lifted) - sum(s.workout_type == "lifting" for s in ahead)
+    light = "" if kind in HARD_SESSIONS else "light_"
+    for number in range(max(lifts, 0)):
+        slot = light + ("lift_a", "lift_b")[(len(lift_days)) % 2]
+        if SLOTS[slot].minutes * SLOTS[slot].rpe > load_left or LIFT_MINUTES > minutes_left:
+            break
+        fits = [day for day in usable if _spread(day, lift_days) > 1]
+        if not fits:
+            break
+        # A day of its own, not right before a hard one, and spread out.
+        day = max(fits, key=lambda d: (
+            d not in used and d not in team_days, d not in hard_days,
+            d + timedelta(days=1) not in hard_days, min(_spread(d, lift_days), 3), -d.toordinal(),
+        ))
+        add(slot, day)
+        lift_days.add(day)
+
+    # Easy sessions fill the rest: empty days first, then beside a lift, then
+    # beside a practice.
+    minutes = min(load_left / EASY_RPE, minutes_left)
+    places = sorted(
+        (day for day in usable if day not in hard_days),
+        key=lambda d: (d in team_days, d in used, d),
+    )
+    if places and shortest * 0.75 <= minutes < shortest <= minutes_left:
+        minutes = shortest
+    count = min(int(minutes // shortest), max(round(minutes / 60), ceil(minutes / longest)), len(places))
+    if count > 0:
+        chosen = []
+        tiers = defaultdict(list)
+        for day in places:
+            tiers[(day in team_days, day in used)].append(day)
+        for tier in sorted(tiers):
+            while tiers[tier] and len(chosen) < count:
+                day = max(tiers[tier], key=lambda d: (_spread(d, chosen), -d.toordinal()))
+                tiers[tier].remove(day)
+                chosen.append(day)
+        each = min(minutes / count, longest)
+        # One longer session, at the weekend if it can be.
+        extra = min(each * LONG_SHARE, longest) if count > 2 and kind != "return" else each
+        others = (each * count - extra) / (count - 1) if count > 1 else each
+        if others < shortest:
+            extra = others = each
+        long_day = max(chosen, key=lambda d: (d.weekday() >= 5 and d not in team_days, d))
+        for day in sorted(chosen):
+            is_long = extra > others and day == long_day
+            length = extra if is_long else others
+            # Down to 5 minutes, so that rounding never goes past a limit.
+            length = max(length // 5 * 5, min(shortest, length))
+            add("long" if is_long else "easy", day, length)
+
+    note = None
+    if not found:
+        note = "There's no room left this week for a workout that fits your days and limits."
+    elif load_left > 0.15 * goal and load_left > 90:
+        if minutes_left < shortest:
+            note = "This is less than the pattern asks for, because of your maximum hours."
+        elif longest == run_limit:
+            note = "This is less than the pattern asks for, because your runs should grow slowly."
+        else:
+            note = "This is less than the pattern asks for, because more doesn't fit your free days."
+    found.sort(key=lambda w: w.planned_date)
+    return Proposal(found, note)
