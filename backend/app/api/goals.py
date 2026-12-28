@@ -30,9 +30,9 @@ def calculate_progress(db: Session, goal: Goal) -> float:
         Workout.user_id == goal.user_id
     )
 
-    start = goal.start_date or goal.created_at
+    start = goal.start_date or (goal.created_at and goal.created_at.date())
     if start is not None:
-        query = query.filter(Workout.created_at >= start)
+        query = query.filter(Workout.workout_date >= start)
 
     if goal.workout_type:
         query = query.filter(Workout.workout_type == goal.workout_type)

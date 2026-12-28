@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 ROW = {
@@ -98,5 +100,44 @@ def test_invalid_update_is_rejected(client, alice):
         json={**ROW, "intensity_rpe": 55},
         headers=alice,
     )
+
+    assert res.status_code == 422
+
+
+# Workout dates
+
+def days_ago(days):
+    return (datetime.now(timezone.utc).date() - timedelta(days=days)).isoformat()
+
+
+def test_workout_can_be_backdated(client, alice):
+    assert create(client, alice, workout_date="2026-03-01")["workout_date"] == "2026-03-01"
+
+
+def test_workout_date_defaults_to_today(client, alice):
+    assert create(client, alice)["workout_date"] == days_ago(0)
+
+
+def test_workouts_are_listed_by_workout_date(client, alice):
+    recent = create(client, alice, workout_date=days_ago(1))
+    old = create(client, alice, workout_date=days_ago(10))
+    middle = create(client, alice, workout_date=days_ago(5))
+
+    listed = client.get("/workouts/", headers=alice).json()
+    assert [w["id"] for w in listed] == [recent["id"], middle["id"], old["id"]]
+
+
+def test_edit_changes_date_or_keeps_it_when_left_out(client, alice):
+    url = f"/workouts/{create(client, alice, workout_date=days_ago(3))['id']}"
+
+    assert client.put(url, json=ROW, headers=alice).json()["workout_date"] == days_ago(3)
+
+    moved = client.put(url, json={**ROW, "workout_date": days_ago(8)}, headers=alice)
+    assert moved.json()["workout_date"] == days_ago(8)
+
+
+@pytest.mark.parametrize("bad", [days_ago(-2), "0202-12-01", "yesterday"])
+def test_invalid_workout_dates_are_rejected(client, alice, bad):
+    res = client.post("/workouts/", json={**ROW, "workout_date": bad}, headers=alice)
 
     assert res.status_code == 422

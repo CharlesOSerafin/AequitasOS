@@ -1,5 +1,5 @@
 from typing import Literal, Optional
-from datetime import datetime
+from datetime import date, datetime
 from pydantic import BaseModel, Field, field_validator, model_validator # type: ignore
 
 GoalType = Literal["distance", "time", "load", "strength"]
@@ -26,7 +26,7 @@ class GoalCreate(BaseModel):
     unit: str = Field(default="", max_length=50)
     tracking: Tracking = "manual"
     workout_type: Optional[str] = Field(default=None, max_length=50)
-    start_date: Optional[datetime] = None
+    start_date: Optional[date] = None
 
     _strip_text = field_validator("title", "unit", "workout_type", mode="before")(_strip)
 
@@ -57,7 +57,7 @@ class GoalUpdate(BaseModel):
     current_value: Optional[float] = Field(default=None, ge=0)
     unit: Optional[str] = Field(default=None, min_length=1, max_length=50)
     workout_type: Optional[str] = Field(default=None, max_length=50)
-    start_date: Optional[datetime] = None
+    start_date: Optional[date] = None
 
     _strip_text = field_validator("title", "unit", "workout_type", mode="before")(_strip)
 
@@ -71,7 +71,7 @@ class GoalRead(BaseModel):
     unit: str
     tracking: str
     workout_type: Optional[str] = None
-    start_date: Optional[datetime] = None
+    start_date: Optional[date] = None
     created_at: datetime
 
     class Config:

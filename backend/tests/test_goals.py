@@ -220,3 +220,33 @@ def test_strength_goal_cannot_be_auto_tracked(client, alice):
     )
 
     assert res.status_code == 422
+
+
+def test_auto_goal_counts_by_workout_date(client, alice):
+    goal = create_goal(
+        client, alice, goal_type="distance", title="Row",
+        target_value=10000, tracking="auto", start_date="2026-03-10",
+    )
+    assert goal["start_date"] == "2026-03-10"
+
+    log_workout(client, alice, distance_meters=1000, workout_date="2026-03-09")
+    log_workout(client, alice, distance_meters=2000, workout_date="2026-03-10")
+    log_workout(client, alice, distance_meters=4000, workout_date="2026-03-20")
+    assert get_goal(client, alice, goal["id"])["current_value"] == 6000
+
+    client.patch(
+        f"/goals/{goal['id']}", json={"start_date": "2026-03-01"}, headers=alice
+    )
+    assert get_goal(client, alice, goal["id"])["current_value"] == 7000
+
+
+def test_auto_goal_without_start_date_ignores_older_workouts(client, alice):
+    goal = create_goal(
+        client, alice, goal_type="distance", title="Row",
+        target_value=10000, tracking="auto",
+    )
+
+    log_workout(client, alice, distance_meters=5000, workout_date="2026-03-01")
+    log_workout(client, alice, distance_meters=3000)
+
+    assert get_goal(client, alice, goal["id"])["current_value"] == 3000

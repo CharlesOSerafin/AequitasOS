@@ -1,5 +1,5 @@
 from typing import Optional
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from pydantic import BaseModel, Field, field_validator # type: ignore
 
 class WorkoutCreate(BaseModel):
@@ -8,11 +8,25 @@ class WorkoutCreate(BaseModel):
     distance_meters: Optional[float] = Field(default=None, ge=0)
     intensity_rpe: Optional[float] = Field(default=None, ge=1, le=10)
     notes: Optional[str] = Field(default=None, max_length=1000)
+    # Left out: a new workout gets today's date, an edited one keeps its date.
+    workout_date: Optional[date] = None
 
     @field_validator("workout_type", mode="before")
     @classmethod
     def strip_type(cls, value):
         return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("workout_date")
+    @classmethod
+    def check_date(cls, value):
+        if value is None:
+            return value
+        # Allow one day ahead of UTC, for users east of it.
+        if value > datetime.now(timezone.utc).date() + timedelta(days=1):
+            raise ValueError("can't be in the future")
+        if value.year < 1970:
+            raise ValueError("is too far in the past")
+        return value
 
 class WorkoutRead(BaseModel):
     id: int
@@ -21,6 +35,7 @@ class WorkoutRead(BaseModel):
     distance_meters: Optional[float]
     intensity_rpe: Optional[float]
     notes: Optional[str]
+    workout_date: date
     created_at: datetime
 
     class Config:
