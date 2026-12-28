@@ -30,14 +30,14 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Edit or delete any goal
 
 **Concept2 Logbook**
-- Connect it on the Settings page with a token from your Concept2 profile. New rows then show up when you open the app and every few minutes while it's open.
+- Connect it under Settings, Connected apps with a token from your Concept2 profile. New rows then show up when you open the app and every few minutes while it's open.
 - A row you already logged by hand (same day, close in time and distance) is matched instead of added again. What you typed stays.
 - Rows logged here can be sent to Concept2 a day later, if they aren't there by then. This is off until `CONCEPT2_ALLOW_SENDING` is set, because Concept2 requires testing on its development server and then its approval.
 - Nothing is ever edited or deleted in Concept2, and later changes on either side aren't copied to the other.
 - The token is stored in the database, so it's also in the files `make backup` saves. Disconnecting deletes it from the database.
 
 **Garmin**
-- Connect it on the Settings page with a personal API key from [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken). Runs, rides, rowing, strength, yoga and Pilates then show up when you open the app and every few minutes while it's open. Other activities, such as walks, are left out.
+- Connect it under Settings, Connected apps with a personal API key from [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken). Runs, rides, rowing, strength, yoga and Pilates then show up when you open the app and every few minutes while it's open. Other activities, such as walks, are left out.
 - One session recorded in two places is added once. A Concept2 row that ended while the watch was running is the same session, and Concept2's time and distance win over the watch's. Anything else has to match on type and day, and be close in time and distance. Lifting you logged with sets can be up to half off in time. You can add sets to a lifting workout from Garmin, and later syncs leave them alone.
 - The key can only read. Garmin lets it last up to a year, and the app tells you when it stops working. It's stored like the Concept2 token.
 - Strava isn't connected, because its [API policy](https://www.strava.com/legal/api_policy) doesn't allow keeping data for more than seven days or using it for analysis.
@@ -265,7 +265,7 @@ AequitasOS/
 │   ├── requirements.txt
 │   └── requirements-dev.txt
 ├── frontend/
-│   ├── app/                  pages: home, login, register, dashboard, workouts, goals, settings
+│   ├── app/                  pages: home, login, register, dashboard, workouts, goals, settings and its screens
 │   ├── lib/api.ts            API client
 │   └── package.json
 ├── .github/workflows/ci.yml

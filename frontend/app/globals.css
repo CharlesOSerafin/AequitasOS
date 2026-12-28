@@ -102,6 +102,13 @@ body {
     @apply block w-full min-w-0 min-h-11 rounded-lg border border-control bg-surface px-3 py-2 text-base text-foreground;
   }
 
+  /* iPhones make date fields wider than their column and ignore box-sizing,
+     which let the whole page scroll sideways. Without the built-in look they
+     follow the rules above. Desktop browsers don't show the problem. */
+  .field[type="date"] {
+    appearance: none;
+  }
+
   .field::placeholder {
     @apply text-sm;
   }

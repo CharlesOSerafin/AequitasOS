@@ -43,7 +43,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [error]);
 
   return (
-    <div className="min-h-screen">
+    // Pages only scroll up and down. Everything should fit, and clipping keeps
+    // one thing that doesn't from moving the whole page.
+    <div className="min-h-screen overflow-x-clip">
       {/* On a phone only the tab bar shows, which leaves more room for the
           page. The iPhone app fills the strip beside the notch with the page
           color. */}
@@ -62,7 +64,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:static sm:gap-1 sm:border-0 sm:bg-transparent sm:pb-0"
           >
             {PAGES.map((page) => {
-              const current = pathname === page.href;
+              const current =
+                pathname === page.href || pathname.startsWith(`${page.href}/`);
 
               return (
                 <Link

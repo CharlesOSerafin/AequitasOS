@@ -85,7 +85,6 @@ export default function EffortSection() {
 
   return (
     <section className="card card-wide space-y-3 p-4">
-      <h2 className="font-bold">Effort estimates</h2>
       <p className="text-muted">
         Fill this in and workouts without an RPE get an estimated one. It
         compares your pace with your best efforts and with what&apos;s typical

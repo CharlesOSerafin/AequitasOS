@@ -151,7 +151,7 @@ function ConnectedAppsNote() {
       {failing
         ? `${failing} didn't sync. `
         : "Your Concept2 and Garmin workouts can show up here on their own. "}
-      <Link href="/settings#connected-apps" className="font-semibold underline">
+      <Link href="/settings/connected-apps" className="font-semibold underline">
         {failing ? "Connected apps" : "Connect them"}
       </Link>
     </p>
