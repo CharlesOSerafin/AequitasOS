@@ -4,19 +4,22 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { errorMessage, isLoggedOut, useAppData } from "@/components/AppData";
 import DaySessions from "@/components/plan/DaySessions";
+import EventsCard from "@/components/plan/EventsCard";
 import MonthGrid, { KINDS } from "@/components/plan/MonthGrid";
 import ScheduleForm from "@/components/plan/ScheduleForm";
 import TeamSessionForm from "@/components/plan/TeamSessionForm";
 import TrainingWeekForm from "@/components/plan/TrainingWeekForm";
 import {
+  addEvent,
   addSchedule,
   addTeamSession,
   clearPlan,
+  getEvents,
   getPlans,
   planWeek,
 } from "@/lib/api";
 import { addDays, formatDate, mondayOf } from "@/lib/training";
-import type { PlanWeek } from "@/lib/types";
+import type { PlanEvent, PlanWeek } from "@/lib/types";
 
 const FOCUSES = [
   ["", "No focus"],
@@ -168,7 +171,7 @@ function WeekSummary({
         )}
       </div>
       <p className="tabular-nums">
-        {hours(plan.team_minutes)} already set
+        {hours(plan.team_minutes + plan.event_minutes)} already set
         {plan.planned && ` and ${hours(planned)} from the app`}
         {user?.max_weekly_hours ? `, with ${user.max_weekly_hours} h at most` : ""}
         .
@@ -176,7 +179,7 @@ function WeekSummary({
       {plan.note && <p>{plan.note}</p>}
       {plan.out_of_date && !over && (
         <p className="font-semibold">
-          Your practices changed after this week was planned. Plan again to fit
+          Your practices or events changed after this week was planned. Plan again to fit
           them.
         </p>
       )}
@@ -216,6 +219,7 @@ export default function PlanPage() {
   const [picked, setPicked] = useState<string | null>(null);
   const [adding, setAdding] = useState<"one" | "many">("one");
   const [weeks, setWeeks] = useState<PlanWeek[]>([]);
+  const [events, setEvents] = useState<PlanEvent[]>([]);
   const [error, setError] = useState("");
 
   const day = picked ?? today;
@@ -229,8 +233,12 @@ export default function PlanPage() {
   useEffect(() => {
     if (!start) return;
     let current = true;
-    getPlans(start, count, today)
-      .then((found) => current && setWeeks(found))
+    Promise.all([getPlans(start, count, today), getEvents()])
+      .then(([foundWeeks, foundEvents]) => {
+        if (!current) return;
+        setWeeks(foundWeeks);
+        setEvents(foundEvents);
+      })
       .catch((err) => {
         if (!current) return;
         if (isLoggedOut(err)) router.push("/login");
@@ -245,7 +253,12 @@ export default function PlanPage() {
     setError("");
     try {
       await action();
-      setWeeks(await getPlans(start, count, today));
+      const [foundWeeks, foundEvents] = await Promise.all([
+        getPlans(start, count, today),
+        getEvents(),
+      ]);
+      setWeeks(foundWeeks);
+      setEvents(foundEvents);
       return true;
     } catch (err) {
       if (isLoggedOut(err)) router.push("/login");
@@ -372,6 +385,13 @@ export default function PlanPage() {
                 <WeekSummary plan={plan} run={run} />
               </div>
             )}
+
+            <EventsCard
+              events={events}
+              day={day}
+              onSelect={setPicked}
+              onAdd={(data) => run(() => addEvent(data))}
+            />
 
             <section className="card card-wide space-y-3 p-4">
               <div className="flex items-center justify-between gap-3">

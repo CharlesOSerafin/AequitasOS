@@ -3,11 +3,14 @@
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
 import EditButton from "@/components/EditButton";
+import EventForm from "@/components/plan/EventForm";
 import TeamSessionForm from "@/components/plan/TeamSessionForm";
 import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
 import { addDays, effortOf, formatDate } from "@/lib/training";
-import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
+import { formatDistance, formatTime, unitFor, workoutSpeed } from "@/lib/units";
 import type {
+  PlanEvent,
+  PlanEventInput,
   PlannedWorkout,
   Preferences,
   TeamSession,
@@ -104,6 +107,75 @@ export function LoggedRow({ workout }: { workout: Workout }) {
   );
 }
 
+const PRIORITIES = {
+  main: "main event",
+  secondary: "smaller event",
+  fun: "for fun",
+};
+
+export function EventRow({
+  event,
+  onSave,
+  onDelete,
+}: {
+  event: PlanEvent;
+  onSave: (data: PlanEventInput) => Promise<boolean>;
+  onDelete: () => void;
+}) {
+  const { preferences } = useAppData();
+  const [editing, setEditing] = useState(false);
+
+  if (editing) {
+    return (
+      <li className="p-4">
+        <EventForm
+          event={event}
+          day={event.event_date}
+          onSave={async (data) => {
+            const saved = await onSave(data);
+            if (saved) setEditing(false);
+            return saved;
+          }}
+          onCancel={() => setEditing(false)}
+          onDelete={onDelete}
+        />
+      </li>
+    );
+  }
+
+  return (
+    <Row type={event.sport}>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <h4 className="leading-tight font-bold break-words">{event.title}</h4>
+        <p className="text-sm text-muted">
+          {[
+            `${event.sport}, ${PRIORITIES[event.priority]}`,
+            event.distance_meters &&
+              formatDistance(
+                event.distance_meters,
+                unitFor(event.sport, preferences)
+              ),
+            event.target_minutes && `goal ${formatTime(event.target_minutes)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        {event.predicted_minutes && !event.workout_id && (
+          <p className="text-sm">
+            Your best workouts point to about{" "}
+            {formatTime(event.predicted_minutes)}.
+          </p>
+        )}
+        <Done workoutId={event.workout_id} />
+      </div>
+      <EditButton
+        label={`Edit ${event.title}`}
+        onClick={() => setEditing(true)}
+      />
+    </Row>
+  );
+}
+
 export function TeamRow({
   session,
   onSave,
@@ -182,7 +254,10 @@ export function PlannedRow({
   const [editing, setEditing] = useState(false);
   const target = targetText(workout, preferences);
   const cardio = workout.workout_type !== "lifting";
-  const intervals = workout.slot.includes("intervals") || workout.slot === "steady_hard";
+  const intervals =
+    workout.slot.includes("intervals") ||
+    workout.slot.startsWith("race") ||
+    workout.slot === "steady_hard";
 
   return (
     <Row type={workout.workout_type}>

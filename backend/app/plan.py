@@ -9,6 +9,9 @@ Fixed rules pick everything, so the same data always gives the same week:
 - Hard sessions go on days with no other hard one on either side.
 - Lifts are two a week, counting the team's, with a day between.
 - Easy sessions fill the rest, and one day stays free.
+- A main event gets race practice in the month before it, a taper over the last
+  two weeks, and an easy week after. A secondary one gets three lighter days.
+  One for fun changes nothing but its own day.
 
 Sources:
 - At most two hard sessions a week, spaced apart:
@@ -20,7 +23,9 @@ Sources:
   https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110
 - Easing back in after two weeks off:
   https://dxpprod.nsca.com/contentassets/202023e9d6c440dab582d9d87c0f3729/cscca_and_nsca_joint_consensus_guidelines_for.1.pdf
-The shares, session lengths and the numbers assumed for practices without
+- A taper that cuts 41 to 60% of the volume over 8 to 14 days, and keeps the
+  intensity and the number of sessions: https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/
+The shares, session lengths, race practice and the numbers assumed for practices without
 details are judgment calls.
 """
 from collections import defaultdict
@@ -29,7 +34,7 @@ from math import ceil, inf
 from typing import NamedTuple, Optional
 
 from app.effort import FADE
-from app.models.plan import PlannedWorkout, TeamSession
+from app.models.plan import Event, PlannedWorkout, TeamSession
 from app.models.user import User
 from app.models.workout import Workout
 
@@ -52,7 +57,27 @@ MOST_OF_A_WEEK = 0.5
 USUAL_RPE = 4
 
 HARD_RPE = 6
-HARD_SESSIONS = {"hard": 2, "medium": 1}
+HARD_SESSIONS = {"hard": 2, "medium": 1, "taper": 2, "race": 1}
+
+# How much training each day around an event gets, as a share of a usual day.
+# The two weeks of a taper come out at half, inside the 41 to 60% cut.
+TAPER = {**{n: 0.4 for n in range(1, 8)}, **{n: 0.6 for n in range(8, 15)}}
+SHORT_TAPER = {n: 0.6 for n in range(1, 4)}
+RECOVERY = 0.5
+RECOVERY_DAYS = {"main": 7, "secondary": 1, "fun": 0}
+
+# How many weeks before the taper hard sessions turn into race practice.
+RACE_PRACTICE_WEEKS = 3
+
+# No lifts this many days before an event, or the day after one that matters.
+DAYS_WITHOUT_LIFTS = {"main": 4, "secondary": 2, "fun": 0}
+
+# Warming up and cooling down on the day, and a guess when the time isn't known.
+RACE_EXTRA_MINUTES = 30
+RACE_MINUTES = 60
+
+# The longest race practice at race pace, in minutes of work.
+RACE_WORK_MINUTES = 25
 
 LIFTS = 2
 LIFT_MINUTES = 45
@@ -120,6 +145,16 @@ SLOTS = {
         "minutes. Finish easy.",
         _HARD, _HARD_SOURCE, 40, 6, 20,
     ),
+    "race_pace": Slot(
+        "Race practice", "", "In the last weeks, hard sessions move toward the pace of the race.",
+        _HARD_SOURCE, 50, 7, 20, 12,
+    ),
+    "race_sharp": Slot(
+        "Short and sharp", "Warm up for 12 minutes, then 4 x 1 minute at race pace with 3 "
+        "minutes easy between. Finish easy.",
+        "In a taper the training gets shorter but stays fast.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/", 30, 6, 4, 9,
+    ),
     "lift_a": Slot(
         "Lift A", "Back squat 3 x 5, bench pull 3 x 6, Romanian deadlift 3 x 8, plank "
         "3 x 45 seconds. Stop each set with 2 or 3 reps left.",
@@ -162,6 +197,124 @@ def week_kind(user: User, week: date) -> Optional[tuple[str, float]]:
     if user.plan_eases_in and ahead >= -len(EASING_IN):
         return EASING_IN[ahead]
     return None
+
+
+class Phase(NamedTuple):
+    """What a week is for, once events have had their say."""
+    kind: str
+    share: float
+    # The share of a usual day that each day gets.
+    days: dict[date, float]
+    # Where hard sessions, lifts, or anything at all shouldn't go.
+    no_hard: set[date]
+    no_lift: set[date]
+    races: set[date]
+    # The main event that hard sessions prepare for.
+    event: Optional[Event]
+
+
+def week_phase(user: User, week: date, events: list[Event]) -> Optional[Phase]:
+    """The pattern's week, changed by the events around it."""
+    found = week_kind(user, week)
+    if found is None:
+        return None
+    kind, share = found
+    dates = [week + timedelta(days=n) for n in range(7)]
+    days = {}
+    no_hard, no_lift = set(), set()
+    tapers = recovers = False
+    for day in dates:
+        factor = None
+        for event in events:
+            before = (event.event_date - day).days
+            taper = {"main": TAPER, "secondary": SHORT_TAPER}.get(event.priority, {})
+            if before == 0:
+                factor = 0
+                continue
+            if before in taper:
+                factor = min(factor if factor is not None else 1, taper[before])
+                tapers |= event.priority == "main"
+            after_race = before == -1 and event.priority != "fun"
+            if after_race or 0 < before <= DAYS_WITHOUT_LIFTS[event.priority]:
+                no_lift.add(day)
+            if 0 < -before <= RECOVERY_DAYS[event.priority]:
+                factor = min(factor if factor is not None else 1, RECOVERY)
+                recovers |= event.priority == "main"
+                no_hard.add(day)
+        if factor is not None:
+            days[day] = min(factor, share)
+    races = {e.event_date for e in events if e.event_date in dates}
+    race_week = any(e.event_date in dates and e.priority == "main" for e in events)
+    if kind != "return" and (race_week or tapers or recovers):
+        kind = "race" if race_week else "taper" if tapers else "recover"
+        share = min(share, 1)
+    days = {day: days.get(day, share) for day in dates}
+
+    # Race practice is for the first main event that's near enough.
+    practice = timedelta(days=max(TAPER)) + RACE_PRACTICE_WEEKS * WEEK
+    event = min(
+        (e for e in events if e.priority == "main" and week <= e.event_date < week + WEEK + practice),
+        key=lambda e: e.event_date, default=None,
+    )
+    return Phase(kind, sum(days.values()) / 7, days, no_hard, no_lift, races, event)
+
+
+def predict_minutes(target, sport: str, meters: Optional[float]) -> Optional[float]:
+    """How long an all-out effort over this distance should take, from the user's bests."""
+    if not meters:
+        return None
+    minutes = 20
+    for _ in range(30):
+        # The top of the range around 8.5 is an RPE of 9, the best on record.
+        speed = target(sport, 8.5, minutes).speed_high
+        if not speed:
+            return None
+        minutes = min(max(meters / speed, 0.5), 24 * 60)
+    return minutes
+
+
+def race_minutes(event: Event, target) -> Optional[float]:
+    return event.target_minutes or predict_minutes(target, event.sport, event.distance_meters)
+
+
+def race_day_minutes(event: Event, target) -> float:
+    return (race_minutes(event, target) or RACE_MINUTES) + RACE_EXTRA_MINUTES
+
+
+def _time(minutes: float) -> str:
+    seconds = round(minutes * 60 / 5) * 5
+    return f"{seconds // 60}:{seconds % 60:02}"
+
+
+def make_race_practice(slot: str, day: date, event: Event, target) -> PlannedWorkout:
+    """A hard session at the pace of an event."""
+    workout = make(slot, day, event.sport, target)
+    minutes = race_minutes(event, target)
+    if not minutes:
+        if slot == "race_pace":
+            workout.slot = "intervals"
+        return workout
+    if event.distance_meters:
+        speed = event.distance_meters / minutes
+        workout.speed_low, workout.speed_high = speed * 0.99, speed * 1.01
+    if slot == "race_sharp":
+        return workout
+
+    if minutes > 60:
+        count, piece = 1, RACE_WORK_MINUTES
+    else:
+        # A quarter of a short race at a time, or a fifth of a longer one.
+        piece = minutes / (4 if minutes <= 15 else 5)
+        count = min(5, int(RACE_WORK_MINUTES // piece))
+    rest = 3 * (count - 1)
+    times = f"{count} x " if count > 1 else ""
+    between = " with 3 minutes easy between" if count > 1 else ""
+    workout.detail = (
+        f"Warm up for 12 minutes, then {times}{_time(piece)} at the pace of your race{between}. "
+        "Finish easy."
+    )
+    workout.minutes = ceil((12 + count * piece + rest + 5) / 5) * 5
+    return workout
 
 
 def team_minutes(session: TeamSession) -> float:
@@ -220,10 +373,16 @@ def match(
     return team_done, planned_done
 
 
-def main_sport(focus: Optional[str], workouts: list[Workout], team: list[TeamSession]) -> str:
-    """What easy and hard sessions are: the focus, or else what the user does most."""
+def main_sport(
+    focus: Optional[str], workouts: list[Workout], team: list[TeamSession],
+    event: Optional[Event] = None,
+) -> str:
+    """What easy and hard sessions are: the focus, the sport of the event ahead,
+    or else what the user does most."""
     if focus in FADE:
         return focus
+    if event:
+        return event.sport
     minutes = defaultdict(float)
     for workout in workouts:
         minutes[workout.workout_type] += workout.duration_minutes
@@ -291,12 +450,13 @@ def propose(
     hard_done: int = 0,
     minutes_done: float = 0,
     run_limit: float = inf,
+    phase: Optional[Phase] = None,
 ) -> Proposal:
     """The app's own workouts from `first_day` to the end of the week.
 
     `team` is the whole week's practices. `hard_nearby` are days with a hard
     session, including just outside the week. The rest describes what's already
-    done this week, before `first_day`.
+    done this week, before `first_day`. `phase` has what events change.
     """
     days = [week + timedelta(days=n) for n in range(7) if week + timedelta(days=n) >= first_day]
     by_day = defaultdict(list)
@@ -306,7 +466,12 @@ def propose(
     ahead = [s for s in team if s.session_date >= first_day and s.workout_type != "off"]
 
     # A week that has already started only gets the part that's left.
-    goal = user.weekly_hours * 60 * USUAL_RPE * share * len(days) / 7
+    if phase:
+        # Days near an event weigh less. A share below the week's own still counts.
+        part = sum(phase.days[day] for day in days) / 7 * min(share / (phase.share or 1), 1)
+    else:
+        part = share * len(days) / 7
+    goal = user.weekly_hours * 60 * USUAL_RPE * part
     load_left = goal - sum(map(team_load, ahead))
     minutes_left = (
         (user.max_weekly_hours * 60 if user.max_weekly_hours else inf)
@@ -329,13 +494,14 @@ def propose(
     allowed = set(user.free_days if user.free_days is not None else range(7))
     usable = [
         day for day in days
-        if day.weekday() in allowed and day not in off
+        if day.weekday() in allowed and day not in off and not (phase and day in phase.races)
         and sum(s.session_date == day for s in ahead) < 2
     ]
     team_days = {s.session_date for s in ahead}
+    races = phase.races if phase else set()
     empty = [day for day in usable if day not in team_days]
     # One day of the week stays free of training.
-    room = max(6 - len(team_days | set(trained)), 0)
+    room = max(6 - len(team_days | set(trained) | races), 0)
     for weekday in REST_ORDER:
         if len(empty) <= room:
             break
@@ -346,26 +512,40 @@ def propose(
     found = []
     used = {}  # What the app put on each day.
 
+    event = phase.event if phase and phase.event and phase.event.sport == sport else None
+
     def add(slot, day, minutes=None):
         nonlocal load_left, minutes_left
-        workout = make(slot, day, sport, target, minutes)
+        if slot.startswith("race"):
+            workout = make_race_practice(slot, day, event, target)
+        else:
+            workout = make(slot, day, sport, target, minutes)
         found.append(workout)
         used.setdefault(day, []).append(slot)
         load_left -= workout.minutes * workout.rpe
         minutes_left -= workout.minutes
 
     # Hard sessions.
-    hard_days = set(hard_nearby) | {s.session_date for s in ahead if may_be_hard(s)}
+    hard_days = set(hard_nearby) | races | {s.session_date for s in ahead if may_be_hard(s)}
     in_week = sum(may_be_hard(s) for s in ahead) + hard_done
-    first = "intervals" if kind == "hard" else "short_intervals"
-    for slot in (first, "steady_hard")[:max(HARD_SESSIONS.get(kind, 0) - in_week, 0)]:
+    if kind in ("taper", "race"):
+        slots = ("race_sharp",) * 2 if event else ("short_intervals",)
+    elif event and kind in HARD_SESSIONS:
+        slots = ("race_pace", "steady_hard")
+    else:
+        slots = ("intervals" if kind == "hard" else "short_intervals", "steady_hard")
+    no_hard = phase.no_hard if phase else set()
+    for slot in slots[:max(HARD_SESSIONS.get(kind, 0) - in_week, 0)]:
         minutes, rpe = SLOTS[slot].minutes, SLOTS[slot].rpe
         # Half of the load stays for easy work.
         if minutes * rpe > max(load_left, 0) * 0.6 or minutes > minutes_left:
             continue
         if sport == "running" and minutes > run_limit:
             continue
-        fits = [day for day in empty if day not in used and _spread(day, hard_days) > 1]
+        fits = [
+            day for day in empty
+            if day not in used and day not in no_hard and _spread(day, hard_days) > 1
+        ]
         if fits:
             # Not the first day if there's a choice, and far from the others.
             day = max(fits, key=lambda d: (min(_spread(d, hard_days), 3), d != days[0], -d.toordinal()))
@@ -375,12 +555,13 @@ def propose(
     # Lifts.
     lift_days = set(lifted) | {s.session_date for s in ahead if s.workout_type == "lifting"}
     lifts = LIFTS + (focus == "lifting") - len(lifted) - sum(s.workout_type == "lifting" for s in ahead)
-    light = "" if kind in HARD_SESSIONS else "light_"
+    light = "" if kind in ("hard", "medium") else "light_"
+    no_lift = phase.no_lift if phase else set()
     for number in range(max(lifts, 0)):
         slot = light + ("lift_a", "lift_b")[(len(lift_days)) % 2]
         if SLOTS[slot].minutes * SLOTS[slot].rpe > load_left or LIFT_MINUTES > minutes_left:
             break
-        fits = [day for day in usable if _spread(day, lift_days) > 1]
+        fits = [day for day in usable if day not in no_lift and _spread(day, lift_days) > 1]
         if not fits:
             break
         # A day of its own, not right before a hard one, and spread out.
@@ -413,7 +594,7 @@ def propose(
                 chosen.append(day)
         each = min(minutes / count, longest)
         # One longer session, at the weekend if it can be.
-        extra = min(each * LONG_SHARE, longest) if count > 2 and kind != "return" else each
+        extra = min(each * LONG_SHARE, longest) if count > 2 and kind in ("easy", "hard", "medium") else each
         others = (each * count - extra) / (count - 1) if count > 1 else each
         if others < shortest:
             extra = others = each
@@ -426,7 +607,9 @@ def propose(
             add("long" if is_long else "easy", day, length)
 
     note = None
-    if not found:
+    if not found and races and goal < shortest * EASY_RPE:
+        note = "Rest up for your event. There's nothing to add."
+    elif not found:
         note = "There's no room left this week for a workout that fits your days and limits."
     elif load_left > 0.15 * goal and load_left > 90:
         if minutes_left < shortest:

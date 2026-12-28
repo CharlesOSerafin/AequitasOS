@@ -177,7 +177,7 @@ export type PlannedWorkout = {
   workout_type: string;
   slot: string;
   title: string;
-  detail: string;
+  detail: string | null;
   why: string;
   source: string;
   minutes: number;
@@ -191,19 +191,49 @@ export type PlannedWorkout = {
   workout_id: number | null;
 };
 
+export type PlanEventInput = {
+  event_date: string;
+  title: string;
+  sport: string;
+  distance_meters: number | null;
+  target_minutes: number | null;
+  // Only the first two change the training around them.
+  priority: "main" | "secondary" | "fun";
+};
+
+// A race, or anything else on a date that's worth training for.
+export type PlanEvent = PlanEventInput & {
+  id: number;
+  // What the user's bests suggest today.
+  predicted_minutes: number | null;
+  // The logged workout that did it.
+  workout_id: number | null;
+};
+
 export type PlanWeek = {
   // Always a Monday.
   week_start: string;
   // Null before the plan starts, or before it's set up.
-  kind: "easy" | "hard" | "medium" | "return" | null;
+  kind:
+    | "easy"
+    | "hard"
+    | "medium"
+    | "return"
+    | "taper"
+    | "race"
+    | "recover"
+    | null;
   // The week's load next to a usual week.
   share: number | null;
   team: TeamSession[];
   team_minutes: number;
+  events: PlanEvent[];
+  // What race days add up to, with warming up.
+  event_minutes: number;
   planned: boolean;
   focus: string | null;
   note: string | null;
-  // Whether practices changed since the week was planned.
+  // Whether practices or events changed since the week was planned.
   out_of_date: boolean;
   workouts: PlannedWorkout[];
   warnings: string[];

@@ -1,6 +1,7 @@
 """The weekly plan. The rules that pick the workouts are in app/plan.py."""
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
+from hashlib import sha256
 from math import inf
 from typing import List, Optional
 
@@ -11,11 +12,13 @@ from sqlalchemy.orm import Session # type: ignore
 from app import plan
 from app.db.session import get_db
 from app.effort import load_entries, targets
-from app.models.plan import PlannedWorkout, PlanWeek, TeamSession
+from app.models.plan import Event, PlannedWorkout, PlanWeek, TeamSession
 from app.models.user import User
 from app.models.workout import Workout
 from app.schemas.common import RowId
 from app.schemas.plan import (
+    EventInput,
+    EventRead,
     PlannedWorkoutRead,
     PlannedWorkoutUpdate,
     PlanRead,
@@ -58,6 +61,36 @@ def get_team(db: Session, user: User, start: date, end: date) -> List[TeamSessio
     ).order_by(TeamSession.session_date, TeamSession.id).all()
 
 
+def get_events(db: Session, user: User, week: date) -> List[Event]:
+    """The events that shape this week, from recovery to race practice."""
+    before = timedelta(days=max(plan.RECOVERY_DAYS.values()))
+    after = timedelta(days=max(plan.TAPER)) + (plan.RACE_PRACTICE_WEEKS + 1) * plan.WEEK
+    near = db.query(Event).filter(
+        Event.user_id == user.id,
+        Event.event_date >= week - before,
+        Event.event_date < week + after,
+    ).order_by(Event.event_date, Event.id).all()
+    # A lesser one only changes the few days around it.
+    return [
+        e for e in near
+        if e.priority == "main" or week - DAY <= e.event_date < week + plan.WEEK + 3 * DAY
+    ]
+
+
+def events_key(events: List[Event]) -> Optional[str]:
+    if not events:
+        return None
+    parts = [
+        (e.id, str(e.event_date), e.sport, e.distance_meters, e.target_minutes, e.priority)
+        for e in events
+    ]
+    return sha256(repr(parts).encode()).hexdigest()
+
+
+def get_targets(db: Session, user: User, day: date):
+    return targets(user, list(load_entries(db, user.id).values()), day)
+
+
 def get_logged(db: Session, user: User, start: date, end: date) -> List[Workout]:
     return db.query(Workout).filter(
         Workout.user_id == user.id,
@@ -96,15 +129,16 @@ def find_question(db: Session, user: User, week: date, today: date) -> Optional[
     return None
 
 
-def find_warnings(user: User, team, workouts) -> List[str]:
+def find_warnings(user: User, team, workouts, races, event_minutes) -> List[str]:
     warnings = []
     hard = {s.session_date for s in team if s.rpe and plan.may_be_hard(s)}
+    hard |= {race.event_date for race in races}
     added = [w.planned_date for w in workouts if w.rpe >= plan.HARD_RPE]
     if any(day in hard or day - DAY in hard or day + DAY in hard for day in added) or any(
         abs(a - b) <= DAY for n, a in enumerate(added) for b in added[n + 1:]
     ):
         warnings.append("Two hard sessions are on the same day or back to back. Moving one would help you recover.")
-    total = sum(map(plan.team_minutes, team)) + sum(w.minutes for w in workouts)
+    total = sum(map(plan.team_minutes, team)) + sum(w.minutes for w in workouts) + event_minutes
     if user.max_weekly_hours and total > user.max_weekly_hours * 60:
         warnings.append("This week goes past your maximum hours.")
     return warnings
@@ -113,7 +147,15 @@ def find_warnings(user: User, team, workouts) -> List[str]:
 def describe(workout: PlannedWorkout, workout_id: Optional[int] = None) -> PlannedWorkoutRead:
     read = PlannedWorkoutRead.model_validate(workout)
     slot = plan.SLOTS[workout.slot]
-    read.title, read.detail, read.why, read.source = slot[:4]
+    read.title, read.why, read.source = slot.title, slot.why, slot.source
+    read.detail = workout.detail or slot.detail
+    read.workout_id = workout_id
+    return read
+
+
+def describe_event(event: Event, target, workout_id: Optional[int] = None) -> EventRead:
+    read = EventRead.model_validate(event)
+    read.predicted_minutes = plan.predict_minutes(target, event.sport, event.distance_meters)
     read.workout_id = workout_id
     return read
 
@@ -122,8 +164,21 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
     team = get_team(db, user, week, week + plan.WEEK)
     saved = find_week(db, user, week)
     workouts = saved.workouts if saved else []
+    events = get_events(db, user, week)
+    races = [e for e in events if week <= e.event_date < week + plan.WEEK]
+    target = get_targets(db, user, today) if races else None
+    event_minutes = sum(plan.race_day_minutes(race, target) for race in races)
+
+    logged = get_logged(db, user, week, week + plan.WEEK)
+    # A race takes its workout before a practice on the same day can.
+    race_done, _ = plan.match(logged, [
+        TeamSession(
+            id=race.id, session_date=race.event_date, workout_type=race.sport,
+            minutes=plan.race_minutes(race, target),
+        ) for race in races
+    ], [])
     team_done, planned_done = plan.match(
-        get_logged(db, user, week, week + plan.WEEK), team, workouts
+        [w for w in logged if w.id not in race_done.values()], team, workouts
     )
     minutes = sum(map(plan.team_minutes, team))
     sessions = []
@@ -131,21 +186,23 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         read = TeamSessionRead.model_validate(session)
         read.workout_id = team_done.get(session.id)
         sessions.append(read)
-    kind, share = (saved.kind, saved.share) if saved else plan.week_kind(user, week) or (None, None)
+    phase = saved or plan.week_phase(user, week, events)
     return PlanRead(
         week_start=week,
-        kind=kind,
-        share=share,
+        kind=phase.kind if phase else None,
+        share=phase.share if phase else None,
         team=sessions,
         team_minutes=minutes,
+        events=[describe_event(race, target, race_done.get(race.id)) for race in races],
+        event_minutes=event_minutes,
         planned=saved is not None,
         focus=saved.focus if saved else None,
         note=saved.note if saved else None,
-        out_of_date=saved is not None and (saved.team_minutes, saved.team_load) != (
-            minutes, sum(map(plan.team_load, team))
-        ),
+        out_of_date=saved is not None and (
+            saved.team_minutes, saved.team_load, saved.events_key
+        ) != (minutes, sum(map(plan.team_load, team)), events_key(events)),
         workouts=[describe(w, planned_done.get(w.id)) for w in workouts],
-        warnings=find_warnings(user, team, workouts),
+        warnings=find_warnings(user, team, workouts, races, event_minutes),
         question=None if saved else find_question(db, user, week, today),
     )
 
@@ -196,10 +253,11 @@ def plan_week(
     if question and question.kind == "break":
         user.plan_start = week + 2 * plan.WEEK
         user.plan_eases_in = True
-    found = plan.week_kind(user, week)
-    if found is None:
+    events = get_events(db, user, week)
+    phase = plan.week_phase(user, week, events)
+    if phase is None:
         raise HTTPException(400, "Your plan starts later than this week")
-    kind, share = found
+    kind, share = phase.kind, phase.share
     if question and question.kind == "missed":
         # Repeat what last week asked for, instead of climbing.
         share = min(share, find_week(db, user, week - plan.WEEK).share)
@@ -226,26 +284,37 @@ def plan_week(
     neighbors = get_team(db, user, week - DAY, week) + get_team(db, user, end, end + DAY)
     hard_nearby = {s.session_date for s in neighbors if plan.may_be_hard(s)}
     hard_nearby |= {w.workout_date for w in logged if is_hard(w) and week - DAY <= w.workout_date < first_day}
+    nearby = [week - DAY, end]
+    hard_nearby |= {
+        day for day, in db.query(Event.event_date).filter(
+            Event.user_id == user.id, Event.event_date.in_(nearby)
+        )
+    }
     for other in (find_week(db, user, week - plan.WEEK), find_week(db, user, end)):
         hard_nearby |= {
             w.planned_date for w in (other.workouts if other else ()) if w.rpe >= plan.HARD_RPE
         }
 
-    sport = plan.main_sport(data.focus, recent, team)
+    sport = plan.main_sport(data.focus, recent, team, phase.event)
+    target = targets(user, list(entries.values()), today)
     proposal = plan.propose(
-        user, week, first_day, kind, share, sport, targets(user, list(entries.values()), today),
+        user, week, first_day, kind, share, sport, target,
         focus=data.focus,
         team=team,
         hard_nearby=hard_nearby,
         trained={w.workout_date for w in done},
         lifted=[w.workout_date for w in done if w.workout_type == "lifting"],
         hard_done=sum(map(is_hard, done)),
-        minutes_done=sum(w.duration_minutes for w in done),
+        minutes_done=sum(w.duration_minutes for w in done) + sum(
+            plan.race_day_minutes(e, target) for e in events if first_day <= e.event_date < end
+        ),
+        phase=phase,
         run_limit=plan.longest_run(recent, today) if sport == "running" else inf,
     )
     saved.kind, saved.share, saved.focus, saved.note = kind, share, data.focus, proposal.note
     saved.team_minutes = sum(map(plan.team_minutes, team))
     saved.team_load = sum(map(plan.team_load, team))
+    saved.events_key = events_key(events)
     saved.workouts = [w for w in saved.workouts if w.planned_date < first_day] + proposal.workouts
     try:
         db.commit()
@@ -296,6 +365,9 @@ def update_planned(
     if data.workout_type and data.workout_type != workout.workout_type:
         if workout.workout_type not in plan.FADE:
             raise HTTPException(400, "A lift can't be swapped for another sport")
+        if workout.slot.startswith("race"):
+            # Race practice only makes sense in the sport of the race.
+            workout.slot, workout.detail = "short_intervals", None
         entries = load_entries(db, current_user.id)
         minutes = workout.minutes
         if data.workout_type == "running":
@@ -326,6 +398,62 @@ def drop_planned(
     db.delete(workout)
     db.commit()
     return {"message": "Planned workout removed"}
+
+
+@router.get("/events", response_model=List[EventRead])
+def get_all_events(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    events = db.query(Event).filter(
+        Event.user_id == current_user.id
+    ).order_by(Event.event_date, Event.id).all()
+    target = get_targets(db, current_user, datetime.now(timezone.utc).date()) if events else None
+    return [describe_event(event, target) for event in events]
+
+
+@router.post("/events", response_model=EventRead, status_code=201)
+def add_event(
+    data: EventInput,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    event = Event(user_id=current_user.id, **data.model_dump())
+    db.add(event)
+    db.commit()
+    return event
+
+
+def get_owned_event(db: Session, event_id: int, user: User) -> Event:
+    event = db.query(Event).filter(Event.id == event_id, Event.user_id == user.id).first()
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    return event
+
+
+@router.put("/events/{event_id}", response_model=EventRead)
+def update_event(
+    event_id: RowId,
+    data: EventInput,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    event = get_owned_event(db, event_id, current_user)
+    for field, value in data.model_dump().items():
+        setattr(event, field, value)
+    db.commit()
+    return event
+
+
+@router.delete("/events/{event_id}")
+def delete_event(
+    event_id: RowId,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    db.delete(get_owned_event(db, event_id, current_user))
+    db.commit()
+    return {"message": "Event removed"}
 
 
 @router.post("/team", response_model=List[TeamSessionRead], status_code=201)

@@ -28,6 +28,23 @@ class TeamSession(Base):
     is_own = Column(Boolean, nullable=False, server_default=false())
 
 
+class Event(Base):
+    """A race, or anything else on a date that's worth training for."""
+    __tablename__ = "events"
+    __table_args__ = (Index("ix_events_user_id_event_date", "user_id", "event_date"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    event_date = Column(Date, nullable=False)
+    title = Column(String(100), nullable=False)
+    sport = Column(String(50), nullable=False)
+    distance_meters = Column(Float, nullable=True)
+    # The time the user hopes for.
+    target_minutes = Column(Float, nullable=True)
+    # main, secondary or fun. Only the first two change the days around them.
+    priority = Column(String(10), nullable=False)
+
+
 class PlanWeek(Base):
     """A week the user asked the app to plan. It stays as it is until they ask again."""
     __tablename__ = "plan_weeks"
@@ -46,6 +63,8 @@ class PlanWeek(Base):
     # What the team practices added up to. If that changes, the plan is out of date.
     team_minutes = Column(Float, nullable=False)
     team_load = Column(Float, nullable=False)
+    # The same for events: a hash of the ones that shaped this week.
+    events_key = Column(String(64), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     workouts = relationship(
@@ -70,6 +89,8 @@ class PlannedWorkout(Base):
     minutes = Column(Float, nullable=False)
     distance_meters = Column(Float, nullable=True)
     rpe = Column(Float, nullable=False)
+    # Only when it differs from what every session of this kind says.
+    detail = Column(String(300), nullable=True)
     # What the target RPE should look like, in meters per minute and beats per
     # minute. For intervals, the speed is for the hard parts.
     speed_low = Column(Float, nullable=True)

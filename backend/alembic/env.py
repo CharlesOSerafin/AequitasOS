@@ -16,7 +16,7 @@ from app.models.concept2 import Concept2Connection, Concept2Result  # noqa: F401
 from app.models.garmin import GarminActivity, GarminConnection  # noqa: F401
 from app.models.strava import StravaActivity  # noqa: F401
 from app.models.login_session import LoginSession  # noqa: F401
-from app.models.plan import PlannedWorkout, PlanWeek, TeamSession  # noqa: F401
+from app.models.plan import Event, PlannedWorkout, PlanWeek, TeamSession  # noqa: F401
 
 target_metadata = Base.metadata
 

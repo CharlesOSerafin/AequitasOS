@@ -66,6 +66,7 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Pick a focus if you want one. It changes what the workouts are, not how much there is.
 - Hard sessions never go next to another hard day, there are two lifts a week with the team's counted, and one day stays free. A run is at most 10% longer than your longest from the last 30 days.
 - A gap in your log isn't treated as rest. After two weeks with nothing logged, or a week with little, the app asks first.
+- Add a race or event with its date, sport, distance and the time you hope for. A main event gets race practice in the weeks before, a lighter two weeks up to the day, and an easy week after. A smaller one gets three lighter days. One for fun changes only its own day.
 - The Plan page is a calendar by month or week. It shows practices, planned workouts and what you logged, and tapping a day opens its details.
 - Paste a whole schedule as text, one session on each line, such as `Jan 5, rowing, 90 min, easy, Steady state`. Add `me` for a workout you set yourself.
 - A planned week stays as it is until you plan it again. You can move, swap or drop workouts, and logged ones tick themselves off.
@@ -256,6 +257,10 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | DELETE | `/plan/weeks/{date}` | Remove that week's plan. Practices stay. |
 | PATCH | `/plan/workouts/{id}` | Move a planned workout to another day of its week, or swap its sport |
 | DELETE | `/plan/workouts/{id}` | Drop a planned workout |
+| GET | `/plan/events` | Your races and events |
+| POST | `/plan/events` | Add an event |
+| PUT | `/plan/events/{id}` | Change an event |
+| DELETE | `/plan/events/{id}` | Remove an event |
 | POST | `/plan/team` | Add a team practice, for one or more `weeks` |
 | POST | `/plan/team/schedule` | Add many `sessions` at once, leaving out ones that are already there |
 | PUT | `/plan/team/{id}` | Change a team practice |

@@ -50,6 +50,23 @@ function formatSeconds(seconds: number, decimals: 0 | 1): string {
   return `${minutes}:${rest.padStart(decimals ? 4 : 2, "0")}`;
 }
 
+// Minutes as "m:ss" or "h:mm:ss".
+export function formatTime(minutes: number): string {
+  const seconds = Math.round(minutes * 60);
+  const hours = Math.floor(seconds / 3600);
+  const rest = formatSeconds(seconds % 3600, 0);
+  return hours ? `${hours}:${rest.padStart(5, "0")}` : rest;
+}
+
+// The minutes in "m:ss" or "h:mm:ss", or null if it's neither.
+export function readTime(text: string): number | null {
+  const found = text.trim().match(/^(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)$/);
+  if (!found) return null;
+  const [, hours, minutes, seconds] = found;
+  if (hours && Number(minutes) > 59) return null;
+  return Number(hours ?? 0) * 60 + Number(minutes) + Number(seconds) / 60 || null;
+}
+
 // How fast a workout was, the way its sport shows it. Null if the sport has
 // no usual measure or the distance is missing.
 export function workoutSpeed(

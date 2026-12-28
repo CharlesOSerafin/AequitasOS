@@ -13,6 +13,9 @@ export const KINDS = {
   hard: "Hard week",
   medium: "Medium week",
   return: "Easing back in",
+  taper: "Taper week",
+  race: "Race week",
+  recover: "Recovery week",
 };
 
 type Mark = { type: string; done: boolean };
@@ -48,7 +51,7 @@ export default function MonthGrid({
     plan,
     days: DAYS.map((_, n) => {
       const day = addDays(plan.week_start, n);
-      const { team, planned, logged } = sessionsOn(plan, day, workouts);
+      const { events, team, planned, logged } = sessionsOn(plan, day, workouts);
       const marks: Mark[] = [
         ...[...team, ...planned]
           .filter((s) => s.workout_type !== "off")
@@ -56,7 +59,7 @@ export default function MonthGrid({
         ...logged.map((w) => ({ type: w.workout_type, done: true })),
       ];
       marks.forEach((mark) => types.add(mark.type));
-      return { day, marks, off: team.some((s) => s.workout_type === "off") };
+      return { day, events, marks, off: team.some((s) => s.workout_type === "off") };
     }),
   }));
 
@@ -79,19 +82,21 @@ export default function MonthGrid({
             </p>
           )}
           <div className="grid grid-cols-7">
-            {days.map(({ day, marks, off }) => (
+            {days.map(({ day, events, marks, off }) => (
               <button
                 key={day}
                 onClick={() => onSelect(day)}
                 aria-pressed={day === selected}
-                aria-label={`${formatDate(day)}, ${
+                aria-label={`${[formatDate(day), ...events.map((e) => e.title)].join(", ")}, ${
                   marks.length > 0
                     ? marks
                         .map((m) => `${m.type}${m.done ? " done" : ""}`)
                         .join(", ")
                     : off
                       ? "day off"
-                      : "nothing planned"
+                      : events.length > 0
+                        ? "event"
+                        : "nothing planned"
                 }`}
                 className={`flex min-h-14 min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg py-1 ${
                   day === selected ? "bg-track" : "hover:bg-track"
@@ -104,11 +109,16 @@ export default function MonthGrid({
                 >
                   {Number(day.slice(8))}
                 </span>
+                {events.length > 0 && (
+                  <span className="text-xs leading-none font-bold text-primary">
+                    Event
+                  </span>
+                )}
                 <span className="flex max-w-full flex-wrap justify-center gap-0.5">
                   {marks.slice(0, 6).map((mark, index) => (
                     <Dot key={index} {...mark} />
                   ))}
-                  {marks.length === 0 && off && (
+                  {marks.length === 0 && events.length === 0 && off && (
                     <span className="text-xs text-muted">Off</span>
                   )}
                 </span>

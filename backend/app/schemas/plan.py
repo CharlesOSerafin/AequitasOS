@@ -53,13 +53,51 @@ class TeamSessionRead(BaseModel):
         from_attributes = True
 
 
+class EventInput(BaseModel):
+    event_date: date
+    title: str = Field(min_length=1, max_length=100)
+    sport: Sport
+    distance_meters: Optional[float] = Field(default=None, gt=0, le=1_000_000)
+    target_minutes: Optional[float] = Field(default=None, gt=0, le=24 * 60)
+    priority: Literal["main", "secondary", "fun"] = "main"
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def tidy_title(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("event_date")
+    @classmethod
+    def check_date(cls, value):
+        if not 2000 <= value.year <= 2100:
+            raise ValueError("is too far away")
+        return value
+
+
+class EventRead(BaseModel):
+    id: int
+    event_date: date
+    title: str
+    sport: str
+    distance_meters: Optional[float]
+    target_minutes: Optional[float]
+    priority: str
+    # What the user's bests suggest today.
+    predicted_minutes: Optional[float] = None
+    # The logged workout that did it. Only filled in for a week.
+    workout_id: Optional[int] = None
+
+    class Config:
+        from_attributes = True
+
+
 class PlannedWorkoutRead(BaseModel):
     id: int
     planned_date: date
     workout_type: str
     slot: str
     title: str = ""
-    detail: str = ""
+    detail: Optional[str] = None
     why: str = ""
     source: str = ""
     minutes: float
@@ -103,11 +141,14 @@ class PlanRead(BaseModel):
     share: Optional[float]
     team: List[TeamSessionRead]
     team_minutes: float
+    events: List[EventRead]
+    # What race days add up to, with warming up.
+    event_minutes: float
     # Whether the app has planned this week. If so, `workouts` holds the result.
     planned: bool
     focus: Optional[str]
     note: Optional[str]
-    # Whether practices have changed since.
+    # Whether practices or events have changed since.
     out_of_date: bool
     workouts: List[PlannedWorkoutRead]
     warnings: List[str]
