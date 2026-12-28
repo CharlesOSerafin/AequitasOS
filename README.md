@@ -27,7 +27,7 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Edit or delete any goal
 
 **Concept2 Logbook**
-- Connect it on the Workouts page with a token from your Concept2 profile. New rows then show up when you open the app and every few minutes while it's open.
+- Connect it on the Settings page with a token from your Concept2 profile. New rows then show up when you open the app and every few minutes while it's open.
 - A row you already logged by hand (same day, close in time and distance) is matched instead of added again. What you typed stays.
 - Rows logged here can be sent to Concept2 a day later, if they aren't there by then. This is off until `CONCEPT2_ALLOW_SENDING` is set, because Concept2 requires testing on its development server and then its approval.
 - Nothing is ever edited or deleted in Concept2, and later changes on either side aren't copied to the other.
@@ -194,7 +194,13 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | POST | `/auth/register` | Create an account (JSON: `email`, `password`, optional `first_name`, `last_name`) |
 | POST | `/auth/login` | Log in (form fields `username` = email, `password`). Sets the session cookie. |
 | POST | `/auth/logout` | End the session and clear the cookie |
-| GET | `/me` | Current user |
+| GET | `/me` | Your account |
+| PATCH | `/me` | Change `first_name` or `last_name` |
+| PUT | `/me/email` | Change your email. Needs `current_password`. |
+| PUT | `/me/password` | Set a `new_password` and log out other devices. Needs `current_password`. |
+| POST | `/me/logout-others` | Log out every other device |
+| GET | `/me/export` | Your account, workouts and goals as JSON, without passwords or tokens |
+| POST | `/me/delete` | Delete the account and everything in it. Needs `current_password`. |
 | GET | `/workouts/` | List your workouts |
 | POST | `/workouts/` | Log a workout |
 | PUT | `/workouts/{id}` | Replace a workout |
@@ -231,7 +237,7 @@ AequitasOS/
 ├── backend/
 │   ├── alembic/              database migrations
 │   ├── app/
-│   │   ├── api/              route handlers (auth, workouts, goals)
+│   │   ├── api/              route handlers (auth, account, workouts, goals, concept2)
 │   │   ├── core/config.py    settings from the environment
 │   │   ├── db/session.py     database engine and sessions
 │   │   ├── models/           SQLAlchemy tables
@@ -242,7 +248,7 @@ AequitasOS/
 │   ├── requirements.txt
 │   └── requirements-dev.txt
 ├── frontend/
-│   ├── app/                  pages: home, login, register, dashboard, workouts, goals
+│   ├── app/                  pages: home, login, register, dashboard, workouts, goals, settings
 │   ├── lib/api.ts            API client
 │   └── package.json
 ├── .github/workflows/ci.yml

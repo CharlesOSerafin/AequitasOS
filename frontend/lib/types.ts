@@ -1,6 +1,8 @@
 export type User = {
   email: string;
-  first_name?: string;
+  first_name: string | null;
+  last_name: string | null;
+  created_at: string | null;
 };
 
 // imported: came from Concept2. matched: logged by hand, and also there.

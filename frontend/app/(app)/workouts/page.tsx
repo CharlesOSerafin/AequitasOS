@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useAppData } from "@/components/AppData";
 import Concept2Card from "@/components/Concept2Card";
 import GarminCard from "@/components/GarminCard";
@@ -115,7 +116,18 @@ export default function WorkoutsPage() {
         />
       </section>
 
-      <Concept2Card />
+      {concept2 && (
+        <p className={concept2.error ? "text-danger" : "text-muted"}>
+          {concept2.error
+            ? "Concept2 didn't sync. "
+            : concept2.connected
+              ? "New Concept2 rows show up here on their own. "
+              : "Row on a Concept2 erg? Your rows can show up here on their own. "}
+          <Link href="/settings#connected-apps" className="underline">
+            {concept2.connected ? "Concept2 settings" : "Connect it in Settings"}
+          </Link>
+        </p>
+      )}
 
       <GarminCard />
 

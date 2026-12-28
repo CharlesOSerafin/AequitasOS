@@ -94,11 +94,11 @@ function sortWorkouts(workouts: Workout[]): Workout[] {
   );
 }
 
-function isLoggedOut(err: unknown) {
+export function isLoggedOut(err: unknown) {
   return err instanceof ApiError && err.status === 401;
 }
 
-function errorMessage(err: unknown) {
+export function errorMessage(err: unknown) {
   return err instanceof Error ? err.message : "Something went wrong";
 }
 
