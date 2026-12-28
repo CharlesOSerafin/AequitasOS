@@ -15,9 +15,11 @@ DATABASE_URL = os.getenv(
     "postgresql://aequitas:strongpassword@localhost:5432/aequitas"
 )
 
-# Some hosts hand out postgres:// URLs, which SQLAlchemy 2 doesn't accept.
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
+# Name the installed driver. SQLAlchemy 2.1 looks for a different one if the URL
+# doesn't, and it doesn't accept the postgres:// URLs that some hosts hand out.
+for prefix in ("postgres://", "postgresql://"):
+    if DATABASE_URL.startswith(prefix):
+        DATABASE_URL = "postgresql+psycopg2://" + DATABASE_URL[len(prefix):]
 
 # How long a login lasts. Logging out ends it sooner.
 SESSION_DAYS = int(os.getenv("SESSION_DAYS", "30"))

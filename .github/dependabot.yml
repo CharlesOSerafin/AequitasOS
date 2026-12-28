@@ -16,3 +16,9 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    # Next's lint tools don't support ESLint 10 or TypeScript 7 yet.
+    ignore:
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]

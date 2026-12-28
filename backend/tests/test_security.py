@@ -105,4 +105,4 @@ def test_postgres_scheme_is_normalized():
         text=True,
     )
 
-    assert out.stdout.strip() == "postgresql://u:p@host:5432/db"
+    assert out.stdout.strip() == "postgresql+psycopg2://u:p@host:5432/db"
