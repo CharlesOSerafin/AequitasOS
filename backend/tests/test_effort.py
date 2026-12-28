@@ -8,7 +8,7 @@ from app import garmin
 from app.db.session import SessionLocal
 from app.models.garmin import GarminActivity
 from tests.test_concept2 import connect as connect_concept2
-from tests.test_concept2 import day, log, logbook, workouts  # noqa: F401
+from tests.test_concept2 import day, log, log_without_distance, logbook, workouts  # noqa: F401
 from tests.test_concept2 import sync as sync_concept2
 from tests.test_garmin import connect as connect_garmin
 from tests.test_garmin import sync as sync_garmin
@@ -108,7 +108,7 @@ def test_efforts_that_say_nothing_about_fitness_are_ignored(client, alice, profi
     ("lifting", 60, 5), ("recovery", 30, 2), ("rowing", 40, 4), ("running", 120, 5), ("chess", 60, None),
 ])
 def test_usual_values_without_pace_or_heart_rate(client, alice, profile, kind, minutes, expected):
-    workout = log(client, alice, workout_type=kind, duration_minutes=minutes, distance_meters=None)
+    workout = log_without_distance(client, alice, workout_type=kind, duration_minutes=minutes)
     assert workout["estimated_rpe"] == expected
 
 
@@ -407,7 +407,7 @@ def test_lifting_that_cannot_be_judged_gets_the_usual_value(client, alice, profi
 
 def test_estimates_say_what_they_rest_on(client, alice, profile, watch):
     assert run(client, alice, 25)["estimated_from"] == "pace"
-    assert log(client, alice, workout_type="rowing", distance_meters=None)["estimated_from"] == "usual"
+    assert log_without_distance(client, alice, workout_type="rowing")["estimated_from"] == "usual"
     assert run(client, alice, 25, intensity_rpe=4)["estimated_from"] is None
     watch.add(1, ago=5, distance=5000)
     watch.add(2, ago=6, distance=None)

@@ -41,7 +41,8 @@ export default function DistanceField({
         className="field"
         type="number"
         inputMode="decimal"
-        min="0"
+        // Zero doesn't count as an answer when a distance is required.
+        min={!required ? 0 : unit === "m" ? 1 : 0.001}
         step="any"
         required={required}
         placeholder={placeholder}

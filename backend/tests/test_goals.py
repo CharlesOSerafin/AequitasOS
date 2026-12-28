@@ -16,7 +16,7 @@ def create_goal(client, headers, **fields):
 
 
 def log_workout(client, headers, **fields):
-    payload = {"workout_type": "rowing", "duration_minutes": 30, **fields}
+    payload = {"workout_type": "rowing", "duration_minutes": 30, "distance_meters": 5000, **fields}
     res = client.post("/workouts/", json=payload, headers=headers)
     assert res.status_code == 200, res.text
     return res.json()
@@ -127,7 +127,7 @@ def test_auto_distance_goal_sums_matching_workouts(client, alice):
 
     log_workout(client, alice, distance_meters=6000)
     log_workout(client, alice, workout_type="running", distance_meters=4000)
-    log_workout(client, alice, distance_meters=None)
+    log_workout(client, alice, workout_type="lifting", distance_meters=None)
 
     assert get_goal(client, alice, goal["id"])["current_value"] == 6000
 

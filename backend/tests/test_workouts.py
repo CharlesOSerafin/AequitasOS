@@ -159,3 +159,23 @@ def test_impossible_numbers_are_rejected(client, alice):
 
 def test_id_too_large_for_the_database_is_rejected(client, alice):
     assert client.delete(f"/workouts/{10**20}", headers=alice).status_code == 422
+
+
+# Distance
+
+@pytest.mark.parametrize("kind", ["rowing", "running", " Biking "])
+@pytest.mark.parametrize("distance", [None, 0])
+def test_distance_is_required(client, alice, kind, distance):
+    data = {**ROW, "workout_type": kind, "distance_meters": distance}
+    res = client.post("/workouts/", json=data, headers=alice)
+
+    assert res.status_code == 422
+    assert "Enter a distance" in res.json()["detail"][0]["msg"]
+
+    url = f"/workouts/{create(client, alice)['id']}"
+    assert client.put(url, json=data, headers=alice).status_code == 422
+
+
+@pytest.mark.parametrize("kind", ["lifting", "recovery"])
+def test_other_types_need_no_distance(client, alice, kind):
+    assert create(client, alice, workout_type=kind, distance_meters=None)["distance_meters"] is None

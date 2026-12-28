@@ -8,6 +8,7 @@ import pytest
 from app import concept2
 from app.api import concept2 as concept2_api
 from app.db.session import SessionLocal
+from app.effort import refresh_estimates
 from app.models.workout import Workout
 
 TODAY = datetime.now(timezone.utc).date()
@@ -90,6 +91,17 @@ def sync(client, headers):
 
 def workouts(client, headers):
     return client.get("/workouts/", headers=headers).json()
+
+
+def log_without_distance(client, headers, **changes):
+    """A workout saved before a distance was required."""
+    id = log(client, headers, **changes)["id"]
+    with SessionLocal() as db:
+        workout = db.get(Workout, id)
+        workout.distance_meters = None
+        refresh_estimates(db, workout.user_id)
+        db.commit()
+    return next(w for w in workouts(client, headers) if w["id"] == id)
 
 
 def log(client, headers, **changes):
@@ -305,7 +317,6 @@ def test_only_chosen_rows_are_sent(client, alice, logbook, sending):
     turn_on_sending(client, alice)
     log(client, alice, distance_meters=7000)  # sending not ticked
     log(client, alice, workout_type="running", send_to_concept2=True)
-    log(client, alice, distance_meters=None, send_to_concept2=True)
     age_workouts(hours=25)
 
     sync(client, alice)

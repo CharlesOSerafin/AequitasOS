@@ -10,7 +10,7 @@ import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
 import { describeSets, groupSets } from "@/lib/lifting";
 import { formatDate } from "@/lib/training";
 import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
-import type { Workout } from "@/lib/types";
+import { DISTANCE_TYPES, type Workout } from "@/lib/types";
 
 const CONCEPT2_LABELS = {
   imported: "From Concept2",
@@ -128,6 +128,19 @@ function WorkoutRow({ workout }: { workout: Workout }) {
             Add sets
           </button>
         )}
+
+        {DISTANCE_TYPES.includes(workout.workout_type) &&
+          !workout.distance_meters && (
+            <p className="text-sm">
+              Distance missing.{" "}
+              <button
+                onClick={() => setEditing(true)}
+                className="-my-2 min-h-11 cursor-pointer font-semibold text-primary"
+              >
+                Add distance
+              </button>
+            </p>
+          )}
 
         {workout.notes && (
           <p className="text-sm break-words">{workout.notes}</p>

@@ -2,6 +2,10 @@ from typing import List, Literal, Optional
 from datetime import date, datetime, timedelta, timezone
 from pydantic import BaseModel, Field, field_validator, model_validator # type: ignore
 
+# These can't be saved by hand without a distance. Synced and imported ones
+# can arrive without it, and need one the next time they're edited.
+DISTANCE_TYPES = {"rowing", "running", "biking"}
+
 class SetInput(BaseModel):
     exercise: str = Field(min_length=1, max_length=80)
     reps: int = Field(ge=1, le=1000)
@@ -50,6 +54,12 @@ class WorkoutCreate(BaseModel):
         if value.year < 1970:
             raise ValueError("is too far in the past")
         return value
+
+    @model_validator(mode="after")
+    def distance_is_required(self):
+        if self.workout_type in DISTANCE_TYPES and not self.distance_meters:
+            raise ValueError(f"Enter a distance for {self.workout_type}")
+        return self
 
     @model_validator(mode="after")
     def only_lifting_has_sets(self):
