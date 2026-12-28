@@ -34,6 +34,7 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - The token is stored in the database, so it's also in the files `make backup` saves. Disconnecting deletes it from the database.
 
 **Settings**
+- Choose kilometers or miles, kilograms or pounds, rowing pace or watts, running pace or speed, and the day your week starts. Distances are always saved in meters, so switching changes no data.
 - Change your name, email, or password. A new password logs out your other devices.
 - Log out here, or on every other device at once
 - Download your workouts and goals as a JSON file
@@ -195,7 +196,7 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | POST | `/auth/login` | Log in (form fields `username` = email, `password`). Sets the session cookie. |
 | POST | `/auth/logout` | End the session and clear the cookie |
 | GET | `/me` | Your account |
-| PATCH | `/me` | Change `first_name` or `last_name` |
+| PATCH | `/me` | Change your name or preferences (`distance_unit`, `weight_unit`, `rowing_display`, `running_display`, `week_start`) |
 | PUT | `/me/email` | Change your email. Needs `current_password`. |
 | PUT | `/me/password` | Set a `new_password` and log out other devices. Needs `current_password`. |
 | POST | `/me/logout-others` | Log out every other device |

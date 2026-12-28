@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useAppData } from "@/components/AppData";
+import DistanceField from "@/components/DistanceField";
 import { toDateString } from "@/lib/training";
+import { unitFor } from "@/lib/units";
 import { WORKOUT_TYPES, type Workout, type WorkoutInput } from "@/lib/types";
 
 // Used both to log a new workout and, when `workout` is given, to edit one.
@@ -19,15 +22,15 @@ export default function WorkoutForm({
   onSave: (data: WorkoutInput) => Promise<boolean>;
   onCancel?: () => void;
 }) {
+  const { preferences } = useAppData();
   const [type, setType] = useState(workout?.workout_type ?? "rowing");
   // Empty means today for a new workout, or the saved date for an edit.
   const [date, setDate] = useState(workout?.workout_date ?? "");
   const [duration, setDuration] = useState(
     workout ? String(workout.duration_minutes) : ""
   );
-  const [distance, setDistance] = useState(
-    workout?.distance_meters ? String(workout.distance_meters) : ""
-  );
+  const [meters, setMeters] = useState(workout?.distance_meters || null);
+  const unit = unitFor(type, preferences);
   const [rpe, setRpe] = useState(
     workout?.intensity_rpe ? String(workout.intensity_rpe) : ""
   );
@@ -36,7 +39,7 @@ export default function WorkoutForm({
   const [saving, setSaving] = useState(false);
 
   const canSend =
-    offerConcept2 && !workout && type === "rowing" && Number(distance) > 0;
+    offerConcept2 && !workout && type === "rowing" && (meters ?? 0) > 0;
 
   // Keep a type that isn't in the list, so editing doesn't change it.
   const types = WORKOUT_TYPES.includes(type)
@@ -50,7 +53,7 @@ export default function WorkoutForm({
     const saved = await onSave({
       workout_type: type,
       duration_minutes: Number(duration),
-      distance_meters: distance ? Number(distance) : undefined,
+      distance_meters: meters ?? undefined,
       intensity_rpe: rpe ? Number(rpe) : undefined,
       notes: notes || undefined,
       workout_date:
@@ -63,7 +66,7 @@ export default function WorkoutForm({
     if (saved && !workout) {
       setDate("");
       setDuration("");
-      setDistance("");
+      setMeters(null);
       setRpe("");
       setNotes("");
     }
@@ -111,18 +114,12 @@ export default function WorkoutForm({
         />
       </label>
 
-      <label className="field-label">
-        <span>Distance (meters, optional)</span>
-        <input
-          className="field"
-          type="number"
-          inputMode="decimal"
-          min="0"
-          step="any"
-          value={distance}
-          onChange={(e) => setDistance(e.target.value)}
-        />
-      </label>
+      <DistanceField
+        label={`Distance (${unit}, optional)`}
+        unit={unit}
+        meters={meters}
+        onChange={setMeters}
+      />
 
       <label className="field-label sm:col-span-2">
         <span>Effort, RPE 1 to 10 (optional)</span>

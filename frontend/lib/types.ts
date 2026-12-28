@@ -1,4 +1,13 @@
-export type User = {
+// How numbers are shown. What's saved doesn't depend on these.
+export type Preferences = {
+  distance_unit: "km" | "mi";
+  weight_unit: "kg" | "lb";
+  rowing_display: "pace" | "watts";
+  running_display: "pace" | "speed";
+  week_start: "monday" | "sunday";
+};
+
+export type User = Preferences & {
   email: string;
   first_name: string | null;
   last_name: string | null;

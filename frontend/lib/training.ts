@@ -95,18 +95,20 @@ export function summarizeLoad(
   return { last7, averageWeek, changePercent, status };
 }
 
-export type WeekTotal = { week: string; load: number; distanceKm: number };
+export type WeekTotal = { week: string; load: number; distanceMeters: number };
 
-// Totals per Monday-to-Sunday week, oldest first and ending with this week.
+// Totals per week, oldest first and ending with this week.
 // Weeks without training are included as zero.
 export function weeklyTotals(
   workouts: TrainingEntry[],
   today: string,
+  startDay: "monday" | "sunday" = "monday",
   maxWeeks = 12
 ): WeekTotal[] {
   const now = dayNumber(today);
-  // Day 0 was a Thursday, so adding 3 makes Monday the start of the week.
-  const weekStart = (day: number) => day - ((day + 3) % 7);
+  // Day 0 was a Thursday, 3 days after a Monday and 4 after a Sunday.
+  const offset = startDay === "sunday" ? 4 : 3;
+  const weekStart = (day: number) => day - ((day + offset) % 7);
   const past = workouts.filter((w) => dayNumber(w.workout_date) <= now);
 
   if (past.length === 0) return [];
@@ -122,11 +124,11 @@ export function weeklyTotals(
 
   const weeks: WeekTotal[] = [];
   for (let start = firstWeek; start <= thisWeek; start += 7) {
-    const monday = new Date(start * DAY_MS);
+    const firstDay = new Date(start * DAY_MS);
     weeks.push({
-      week: `${monday.getUTCMonth() + 1}/${monday.getUTCDate()}`,
+      week: `${firstDay.getUTCMonth() + 1}/${firstDay.getUTCDate()}`,
       load: 0,
-      distanceKm: 0,
+      distanceMeters: 0,
     });
   }
 
@@ -134,7 +136,7 @@ export function weeklyTotals(
     const index = (weekStart(dayNumber(workout.workout_date)) - firstWeek) / 7;
     if (index < 0) continue;
     weeks[index].load += workoutLoad(workout);
-    weeks[index].distanceKm += (workout.distance_meters || 0) / 1000;
+    weeks[index].distanceMeters += workout.distance_meters || 0;
   }
 
   return weeks;

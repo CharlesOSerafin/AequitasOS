@@ -10,7 +10,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { WeekTotal } from "@/lib/training";
 
 // Colors are CSS variables from globals.css, so charts follow dark mode.
 const TICK = { fill: "var(--muted)", fontSize: 12 };
@@ -26,14 +25,12 @@ const TOOLTIP = {
 };
 
 export function WeeklyChart({
-  weeks,
-  dataKey,
+  data,
   name,
   color,
   format,
 }: {
-  weeks: WeekTotal[];
-  dataKey: "load" | "distanceKm";
+  data: { week: string; value: number }[];
   name: string;
   // A CSS variable from globals.css.
   color: string;
@@ -42,7 +39,7 @@ export function WeeklyChart({
   return (
     <div className="h-64">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={weeks} margin={{ left: 0, right: 0 }}>
+        <BarChart data={data} margin={{ left: 0, right: 0 }}>
           <CartesianGrid vertical={false} stroke="var(--line)" />
           <XAxis
             dataKey="week"
@@ -57,7 +54,7 @@ export function WeeklyChart({
             formatter={(value) => [format(Number(value)), name]}
           />
           <Bar
-            dataKey={dataKey}
+            dataKey="value"
             fill={color}
             maxBarSize={24}
             radius={[4, 4, 0, 0]}

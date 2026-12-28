@@ -12,3 +12,10 @@ class User(Base):
     last_name = Column(String(100), nullable=True)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    # Only change how numbers are shown. Distances are always saved in meters.
+    distance_unit = Column(String(10), nullable=False, server_default="km")
+    weight_unit = Column(String(10), nullable=False, server_default="kg")
+    rowing_display = Column(String(10), nullable=False, server_default="pace")
+    running_display = Column(String(10), nullable=False, server_default="pace")
+    week_start = Column(String(10), nullable=False, server_default="monday")
