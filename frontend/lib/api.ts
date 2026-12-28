@@ -1,5 +1,16 @@
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+import type {
+  Goal,
+  GoalChanges,
+  GoalInput,
+  User,
+  Workout,
+  WorkoutInput,
+} from "@/lib/types";
+
+// The frontend passes these on to the API (see next.config.ts). To the browser
+// it's all one site, so it can keep the login in a cookie that scripts, this
+// file included, can't read.
+const API_BASE_URL = "/backend";
 
 export class ApiError extends Error {
   status: number;
@@ -35,204 +46,75 @@ async function fail(res: Response, fallback: string): Promise<never> {
   throw new ApiError(message, res.status);
 }
 
-export async function registerUser(data: {
+async function request<T>(
+  method: string,
+  path: string,
+  fallback: string,
+  body?: object
+): Promise<T> {
+  // Form data sets its own content type. Everything else is sent as JSON.
+  const isForm = body instanceof URLSearchParams;
+
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers: body && !isForm ? { "Content-Type": "application/json" } : {},
+    body: isForm ? body : body && JSON.stringify(body),
+  });
+
+  if (!res.ok) await fail(res, fallback);
+
+  return res.json();
+}
+
+export function registerUser(data: {
   email: string;
   password: string;
   first_name?: string;
-  last_name?: string;
 }) {
-  const res = await fetch(`${API_BASE_URL}/auth/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
-
-  if (!res.ok) await fail(res, "Registration failed");
-
-  return res.json();
+  return request("POST", "/auth/register", "Registration failed", data);
 }
 
-export async function loginUser(email: string, password: string) {
-  const formData = new URLSearchParams();
-
-  formData.append("username", email);
-  formData.append("password", password);
-
-  const res = await fetch(`${API_BASE_URL}/auth/login`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: formData,
-  });
-
-  if (!res.ok) await fail(res, "Login failed");
-
-  return res.json();
+export function loginUser(email: string, password: string) {
+  const form = new URLSearchParams({ username: email, password });
+  return request("POST", "/auth/login", "Login failed", form);
 }
 
-export async function getCurrentUser(token: string) {
-  const res = await fetch(`${API_BASE_URL}/me`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  if (!res.ok) await fail(res, "Unauthorized");
-
-  return res.json();
+export function logoutUser() {
+  return request("POST", "/auth/logout", "Couldn't log out");
 }
 
-export async function getWorkouts(token: string) {
-  const res = await fetch(`${API_BASE_URL}/workouts/`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  if (!res.ok) await fail(res, "Failed to fetch workouts");
-
-  return res.json();
+export function getCurrentUser() {
+  return request<User>("GET", "/me", "Unauthorized");
 }
 
-export async function createWorkout(
-  token: string,
-  data: {
-    workout_type: string;
-    duration_minutes: number;
-    distance_meters?: number;
-    intensity_rpe?: number;
-    notes?: string;
-    workout_date?: string;
-  }
-) {
-  const res = await fetch(`${API_BASE_URL}/workouts/`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(data),
-  });
-
-  if (!res.ok) await fail(res, "Failed to create workout");
-
-  return res.json();
+export function getWorkouts() {
+  return request<Workout[]>("GET", "/workouts/", "Failed to fetch workouts");
 }
 
-export async function updateWorkout(
-  token: string,
-  workoutId: number,
-  data: {
-    workout_type: string;
-    duration_minutes: number;
-    distance_meters?: number;
-    intensity_rpe?: number;
-    notes?: string;
-    workout_date?: string;
-  }
-) {
-  const res = await fetch(`${API_BASE_URL}/workouts/${workoutId}`, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(data),
-  });
-
-  if (!res.ok) await fail(res, "Failed to update workout");
-
-  return res.json();
+export function createWorkout(data: WorkoutInput) {
+  return request<Workout>("POST", "/workouts/", "Failed to create workout", data);
 }
 
-export async function deleteWorkout(token: string, workoutId: number) {
-  const res = await fetch(`${API_BASE_URL}/workouts/${workoutId}`, {
-    method: "DELETE",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  if (!res.ok) await fail(res, "Failed to delete workout");
-
-  return res.json();
+export function updateWorkout(id: number, data: WorkoutInput) {
+  return request<Workout>("PUT", `/workouts/${id}`, "Failed to update workout", data);
 }
 
-export async function getGoals(token: string) {
-  const res = await fetch(`${API_BASE_URL}/goals/`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  if (!res.ok) await fail(res, "Failed to fetch goals");
-
-  return res.json();
+export function deleteWorkout(id: number) {
+  return request("DELETE", `/workouts/${id}`, "Failed to delete workout");
 }
 
-export async function createGoal(
-  token: string,
-  data: {
-    goal_type: string;
-    title: string;
-    target_value: number;
-    current_value?: number;
-    unit: string;
-    tracking?: "manual" | "auto";
-    workout_type?: string;
-    start_date?: string;
-  }
-) {
-  const res = await fetch(`${API_BASE_URL}/goals/`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(data),
-  });
-
-  if (!res.ok) await fail(res, "Failed to create goal");
-
-  return res.json();
+export function getGoals() {
+  return request<Goal[]>("GET", "/goals/", "Failed to fetch goals");
 }
 
-export async function updateGoal(
-  token: string,
-  goalId: number,
-  data: {
-    title?: string;
-    target_value?: number;
-    current_value?: number;
-    unit?: string;
-    workout_type?: string | null;
-    start_date?: string;
-  }
-) {
-  const res = await fetch(`${API_BASE_URL}/goals/${goalId}`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(data),
-  });
-
-  if (!res.ok) await fail(res, "Failed to update goal");
-
-  return res.json();
+export function createGoal(data: GoalInput) {
+  return request<Goal>("POST", "/goals/", "Failed to create goal", data);
 }
 
-export async function deleteGoal(token: string, goalId: number) {
-  const res = await fetch(`${API_BASE_URL}/goals/${goalId}`, {
-    method: "DELETE",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
+export function updateGoal(id: number, data: GoalChanges) {
+  return request<Goal>("PATCH", `/goals/${id}`, "Failed to update goal", data);
+}
 
-  if (!res.ok) await fail(res, "Failed to delete goal");
-
-  return res.json();
+export function deleteGoal(id: number) {
+  return request("DELETE", `/goals/${id}`, "Failed to delete goal");
 }

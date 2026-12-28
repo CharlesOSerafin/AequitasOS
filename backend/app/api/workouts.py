@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session # type: ignore
 from app.db.session import get_db
 from app.models.user import User
 from app.models.workout import Workout
+from app.schemas.common import RowId
 from app.schemas.workout import WorkoutCreate, WorkoutRead
 from app.security.dependencies import get_current_user
 
@@ -47,7 +48,7 @@ def get_workouts(
 
 @router.put("/{workout_id}", response_model=WorkoutRead)
 def update_workout(
-    workout_id: int,
+    workout_id: RowId,
     workout_data: WorkoutCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
@@ -78,7 +79,7 @@ def update_workout(
 
 @router.delete("/{workout_id}")
 def delete_workout(
-    workout_id: int,
+    workout_id: RowId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):

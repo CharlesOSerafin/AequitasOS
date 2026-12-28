@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: backend frontend db-up db-down migrate test install-backend install-frontend
+.PHONY: backend frontend db-up db-down backup restore migrate test install-backend install-frontend phone phone-install
 
 backend:
 	cd backend && source venv/bin/activate && python -m uvicorn app.main:app --reload
@@ -14,7 +14,15 @@ db-up:
 db-down:
 	docker compose down
 
-migrate:
+# Save a copy of the database to backups/.
+backup:
+	./scripts/backup.sh
+
+# Put a copy back: make restore FILE=backups/<name>.dump
+restore:
+	./scripts/restore.sh "$(FILE)"
+
+migrate: backup
 	cd backend && source venv/bin/activate && python -m alembic upgrade head
 
 test:
@@ -25,3 +33,11 @@ install-backend:
 
 install-frontend:
 	cd frontend && npm install
+
+# Serve the app to your iPhone over home Wi-Fi. Needs `make backend` running.
+phone:
+	./scripts/phone.sh
+
+# Build the iPhone app and install it on the connected iPhone.
+phone-install:
+	./scripts/phone-install.sh

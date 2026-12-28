@@ -14,6 +14,10 @@ AUTO_TRACK_UNITS = {
 }
 
 
+# Keeps every total within what the database and JSON can hold.
+MAX_VALUE = 1_000_000_000
+
+
 def _strip(value):
     return value.strip() if isinstance(value, str) else value
 
@@ -21,8 +25,8 @@ def _strip(value):
 class GoalCreate(BaseModel):
     goal_type: GoalType
     title: str = Field(min_length=1, max_length=255)
-    target_value: float = Field(gt=0)
-    current_value: float = Field(default=0, ge=0)
+    target_value: float = Field(gt=0, le=MAX_VALUE)
+    current_value: float = Field(default=0, ge=0, le=MAX_VALUE)
     unit: str = Field(default="", max_length=50)
     tracking: Tracking = "manual"
     workout_type: Optional[str] = Field(default=None, max_length=50)
@@ -53,8 +57,8 @@ class GoalCreate(BaseModel):
 
 class GoalUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=255)
-    target_value: Optional[float] = Field(default=None, gt=0)
-    current_value: Optional[float] = Field(default=None, ge=0)
+    target_value: Optional[float] = Field(default=None, gt=0, le=MAX_VALUE)
+    current_value: Optional[float] = Field(default=None, ge=0, le=MAX_VALUE)
     unit: Optional[str] = Field(default=None, min_length=1, max_length=50)
     workout_type: Optional[str] = Field(default=None, max_length=50)
     start_date: Optional[date] = None

@@ -1,0 +1,4 @@
+// Shared defaults. Local.xcconfig is written by scripts/phone-install.sh and
+// kept out of Git, because it names your computer and your Apple team.
+SERVER_HOST = localhost:3002
+#include? "Local.xcconfig"

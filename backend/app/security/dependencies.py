@@ -1,42 +1,25 @@
+from typing import Optional
+
 from fastapi import Depends, HTTPException, status # type: ignore
-from fastapi.security import OAuth2PasswordBearer # type: ignore
-from jose import jwt, JWTError # type: ignore
+from fastapi.security import APIKeyCookie # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
 from app.db.session import get_db
 from app.models.user import User
-from app.security.jwt import SECRET_KEY, ALGORITHM
+from app.security.sessions import COOKIE_NAME, find_user
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+session_cookie = APIKeyCookie(name=COOKIE_NAME, auto_error=False)
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    token: Optional[str] = Depends(session_cookie),
     db: Session = Depends(get_db)
-):
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid authentication credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+) -> User:
+    user = find_user(db, token) if token else None
 
-    try:
-        payload = jwt.decode(
-            token,
-            SECRET_KEY,
-            algorithms=[ALGORITHM]
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not logged in",
         )
-
-        email: str = payload.get("sub")
-
-        if email is None:
-            raise credentials_exception
-
-    except JWTError:
-        raise credentials_exception
-
-    user = db.query(User).filter(User.email == email).first()
-
-    if user is None or not user.is_active:
-        raise credentials_exception
 
     return user

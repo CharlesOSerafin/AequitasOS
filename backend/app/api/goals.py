@@ -1,7 +1,7 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status # type: ignore
-from sqlalchemy import func # type: ignore
+from sqlalchemy import and_, case, func, or_ # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
 from app.db.session import get_db
@@ -9,47 +9,46 @@ from app.models.goal import Goal
 from app.models.user import User
 from app.models.workout import Workout
 from app.schemas.goal import GoalCreate, GoalRead, GoalUpdate
+from app.schemas.common import RowId
 from app.security.dependencies import get_current_user
 
 router = APIRouter(prefix="/goals", tags=["goals"])
 
 
-def calculate_progress(db: Session, goal: Goal) -> float:
-    """Sum the user's workouts since the goal's start for an auto-tracked goal."""
-    if goal.goal_type == "distance":
-        measure = func.coalesce(Workout.distance_meters, 0)
-    elif goal.goal_type == "time":
-        measure = Workout.duration_minutes
-    elif goal.goal_type == "load":
-        # Same formula the dashboard uses: duration x RPE (RPE defaults to 1).
-        measure = Workout.duration_minutes * func.coalesce(Workout.intensity_rpe, 1)
-    else:
-        return goal.current_value or 0
-
-    query = db.query(func.coalesce(func.sum(measure), 0)).filter(
-        Workout.user_id == goal.user_id
-    )
-
-    start = goal.start_date or (goal.created_at and goal.created_at.date())
-    if start is not None:
-        query = query.filter(Workout.workout_date >= start)
-
-    if goal.workout_type:
-        query = query.filter(Workout.workout_type == goal.workout_type)
-
-    return float(query.scalar() or 0)
+# What each kind of auto-tracked goal adds up. Load is the same formula the
+# dashboard uses: duration x RPE (RPE defaults to 1).
+MEASURE = case(
+    (Goal.goal_type == "distance", Workout.distance_meters),
+    (Goal.goal_type == "time", Workout.duration_minutes),
+    (Goal.goal_type == "load", Workout.duration_minutes * func.coalesce(Workout.intensity_rpe, 1)),
+)
 
 
-def to_read(db: Session, goal: Goal) -> GoalRead:
-    result = GoalRead.model_validate(goal)
-    if goal.tracking == "auto":
-        result.current_value = calculate_progress(db, goal)
-    else:
-        result.current_value = goal.current_value or 0
-    return result
+def read_goals(db: Session, *filters) -> List[GoalRead]:
+    """Load goals with their progress in one query, newest first.
+
+    Each auto-tracked goal is joined to its owner's matching workouts since
+    the goal's start, and the database adds them up.
+    """
+    rows = db.query(Goal, func.coalesce(func.sum(MEASURE), 0)).outerjoin(
+        Workout,
+        and_(
+            Goal.tracking == "auto",
+            Workout.user_id == Goal.user_id,
+            Workout.workout_date >= func.coalesce(Goal.start_date, func.date(Goal.created_at)),
+            or_(Goal.workout_type.is_(None), Workout.workout_type == Goal.workout_type),
+        ),
+    ).filter(*filters).group_by(Goal.id).order_by(Goal.created_at.desc()).all()
+
+    goals = []
+    for goal, total in rows:
+        result = GoalRead.model_validate(goal)
+        result.current_value = total if goal.tracking == "auto" else goal.current_value or 0
+        goals.append(result)
+    return goals
 
 
-def get_owned_goal(db: Session, goal_id: int, user: User) -> Goal:
+def get_owned_goal(db: Session, goal_id: RowId, user: User) -> Goal:
     goal = db.query(Goal).filter(
         Goal.id == goal_id,
         Goal.user_id == user.id
@@ -86,22 +85,18 @@ def create_goal(
     db.commit()
     db.refresh(goal)
 
-    return to_read(db, goal)
+    return read_goals(db, Goal.id == goal.id)[0]
 
 @router.get("/", response_model=List[GoalRead])
 def get_goals(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    goals = db.query(Goal).filter(
-        Goal.user_id == current_user.id
-    ).order_by(Goal.created_at.desc()).all()
-
-    return [to_read(db, goal) for goal in goals]
+    return read_goals(db, Goal.user_id == current_user.id)
 
 @router.patch("/{goal_id}", response_model=GoalRead)
 def update_goal(
-    goal_id: int,
+    goal_id: RowId,
     goal_data: GoalUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
@@ -137,11 +132,11 @@ def update_goal(
     db.commit()
     db.refresh(goal)
 
-    return to_read(db, goal)
+    return read_goals(db, Goal.id == goal.id)[0]
 
 @router.delete("/{goal_id}")
 def delete_goal(
-    goal_id: int,
+    goal_id: RowId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):

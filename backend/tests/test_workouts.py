@@ -141,3 +141,21 @@ def test_invalid_workout_dates_are_rejected(client, alice, bad):
     res = client.post("/workouts/", json={**ROW, "workout_date": bad}, headers=alice)
 
     assert res.status_code == 422
+
+
+def test_impossible_numbers_are_rejected(client, alice):
+    headers = {**alice, "Content-Type": "application/json"}
+
+    for value in ("1e999", "1e300", "NaN"):
+        res = client.post(
+            "/workouts/",
+            headers=headers,
+            content='{"workout_type": "rowing", "duration_minutes": 30, "distance_meters": %s}' % value,
+        )
+        assert res.status_code == 422, value
+
+    assert client.get("/workouts/", headers=alice).json() == []
+
+
+def test_id_too_large_for_the_database_is_rejected(client, alice):
+    assert client.delete(f"/workouts/{10**20}", headers=alice).status_code == 422
