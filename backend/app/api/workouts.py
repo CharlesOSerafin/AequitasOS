@@ -4,6 +4,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
+from app.concept2 import can_send
 from app.db.session import get_db
 from app.models.user import User
 from app.models.workout import Workout
@@ -28,6 +29,9 @@ def create_workout(
         notes=workout_data.notes,
         workout_date=workout_data.workout_date or datetime.now(timezone.utc).date(),
     )
+
+    if workout_data.send_to_concept2 and can_send(workout):
+        workout.concept2_status = "queued"
 
     db.add(workout)
     db.commit()
@@ -71,6 +75,8 @@ def update_workout(
     workout.notes = workout_data.notes
     if workout_data.workout_date is not None:
         workout.workout_date = workout_data.workout_date
+    if workout.concept2_status == "queued" and not can_send(workout):
+        workout.concept2_status = None
 
     db.commit()
     db.refresh(workout)

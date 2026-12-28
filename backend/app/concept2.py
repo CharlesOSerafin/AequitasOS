@@ -1,0 +1,253 @@
+"""Keeps workouts in step with the user's Concept2 Logbook.
+
+New Logbook rows are added here, and rows logged here by hand can be sent
+there. Nothing is ever changed or deleted in Concept2, and a workout that is
+already here is never overwritten.
+
+API reference: https://log.concept2.com/developers/documentation
+"""
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional
+
+import httpx # type: ignore
+from pydantic import BaseModel, Field, ValidationError # type: ignore
+from sqlalchemy.orm import Session # type: ignore
+
+from app.core.config import CONCEPT2_ALLOW_SENDING, CONCEPT2_URL
+from app.models.concept2 import Concept2Connection, Concept2Result
+from app.models.workout import Workout
+
+# Which Concept2 results to bring in, and the workout type each becomes.
+WORKOUT_TYPES = {
+    "rower": "rowing",
+    "dynamic": "rowing",
+    "slides": "rowing",
+    "water": "rowing",
+    "bike": "biking",
+}
+
+PAGE_SIZE = 250
+
+# Rows wait this long before they're sent, because the same row may still be
+# on its way to Concept2 from ErgData. If it arrives first, it's matched to
+# the workout here and nothing is sent.
+SEND_DELAY = timedelta(hours=24)
+
+# Results are fetched by when Concept2 last changed them. Looking back a bit
+# further covers clocks that disagree. Results already seen are skipped.
+OVERLAP = timedelta(days=1)
+
+
+class Concept2Error(Exception):
+    """A problem to show to the user."""
+
+
+class TokenRejected(Concept2Error):
+    pass
+
+
+class LogbookRow(BaseModel):
+    id: int
+    type: str
+    # When the workout ended, by the monitor's clock.
+    date: datetime
+    distance: float = Field(ge=0, le=10_000_000)
+    # Tenths of a second.
+    time: float = Field(gt=0, le=24 * 60 * 600)
+    comments: Optional[str] = None
+
+
+def open_client(token: str) -> httpx.Client:
+    return httpx.Client(
+        base_url=CONCEPT2_URL,
+        timeout=15,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.c2logbook.v1+json",
+        },
+    )
+
+
+def _request(client: httpx.Client, method: str, **options) -> httpx.Response:
+    try:
+        response = client.request(method, "/api/users/me/results", **options)
+    except httpx.HTTPError:
+        raise Concept2Error("Couldn't reach Concept2. It will be tried again.")
+    if response.status_code in (401, 403):
+        raise TokenRejected("Concept2 didn't accept the token.")
+    if response.status_code >= 500:
+        raise Concept2Error("Concept2 is having problems. It will be tried again.")
+    return response
+
+
+def fetch_rows(client: httpx.Client, connection: Concept2Connection) -> List[LogbookRow]:
+    """Every row from the start date on, or only recent changes after a first sync."""
+    params = {"from": connection.start_date.isoformat(), "number": PAGE_SIZE}
+    if connection.last_synced_at:
+        since = connection.last_synced_at
+        if since.tzinfo is None:  # SQLite drops the time zone
+            since = since.replace(tzinfo=timezone.utc)
+        since = since.astimezone(timezone.utc) - OVERLAP
+        params["updated_after"] = since.strftime("%Y-%m-%d %H:%M:%S")
+
+    rows = []
+    page = 1
+    while True:
+        response = _request(client, "GET", params={**params, "page": page})
+        try:
+            if response.status_code != 200:
+                raise ValueError
+            body = response.json()
+            items = body["data"]
+            pages = body["meta"]["pagination"]["total_pages"]
+            for item in items:
+                try:
+                    rows.append(LogbookRow.model_validate(item))
+                except ValidationError:
+                    continue  # Such as a result with no time. Nothing to log.
+        except (ValueError, KeyError, TypeError):
+            raise Concept2Error("Concept2 sent an answer the app couldn't read.")
+        if page >= pages or not items:
+            return rows
+        page += 1
+
+
+def find_match(db: Session, user_id: int, row: LogbookRow) -> Optional[Workout]:
+    """The workout logged by hand that is this same row, if there is one.
+
+    It has to be the same type and day, not already tied to another result,
+    and close in time and distance, since people round what they type.
+    """
+    minutes = row.time / 600
+    candidates = db.query(Workout).outerjoin(
+        Concept2Result, Concept2Result.workout_id == Workout.id
+    ).filter(
+        Workout.user_id == user_id,
+        Workout.workout_type == WORKOUT_TYPES[row.type],
+        Workout.workout_date == row.date.date(),
+        Concept2Result.result_id.is_(None),
+    ).all()
+
+    def difference(workout):
+        off = abs(workout.duration_minutes - minutes) / minutes
+        if workout.distance_meters and row.distance:
+            off_distance = abs(workout.distance_meters - row.distance) / row.distance
+            if off_distance > 0.02:
+                return None
+            off += off_distance
+        return off if off <= 0.1 else None
+
+    scored = [(difference(w), w.id, w) for w in candidates]
+    scored = [s for s in scored if s[0] is not None]
+    return min(scored)[2] if scored else None
+
+
+def import_rows(db: Session, connection: Concept2Connection, rows: List[LogbookRow]) -> bool:
+    user_id = connection.user_id
+    seen = {
+        result_id for (result_id,) in
+        db.query(Concept2Result.result_id).filter(Concept2Result.user_id == user_id)
+    }
+    changed = False
+
+    for row in sorted(rows, key=lambda r: r.date):
+        if row.id in seen or row.type not in WORKOUT_TYPES:
+            continue
+        if row.date.date() < connection.start_date:
+            continue
+        seen.add(row.id)
+
+        workout = find_match(db, user_id, row)
+        if workout:
+            workout.concept2_status = "matched"
+        else:
+            workout = Workout(
+                user_id=user_id,
+                workout_type=WORKOUT_TYPES[row.type],
+                duration_minutes=round(row.time / 600, 2) or 0.01,
+                distance_meters=row.distance or None,
+                notes=(row.comments or "").strip()[:1000] or None,
+                workout_date=row.date.date(),
+                concept2_status="imported",
+            )
+            db.add(workout)
+            db.flush()
+        db.add(Concept2Result(user_id=user_id, result_id=row.id, workout_id=workout.id))
+        db.flush()
+        changed = True
+
+    return changed
+
+
+def can_send(workout) -> bool:
+    return (
+        workout.workout_type == "rowing"
+        and (workout.distance_meters or 0) >= 1
+        and workout.duration_minutes > 0
+    )
+
+
+def send_rows(db: Session, client: httpx.Client, connection: Concept2Connection) -> bool:
+    waiting = db.query(Workout).filter(
+        Workout.user_id == connection.user_id,
+        Workout.concept2_status == "queued",
+        Workout.created_at <= datetime.now(timezone.utc) - SEND_DELAY,
+    ).order_by(Workout.id).all()
+    changed = False
+
+    for workout in waiting:
+        response = _request(client, "POST", json={
+            "type": "rower",
+            # The app only knows the day. A fixed time means that if the same
+            # row is ever sent twice, Concept2 recognizes the duplicate.
+            "date": f"{workout.workout_date.isoformat()} 12:00:00",
+            "distance": round(workout.distance_meters),
+            "time": max(1, round(workout.duration_minutes * 600)),
+            "weight_class": connection.weight_class,
+            "comments": workout.notes or "",
+        })
+        changed = True
+        if response.status_code == 201:
+            try:
+                result_id = int(response.json()["data"]["id"])
+            except (ValueError, KeyError, TypeError):
+                # It arrived, so don't send it again. The next sync brings it
+                # back and matches it to this workout.
+                workout.concept2_status = "sent"
+                continue
+            workout.concept2_status = "sent"
+            db.merge(Concept2Result(
+                user_id=connection.user_id, result_id=result_id, workout_id=workout.id
+            ))
+        elif response.status_code == 409:
+            workout.concept2_status = "matched"  # Concept2 already has it.
+        else:
+            workout.concept2_status = "refused"
+
+    return changed
+
+
+def sync(db: Session, connection: Concept2Connection) -> bool:
+    """Bring rows in, then send rows out. Returns whether any workout changed.
+
+    The caller holds a lock on the connection, so two devices can't sync the
+    same account at once. Problems are saved on the connection.
+    """
+    started = datetime.now(timezone.utc)
+    changed = False
+
+    with open_client(connection.token) as client:
+        try:
+            changed = import_rows(db, connection, fetch_rows(client, connection))
+            connection.last_synced_at = started
+            connection.last_error = None
+            if CONCEPT2_ALLOW_SENDING and connection.weight_class:
+                try:
+                    changed = send_rows(db, client, connection) or changed
+                except TokenRejected:
+                    raise Concept2Error("Concept2 doesn't let this token send rows.")
+        except Concept2Error as error:
+            connection.last_error = str(error)
+
+    db.commit()
+    return changed

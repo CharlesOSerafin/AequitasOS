@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse # type: ignore
 from sqlalchemy import text # type: ignore
 
 from app.api.auth import router as auth_router
+from app.api.concept2 import router as concept2_router
 from app.api.goals import router as goals_router
 from app.api.workouts import router as workouts_router
 from app.core.config import ENABLE_API_DOCS
@@ -44,6 +45,7 @@ async def invalid_input(request, exc):
 app.include_router(auth_router)
 app.include_router(workouts_router)
 app.include_router(goals_router)
+app.include_router(concept2_router)
 
 @app.get("/")
 def root():

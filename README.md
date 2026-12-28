@@ -26,6 +26,13 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Strength and other manual goals take a value you update yourself
 - Edit or delete any goal
 
+**Concept2 Logbook**
+- Connect it on the Workouts page with a token from your Concept2 profile. New rows then show up when you open the app and every few minutes while it's open.
+- A row you already logged by hand (same day, close in time and distance) is matched instead of added again. What you typed stays.
+- Rows logged here can be sent to Concept2 a day later, if they aren't there by then. This is off until `CONCEPT2_ALLOW_SENDING` is set, because Concept2 requires testing on its development server and then its approval.
+- Nothing is ever edited or deleted in Concept2, and later changes on either side aren't copied to the other.
+- The token is stored in the database, so it's also in the files `make backup` saves. Disconnecting deletes it from the database.
+
 **Security**
 - Argon2 password hashing
 - Login sessions in an HttpOnly cookie that page scripts can't read. The database stores only a hash of each session, and logging out ends it on the server.
@@ -164,6 +171,8 @@ Backend settings live in `backend/.env` (see `backend/.env.example`). None are r
 | `COOKIE_SECURE` | `false` | Set `true` wherever the app has HTTPS, so the login cookie never travels unencrypted |
 | `TRUSTED_ORIGINS` | none | Extra addresses allowed to change data. Only needed when hosting (see DEPLOY.md). |
 | `ENABLE_API_DOCS` | `true` | Set `false` in production to hide `/docs` |
+| `CONCEPT2_URL` | `https://log.concept2.com` | Set to `https://log-dev.concept2.com` to test against Concept2's development server |
+| `CONCEPT2_ALLOW_SENDING` | `false` | Allow sending rows to Concept2. Needs Concept2's approval on the live site. |
 | `RATE_LIMIT_ENABLED` | `true` | Login and registration limits. Leave on. |
 
 Never commit a `.env` file. Only the `.env.example` files belong in Git.
@@ -188,6 +197,11 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | POST | `/goals/` | Create a goal (`tracking`: `manual` or `auto`) |
 | PATCH | `/goals/{id}` | Edit a goal's title, target, progress, or unit |
 | DELETE | `/goals/{id}` | Delete a goal |
+| GET | `/concept2/` | Whether Concept2 is connected, and how the last sync went |
+| PUT | `/concept2/` | Connect with a `token` and a `start_date`, and do the first sync |
+| PATCH | `/concept2/` | Set `weight_class` (`H` or `L`) to send rows, or null to stop |
+| POST | `/concept2/sync` | Sync now |
+| DELETE | `/concept2/` | Disconnect. Workouts stay. |
 | GET | `/health` | API and database status |
 
 Full request and response schemas are at `/docs` while the backend is running.
@@ -246,7 +260,7 @@ AequitasOS/
 
 ## Roadmap
 
-- Strava, Garmin, and Concept2 imports
+- Strava and Garmin imports
 - Weekly summaries, PR detection, and better recovery analytics
 
 ---

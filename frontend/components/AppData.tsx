@@ -1,22 +1,35 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   ApiError,
+  connectConcept2,
   createGoal,
   createWorkout,
   deleteGoal,
   deleteWorkout,
+  disconnectConcept2,
+  getConcept2,
   getCurrentUser,
   getGoals,
   getWorkouts,
   logoutUser,
+  syncConcept2,
+  updateConcept2,
   updateGoal,
   updateWorkout,
 } from "@/lib/api";
 import { toDateString } from "@/lib/training";
 import type {
+  Concept2Status,
   Goal,
   GoalChanges,
   GoalInput,
@@ -41,8 +54,17 @@ type AppData = {
   addGoal: (data: GoalInput) => Promise<boolean>;
   editGoal: (id: number, data: GoalChanges) => Promise<boolean>;
   removeGoal: (id: number) => Promise<boolean>;
+  // Null until it's known whether Concept2 is connected.
+  concept2: Concept2Status | null;
+  connectToConcept2: (token: string, startDate: string) => Promise<boolean>;
+  setWeightClass: (weightClass: "H" | "L" | null) => Promise<boolean>;
+  syncNow: () => Promise<boolean>;
+  disconnectFromConcept2: () => Promise<boolean>;
   logout: () => void;
 };
+
+// How often to look for new Concept2 rows while the app is open.
+const SYNC_EVERY_MS = 5 * 60 * 1000;
 
 const AppDataContext = createContext<AppData | null>(null);
 
@@ -81,6 +103,22 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [today, setToday] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [concept2, setConcept2] = useState<Concept2Status | null>(null);
+  const lastSync = useRef(0);
+
+  // Take in the result of a sync, and reload what it changed.
+  const applySync = useCallback(async (status: Concept2Status) => {
+    lastSync.current = Date.now();
+    setConcept2(status);
+    if (status.changed) {
+      const [newWorkouts, newGoals] = await Promise.all([
+        getWorkouts(),
+        getGoals(),
+      ]);
+      setWorkouts(newWorkouts);
+      setGoals(newGoals);
+    }
+  }, []);
 
   useEffect(() => {
     async function load() {
@@ -118,6 +156,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       }
 
       setLoading(false);
+
+      try {
+        setConcept2(await getConcept2());
+      } catch {
+        // The Concept2 section stays hidden. Everything else still works.
+      }
     }
 
     load();
@@ -129,6 +173,31 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("focus", update);
     return () => window.removeEventListener("focus", update);
   }, []);
+
+  // Look for new Concept2 rows when the app opens, when it comes back into
+  // view, and every few minutes while it's open. Problems show in the Concept2
+  // section, so a sync nobody asked for never interrupts.
+  const connected = concept2?.connected ?? false;
+  useEffect(() => {
+    if (!connected) return;
+
+    const check = () => {
+      const waited = Date.now() - lastSync.current;
+      if (document.visibilityState !== "visible" || waited < 60 * 1000) return;
+      lastSync.current = Date.now();
+      syncConcept2().then(applySync).catch(() => {});
+    };
+
+    check();
+    const timer = setInterval(check, SYNC_EVERY_MS);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [connected, applySync]);
 
   // Runs an API call. Shows errors on the page and sends the user to login
   // only if they're no longer logged in.
@@ -205,6 +274,28 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       run(async () => {
         await deleteGoal(id);
         setGoals((current) => current.filter((g) => g.id !== id));
+      }),
+
+    concept2,
+
+    connectToConcept2: (token, startDate) =>
+      run(async () => {
+        await applySync(await connectConcept2({ token, start_date: startDate }));
+      }),
+
+    setWeightClass: (weightClass) =>
+      run(async () => {
+        setConcept2(await updateConcept2({ weight_class: weightClass }));
+      }),
+
+    syncNow: () =>
+      run(async () => {
+        await applySync(await syncConcept2());
+      }),
+
+    disconnectFromConcept2: () =>
+      run(async () => {
+        setConcept2(await disconnectConcept2());
       }),
 
     logout: async () => {

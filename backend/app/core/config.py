@@ -38,6 +38,14 @@ TRUSTED_ORIGINS = {
 # Limits on login and registration attempts. Only turn off for tests.
 RATE_LIMIT_ENABLED = os.getenv("RATE_LIMIT_ENABLED", "true").lower() == "true"
 
+# Where the Concept2 Logbook is. Use https://log-dev.concept2.com to try the
+# sync on Concept2's development server, which has its own accounts.
+CONCEPT2_URL = os.getenv("CONCEPT2_URL", "https://log.concept2.com").rstrip("/")
+
+# Let users send rows to Concept2. Concept2 asks developers to test sending on
+# the development server, then get its approval before using the live one.
+CONCEPT2_ALLOW_SENDING = os.getenv("CONCEPT2_ALLOW_SENDING", "false").lower() == "true"
+
 # Turn off /docs, /redoc, and /openapi.json in production if you don't want
 # the API's shape public.
 ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "true").lower() == "true"

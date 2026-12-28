@@ -46,6 +46,11 @@ class Workout(Base):
         default=lambda: datetime.now(timezone.utc).date()
     )
 
+    # How this workout relates to the user's Concept2 Logbook. Null if it doesn't.
+    # imported: came from there. matched: logged by hand, and also there.
+    # queued: waiting to be sent. sent: sent there. refused: not accepted.
+    concept2_status = Column(String(10), nullable=True)
+
     # When the entry was saved. Use workout_date for anything about training.
     created_at = Column(
         DateTime(timezone=True),

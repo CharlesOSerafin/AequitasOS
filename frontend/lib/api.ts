@@ -1,4 +1,5 @@
 import type {
+  Concept2Status,
   Goal,
   GoalChanges,
   GoalInput,
@@ -117,4 +118,24 @@ export function updateGoal(id: number, data: GoalChanges) {
 
 export function deleteGoal(id: number) {
   return request("DELETE", `/goals/${id}`, "Failed to delete goal");
+}
+
+export function getConcept2() {
+  return request<Concept2Status>("GET", "/concept2/", "Couldn't check Concept2");
+}
+
+export function connectConcept2(data: { token: string; start_date: string }) {
+  return request<Concept2Status>("PUT", "/concept2/", "Couldn't connect to Concept2", data);
+}
+
+export function updateConcept2(data: { weight_class: "H" | "L" | null }) {
+  return request<Concept2Status>("PATCH", "/concept2/", "Couldn't save the change", data);
+}
+
+export function syncConcept2() {
+  return request<Concept2Status>("POST", "/concept2/sync", "Couldn't sync with Concept2");
+}
+
+export function disconnectConcept2() {
+  return request<Concept2Status>("DELETE", "/concept2/", "Couldn't disconnect Concept2");
 }
