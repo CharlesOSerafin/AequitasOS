@@ -1,0 +1,420 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { errorMessage, isLoggedOut, useAppData } from "@/components/AppData";
+import Concept2Card from "@/components/Concept2Card";
+import {
+  changeEmail,
+  changePassword,
+  deleteAccount,
+  exportData,
+  logoutOtherDevices,
+  updateProfile,
+} from "@/lib/api";
+import { toDateString } from "@/lib/training";
+
+// Runs one section's API calls and keeps the outcome, so that it can show
+// next to the button that was pressed.
+function useAction() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+
+  // `action` returns the message to show when it worked.
+  async function run(action: () => Promise<string>) {
+    setBusy(true);
+    setError("");
+    setDone("");
+
+    try {
+      setDone(await action());
+    } catch (err) {
+      if (isLoggedOut(err)) router.push("/login");
+      else setError(errorMessage(err));
+    }
+
+    setBusy(false);
+  }
+
+  return { busy, error, done, run };
+}
+
+function Outcome({ error, done }: { error: string; done: string }) {
+  if (error) {
+    return (
+      <p role="alert" className="text-danger">
+        {error}
+      </p>
+    );
+  }
+  if (done) {
+    return (
+      <p role="status" className="text-success">
+        {done}
+      </p>
+    );
+  }
+  return null;
+}
+
+function Section({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="card card-wide space-y-4 p-4 sm:p-6">
+      <h2 className="text-lg font-bold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function PasswordField({
+  label,
+  isNew = false,
+  value,
+  onChange,
+}: {
+  label: string;
+  isNew?: boolean;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="field-label">
+      <span>{label}</span>
+      <input
+        className="field"
+        type="password"
+        required
+        minLength={isNew ? 8 : undefined}
+        maxLength={128}
+        autoComplete={isNew ? "new-password" : "current-password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  );
+}
+
+function ProfileSection() {
+  const { user, updateUser } = useAppData();
+  const { busy, error, done, run } = useAction();
+  const [firstName, setFirstName] = useState(user?.first_name ?? "");
+  const [lastName, setLastName] = useState(user?.last_name ?? "");
+
+  return (
+    <Section title="Profile">
+      <form
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(async () => {
+            updateUser(
+              await updateProfile({ first_name: firstName, last_name: lastName })
+            );
+            return "Name saved.";
+          });
+        }}
+      >
+        <label className="field-label">
+          <span>First name</span>
+          <input
+            className="field"
+            autoComplete="given-name"
+            maxLength={100}
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+          />
+        </label>
+        <label className="field-label">
+          <span>Last name</span>
+          <input
+            className="field"
+            autoComplete="family-name"
+            maxLength={100}
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+          />
+        </label>
+        <div className="space-y-3 sm:col-span-2">
+          <button disabled={busy} className="button button-primary">
+            {busy ? "Saving…" : "Save name"}
+          </button>
+          <Outcome error={error} done={done} />
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function EmailSection() {
+  const { user, updateUser } = useAppData();
+  const { busy, error, done, run } = useAction();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  return (
+    <Section title="Email">
+      <p className="break-words">
+        You log in with <strong>{user?.email}</strong>.
+      </p>
+      <form
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(async () => {
+            const saved = await changeEmail({
+              email,
+              current_password: password,
+            });
+            updateUser(saved);
+            setEmail("");
+            setPassword("");
+            return `Email changed. Log in with ${saved.email} from now on.`;
+          });
+        }}
+      >
+        <label className="field-label">
+          <span>New email</span>
+          <input
+            className="field"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <PasswordField
+          label="Current password"
+          value={password}
+          onChange={setPassword}
+        />
+        <div className="space-y-3 sm:col-span-2">
+          <button disabled={busy} className="button">
+            {busy ? "Saving…" : "Change email"}
+          </button>
+          <Outcome error={error} done={done} />
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function PasswordSection() {
+  const { user } = useAppData();
+  const { busy, error, done, run } = useAction();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [repeat, setRepeat] = useState("");
+
+  return (
+    <Section title="Password">
+      <form
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(async () => {
+            if (next !== repeat) {
+              throw new Error("The two new passwords don't match.");
+            }
+            await changePassword({
+              current_password: current,
+              new_password: next,
+            });
+            setCurrent("");
+            setNext("");
+            setRepeat("");
+            return "Password changed. Your other devices are logged out.";
+          });
+        }}
+      >
+        {/* Tells password managers which login to update. */}
+        <input
+          type="text"
+          autoComplete="username"
+          value={user?.email ?? ""}
+          readOnly
+          hidden
+        />
+        <div className="sm:col-span-2">
+          <PasswordField
+            label="Current password"
+            value={current}
+            onChange={setCurrent}
+          />
+        </div>
+        <PasswordField
+          label="New password (at least 8 characters)"
+          isNew
+          value={next}
+          onChange={setNext}
+        />
+        <PasswordField
+          label="New password again"
+          isNew
+          value={repeat}
+          onChange={setRepeat}
+        />
+        <div className="space-y-3 sm:col-span-2">
+          <button disabled={busy} className="button">
+            {busy ? "Saving…" : "Change password"}
+          </button>
+          <Outcome error={error} done={done} />
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function DataSection() {
+  const { busy, error, done, run } = useAction();
+
+  async function download() {
+    const data = await exportData();
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `aequitas-${toDateString(new Date())}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return "Your file is ready. Look in your downloads.";
+  }
+
+  return (
+    <Section title="Your data">
+      <p className="text-muted">
+        Download your workouts and goals as a JSON file. Use a browser on your
+        computer, because the iPhone app can&apos;t save files.
+      </p>
+      <button disabled={busy} onClick={() => run(download)} className="button">
+        {busy ? "Preparing…" : "Download my data"}
+      </button>
+      <Outcome error={error} done={done} />
+    </Section>
+  );
+}
+
+function LogoutSection() {
+  const { logout } = useAppData();
+  const { busy, error, done, run } = useAction();
+
+  return (
+    <Section title="Log out">
+      <div className="flex flex-wrap gap-3">
+        <button onClick={logout} className="button">
+          Log out
+        </button>
+        <button
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              const { ended } = await logoutOtherDevices();
+              if (ended === 0) return "You aren't logged in anywhere else.";
+              return `Logged out ${ended} other ${ended === 1 ? "login" : "logins"}.`;
+            })
+          }
+          className="button button-quiet"
+        >
+          Log out my other devices
+        </button>
+      </div>
+      <Outcome error={error} done={done} />
+    </Section>
+  );
+}
+
+function DeleteSection() {
+  const router = useRouter();
+  const { workouts, goals } = useAppData();
+  const { busy, error, run } = useAction();
+  const [confirming, setConfirming] = useState(false);
+  const [password, setPassword] = useState("");
+
+  return (
+    <Section title="Delete account">
+      <p className="text-muted">
+        This deletes your account, {workouts.length}{" "}
+        {workouts.length === 1 ? "workout" : "workouts"} and {goals.length}{" "}
+        {goals.length === 1 ? "goal" : "goals"} for good. Nothing changes in the
+        apps you connected.
+      </p>
+
+      {confirming ? (
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(async () => {
+              await deleteAccount({ current_password: password });
+              router.push("/");
+              return "";
+            });
+          }}
+        >
+          <PasswordField
+            label="Enter your password to confirm"
+            value={password}
+            onChange={setPassword}
+          />
+          <div className="flex flex-wrap gap-3">
+            <button
+              disabled={busy}
+              className="button button-danger border-danger"
+            >
+              {busy ? "Deleting…" : "Delete everything"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setPassword("");
+                setConfirming(false);
+              }}
+              className="button button-quiet"
+            >
+              Keep my account
+            </button>
+          </div>
+          <Outcome error={error} done="" />
+        </form>
+      ) : (
+        <button
+          onClick={() => setConfirming(true)}
+          className="button button-danger"
+        >
+          Delete my account
+        </button>
+      )}
+    </Section>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <>
+      <h1 className="text-2xl font-bold">Settings</h1>
+
+      <ProfileSection />
+
+      <section id="connected-apps" className="scroll-mt-4 space-y-4">
+        <h2 className="text-lg font-bold">Connected apps</h2>
+        <Concept2Card />
+      </section>
+
+      <EmailSection />
+      <PasswordSection />
+      <LogoutSection />
+      <DataSection />
+      <DeleteSection />
+    </>
+  );
+}

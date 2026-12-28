@@ -1,5 +1,6 @@
 from typing import Optional
-from pydantic import BaseModel, EmailStr, Field # type: ignore
+from datetime import datetime
+from pydantic import BaseModel, EmailStr, Field, field_validator # type: ignore
 
 class UserCreate(BaseModel):
     email: EmailStr
@@ -15,3 +16,31 @@ class UserRead(BaseModel):
 
     class Config:
         from_attributes = True
+
+class AccountRead(BaseModel):
+    email: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+class ProfileUpdate(BaseModel):
+    """Fields left out stay as they are. An empty name is removed."""
+    first_name: Optional[str] = Field(default=None, max_length=100)
+    last_name: Optional[str] = Field(default=None, max_length=100)
+
+    @field_validator("first_name", "last_name", mode="before")
+    @classmethod
+    def strip_name(cls, value):
+        return (value.strip() or None) if isinstance(value, str) else value
+
+class PasswordConfirmation(BaseModel):
+    current_password: str = Field(max_length=128)
+
+class EmailChange(PasswordConfirmation):
+    email: EmailStr
+
+class PasswordChange(PasswordConfirmation):
+    new_password: str = Field(min_length=8, max_length=128)

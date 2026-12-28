@@ -60,6 +60,8 @@ type AppData = {
   setWeightClass: (weightClass: "H" | "L" | null) => Promise<boolean>;
   syncNow: () => Promise<boolean>;
   disconnectFromConcept2: () => Promise<boolean>;
+  // Takes in the account as saved by the settings page.
+  updateUser: (user: User) => void;
   logout: () => void;
 };
 
@@ -84,11 +86,11 @@ function sortWorkouts(workouts: Workout[]): Workout[] {
   );
 }
 
-function isLoggedOut(err: unknown) {
+export function isLoggedOut(err: unknown) {
   return err instanceof ApiError && err.status === 401;
 }
 
-function errorMessage(err: unknown) {
+export function errorMessage(err: unknown) {
   return err instanceof Error ? err.message : "Something went wrong";
 }
 
@@ -297,6 +299,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       run(async () => {
         setConcept2(await disconnectConcept2());
       }),
+
+    updateUser: setUser,
 
     logout: async () => {
       const done = await run(async () => {

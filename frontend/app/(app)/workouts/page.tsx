@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useAppData } from "@/components/AppData";
-import Concept2Card from "@/components/Concept2Card";
 import Figure from "@/components/Figure";
 import WorkoutForm from "@/components/WorkoutForm";
 import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
@@ -107,7 +107,18 @@ export default function WorkoutsPage() {
         />
       </section>
 
-      <Concept2Card />
+      {concept2 && (
+        <p className={concept2.error ? "text-danger" : "text-muted"}>
+          {concept2.error
+            ? "Concept2 didn't sync. "
+            : concept2.connected
+              ? "New Concept2 rows show up here on their own. "
+              : "Row on a Concept2 erg? Your rows can show up here on their own. "}
+          <Link href="/settings#connected-apps" className="underline">
+            {concept2.connected ? "Concept2 settings" : "Connect it in Settings"}
+          </Link>
+        </p>
+      )}
 
       <section className="space-y-4">
         <h2 className="text-lg font-bold">History</h2>

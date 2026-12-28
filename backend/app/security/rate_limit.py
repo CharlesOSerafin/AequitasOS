@@ -101,4 +101,14 @@ register_ip_limiter = RateLimiter(
     limit=10, window_seconds=60 * 60, message="Too many accounts created from this network."
 )
 
-ALL_LIMITERS = (login_ip_limiter, login_failure_limiter, register_ip_limiter)
+# Wrong passwords per signed-in user, when confirming a change to the account.
+password_check_limiter = RateLimiter(
+    limit=10, window_seconds=15 * 60, message="Too many wrong passwords."
+)
+
+ALL_LIMITERS = (
+    login_ip_limiter,
+    login_failure_limiter,
+    register_ip_limiter,
+    password_check_limiter,
+)
