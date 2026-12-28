@@ -1,0 +1,156 @@
+"use client";
+
+import { useState } from "react";
+import { toDateString } from "@/lib/training";
+import { WORKOUT_TYPES, type Workout, type WorkoutInput } from "@/lib/types";
+
+// Used both to log a new workout and, when `workout` is given, to edit one.
+export default function WorkoutForm({
+  workout,
+  today,
+  onSave,
+  onCancel,
+}: {
+  workout?: Workout;
+  today: string;
+  onSave: (data: WorkoutInput) => Promise<boolean>;
+  onCancel?: () => void;
+}) {
+  const [type, setType] = useState(workout?.workout_type ?? "rowing");
+  // Empty means today for a new workout, or the saved date for an edit.
+  const [date, setDate] = useState(workout?.workout_date ?? "");
+  const [duration, setDuration] = useState(
+    workout ? String(workout.duration_minutes) : ""
+  );
+  const [distance, setDistance] = useState(
+    workout?.distance_meters ? String(workout.distance_meters) : ""
+  );
+  const [rpe, setRpe] = useState(
+    workout?.intensity_rpe ? String(workout.intensity_rpe) : ""
+  );
+  const [notes, setNotes] = useState(workout?.notes ?? "");
+  const [saving, setSaving] = useState(false);
+
+  // Keep a type that isn't in the list, so editing doesn't change it.
+  const types = WORKOUT_TYPES.includes(type)
+    ? WORKOUT_TYPES
+    : [type, ...WORKOUT_TYPES];
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+
+    const saved = await onSave({
+      workout_type: type,
+      duration_minutes: Number(duration),
+      distance_meters: distance ? Number(distance) : undefined,
+      intensity_rpe: rpe ? Number(rpe) : undefined,
+      notes: notes || undefined,
+      workout_date:
+        date || workout?.workout_date || toDateString(new Date()),
+    });
+
+    setSaving(false);
+
+    if (saved && !workout) {
+      setDate("");
+      setDuration("");
+      setDistance("");
+      setRpe("");
+      setNotes("");
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
+      <label className="field-label">
+        <span>Type</span>
+        <select
+          className="field capitalize"
+          value={type}
+          onChange={(e) => setType(e.target.value)}
+        >
+          {types.map((name) => (
+            <option key={name} value={name}>
+              {name[0].toUpperCase() + name.slice(1)}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="field-label">
+        <span>Date</span>
+        <input
+          className="field"
+          type="date"
+          max={today || undefined}
+          value={date || workout?.workout_date || today}
+          onChange={(e) => setDate(e.target.value)}
+        />
+      </label>
+
+      <label className="field-label">
+        <span>Duration (minutes)</span>
+        <input
+          className="field"
+          type="number"
+          inputMode="decimal"
+          min="0"
+          step="any"
+          required
+          value={duration}
+          onChange={(e) => setDuration(e.target.value)}
+        />
+      </label>
+
+      <label className="field-label">
+        <span>Distance (meters, optional)</span>
+        <input
+          className="field"
+          type="number"
+          inputMode="decimal"
+          min="0"
+          step="any"
+          value={distance}
+          onChange={(e) => setDistance(e.target.value)}
+        />
+      </label>
+
+      <label className="field-label sm:col-span-2">
+        <span>Effort, RPE 1 to 10 (optional)</span>
+        <input
+          className="field"
+          type="number"
+          inputMode="decimal"
+          min="1"
+          max="10"
+          step="any"
+          value={rpe}
+          onChange={(e) => setRpe(e.target.value)}
+        />
+      </label>
+
+      <label className="field-label sm:col-span-2">
+        <span>Notes (optional)</span>
+        <textarea
+          className="field"
+          rows={2}
+          maxLength={1000}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </label>
+
+      <div className="flex gap-3 sm:col-span-2">
+        <button disabled={saving} className="button button-primary flex-1">
+          {saving ? "Saving…" : workout ? "Save changes" : "Save workout"}
+        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel} className="button">
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}

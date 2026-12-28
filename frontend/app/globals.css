@@ -1,26 +1,99 @@
 @import "tailwindcss";
 
+/* Every color in the app comes from these names, so light and dark mode
+   change in one place. Use bg-surface, text-muted, border-line and so on
+   instead of fixed colors like bg-white or text-gray-600. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  color-scheme: light dark;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --background: #f7f8fa;
+  --surface: #ffffff;
+  --foreground: #171717;
+  --muted: #5b6270;
+  --line: #dfe2e8;
+  --control: #868d9a;
+  --primary: #171717;
+  --on-primary: #ffffff;
+  --track: #e5e7eb;
+  --chart: #257de0;
+  --danger: #b91c1c;
+  --danger-surface: #fef2f2;
+  --success: #15803d;
+  --success-surface: #f0fdf4;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
+    --background: #101113;
+    --surface: #191b1e;
     --foreground: #ededed;
+    --muted: #a3a9b5;
+    --line: #30343a;
+    --control: #717884;
+    --primary: #ededed;
+    --on-primary: #171717;
+    --track: #30343a;
+    --chart: #338ced;
+    --danger: #fca5a5;
+    --danger-surface: #2c1618;
+    --success: #86efac;
+    --success-surface: #12261a;
   }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-track: var(--track);
+  --color-chart: var(--chart);
+  --color-danger: var(--danger);
+  --color-danger-surface: var(--danger-surface);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-line bg-surface;
+  }
+
+  /* 16px text keeps iPhones from zooming in when a field is tapped. */
+  .field {
+    @apply block w-full min-w-0 min-h-12 rounded-lg border border-control bg-surface px-3 py-2 text-base text-foreground;
+  }
+
+  .field-label {
+    @apply block min-w-0 space-y-1 text-sm font-medium text-foreground;
+  }
+
+  .button {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-control bg-surface px-4 py-2 font-medium text-foreground disabled:cursor-default disabled:opacity-50;
+  }
+
+  .button-primary {
+    @apply border-primary bg-primary text-on-primary;
+  }
+
+  .button-danger {
+    @apply text-danger;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--chart);
+  outline-offset: 2px;
 }
