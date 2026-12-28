@@ -19,7 +19,6 @@ if ! curl -fs http://127.0.0.1:8000/health >/dev/null; then
   exit 1
 fi
 
-export NEXT_PUBLIC_PHONE_MODE=1
 npm run build
 echo
 echo "iPhone address: $(scutil --get LocalHostName).local:$port"

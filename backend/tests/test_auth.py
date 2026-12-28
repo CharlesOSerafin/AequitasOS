@@ -1,8 +1,3 @@
-from datetime import datetime, timedelta, timezone
-
-from jose import jwt  # type: ignore
-
-from app.security.jwt import ALGORITHM, SECRET_KEY
 from tests.conftest import PASSWORD
 
 
@@ -61,7 +56,7 @@ def test_login_with_wrong_password_fails(client, alice):
     )
 
     assert res.status_code == 400
-    assert "access_token" not in res.json()
+    assert "set-cookie" not in res.headers
 
 
 def test_login_with_unknown_email_fails(client):
@@ -80,7 +75,7 @@ def test_me_returns_current_user(client, alice):
     assert res.json()["email"] == "alice@example.com"
 
 
-def test_protected_routes_require_token(client):
+def test_protected_routes_require_login(client):
     for method, path in [
         ("get", "/me"),
         ("get", "/workouts/"),
@@ -92,43 +87,7 @@ def test_protected_routes_require_token(client):
         assert res.status_code == 401, f"{method.upper()} {path}"
 
 
-def test_garbage_token_is_rejected(client):
-    res = client.get("/me", headers={"Authorization": "Bearer not-a-real-token"})
-
-    assert res.status_code == 401
-
-
-def test_expired_token_is_rejected(client, alice):
-    expired = jwt.encode(
-        {
-            "sub": "alice@example.com",
-            "exp": datetime.now(timezone.utc) - timedelta(minutes=1),
-        },
-        SECRET_KEY,
-        algorithm=ALGORITHM,
-    )
-
-    res = client.get("/me", headers={"Authorization": f"Bearer {expired}"})
-
-    assert res.status_code == 401
-
-
-def test_token_signed_with_other_key_is_rejected(client, alice):
-    forged = jwt.encode(
-        {
-            "sub": "alice@example.com",
-            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
-        },
-        "some-other-secret",
-        algorithm=ALGORITHM,
-    )
-
-    res = client.get("/me", headers={"Authorization": f"Bearer {forged}"})
-
-    assert res.status_code == 401
-
-
-def test_token_for_deleted_user_is_rejected(client, alice):
+def test_session_for_deleted_user_is_rejected(client, alice):
     from app.db.session import SessionLocal
     from app.models.user import User
 
@@ -140,3 +99,45 @@ def test_token_for_deleted_user_is_rejected(client, alice):
         db.close()
 
     assert client.get("/me", headers=alice).status_code == 401
+
+
+def test_email_capitals_do_not_matter(client, alice):
+    login = client.post(
+        "/auth/login", data={"username": "Alice@Example.com", "password": PASSWORD}
+    )
+    second = client.post(
+        "/auth/register", json={"email": "ALICE@example.com", "password": PASSWORD}
+    )
+
+    assert login.status_code == 200
+    assert second.status_code == 400
+
+
+def test_older_account_saved_with_capitals_can_log_in(client):
+    from app.db.session import SessionLocal
+    from app.models.user import User
+    from app.security.passwords import hash_password
+
+    db = SessionLocal()
+    try:
+        db.add(User(email="Old@example.com", password_hash=hash_password(PASSWORD)))
+        db.commit()
+    finally:
+        db.close()
+
+    for typed in ("Old@example.com", "old@example.com"):
+        res = client.post("/auth/login", data={"username": typed, "password": PASSWORD})
+        assert res.status_code == 200, typed
+
+
+def test_passwords_hashed_by_the_old_library_still_work():
+    from app.security.passwords import verify_password
+
+    # Made with passlib, which the app used until December 2026.
+    old = (
+        "$argon2id$v=19$m=65536,t=3,p=4$cQ4hJCRESOlda611bo3Reg"
+        "$iZfINTJ7AHh7Zxd6B7lWAWKhEKIHLQYQYGIaarzO9sI"
+    )
+
+    assert verify_password("correct-horse-battery", old)
+    assert not verify_password("wrong-password", old)

@@ -3,88 +3,59 @@ import subprocess
 import sys
 from pathlib import Path
 
-from jose import jwt  # type: ignore
+import pytest
 
 from tests.conftest import PASSWORD
 
-BACKEND_DIR = Path(__file__).resolve().parents[1]
+ORIGIN = "http://testserver"
+WORKOUT = {"workout_type": "rowing", "duration_minutes": 30}
 
 
-def _start_app_with(env_overrides):
-    """Import the app in a fresh process with the given environment."""
-    env = {**os.environ, **env_overrides}
-    return subprocess.run(
-        [sys.executable, "-c", "import app.main"],
-        cwd=BACKEND_DIR,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
+@pytest.mark.parametrize("origin", ["https://evil.example.com", "http://testserver:9999", "null"])
+def test_other_sites_cannot_change_data(client, alice, origin):
+    headers = {**alice, "Origin": origin}
+
+    assert client.post("/workouts/", headers=headers, json=WORKOUT).status_code == 403
+    assert client.post(
+        "/auth/login",
+        headers={"Origin": origin},
+        data={"username": "alice@example.com", "password": PASSWORD},
+    ).status_code == 403
+    assert client.get("/workouts/", headers=alice).json() == []
 
 
-def test_app_refuses_to_start_without_secret_key():
-    result = _start_app_with({"SECRET_KEY": ""})
-
-    assert result.returncode != 0
-    assert "SECRET_KEY is not set" in result.stderr
-
-
-def test_app_refuses_short_or_placeholder_secret_key():
-    short = _start_app_with({"SECRET_KEY": "too-short"})
-    placeholder = _start_app_with({"SECRET_KEY": "CHANGE_THIS_LATER"})
-
-    assert short.returncode != 0
-    assert placeholder.returncode != 0
-
-
-def test_app_refuses_wildcard_cors():
-    result = _start_app_with({"CORS_ORIGINS": "*"})
-
-    assert result.returncode != 0
-    assert "CORS_ORIGINS" in result.stderr
-
-
-def test_old_hardcoded_secret_no_longer_signs_valid_tokens(client, alice):
-    forged = jwt.encode(
-        {"sub": "alice@example.com", "exp": 9999999999},
-        "CHANGE_THIS_LATER",
-        algorithm="HS256",
-    )
-
-    res = client.get("/me", headers={"Authorization": f"Bearer {forged}"})
-
-    assert res.status_code == 401
-
-
-def test_unsigned_token_is_rejected(client, alice):
-    header = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0"  # {"alg":"none","typ":"JWT"}
-    payload = "eyJzdWIiOiJhbGljZUBleGFtcGxlLmNvbSIsImV4cCI6OTk5OTk5OTk5OX0"
-    res = client.get("/me", headers={"Authorization": f"Bearer {header}.{payload}."})
-
-    assert res.status_code == 401
-
-
-def test_cors_allows_frontend_origin_only(client):
-    allowed = client.options(
+def test_the_apps_own_pages_can_change_data(client, alice):
+    direct = client.post("/workouts/", headers={**alice, "Origin": ORIGIN}, json=WORKOUT)
+    through_frontend = client.post(
         "/workouts/",
         headers={
-            "Origin": "http://localhost:3001",
-            "Access-Control-Request-Method": "GET",
+            **alice,
+            "Origin": "http://my-mac.local:3002",
+            "X-Forwarded-Host": "My-Mac.local:3002",
         },
-    )
-    blocked = client.options(
-        "/workouts/",
-        headers={
-            "Origin": "https://evil.example.com",
-            "Access-Control-Request-Method": "GET",
-        },
+        json=WORKOUT,
     )
 
-    assert allowed.headers.get("access-control-allow-origin") == "http://localhost:3001"
-    assert "access-control-allow-origin" not in blocked.headers
+    assert direct.status_code == 200
+    assert through_frontend.status_code == 200
 
 
-def test_inactive_user_cannot_log_in_or_use_token(client, alice):
+def test_other_sites_cannot_read_responses(client, alice):
+    res = client.get("/workouts/", headers={**alice, "Origin": "https://evil.example.com"})
+
+    assert "access-control-allow-origin" not in res.headers
+
+
+def test_rejected_input_is_not_repeated_back(client):
+    res = client.post(
+        "/auth/register", json={"email": "a@example.com", "password": "short"}
+    )
+
+    assert res.status_code == 422
+    assert "short" not in res.text.replace("too_short", "")
+
+
+def test_inactive_user_cannot_log_in_or_use_session(client, alice):
     from app.db.session import SessionLocal
     from app.models.user import User
 
@@ -113,13 +84,6 @@ def test_overlong_password_is_rejected(client):
     assert res.status_code == 422
 
 
-def test_unauthorized_response_includes_bearer_challenge(client):
-    res = client.get("/me")
-
-    assert res.status_code == 401
-    assert res.headers.get("www-authenticate") == "Bearer"
-
-
 def test_health_endpoint(client):
     assert client.get("/health").json() == {"status": "ok", "database": "connected"}
 
@@ -132,10 +96,7 @@ def test_security_headers_on_api_responses(client, alice):
     assert res.headers["cache-control"] == "no-store"
 
 
-def test_postgres_scheme_is_normalized(monkeypatch):
-    import subprocess, sys, os
-    from pathlib import Path
-
+def test_postgres_scheme_is_normalized():
     out = subprocess.run(
         [sys.executable, "-c", "from app.core.config import DATABASE_URL; print(DATABASE_URL)"],
         cwd=Path(__file__).resolve().parents[1],

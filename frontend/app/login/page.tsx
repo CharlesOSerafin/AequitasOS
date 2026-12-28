@@ -21,14 +21,15 @@ function LoginForm() {
     setSubmitting(true);
 
     try {
-      const data = await loginUser(email, password);
-      localStorage.setItem("aequitas_token", data.access_token);
+      await loginUser(email, password);
       router.push("/dashboard");
     } catch (err) {
       setError(
-        err instanceof ApiError && err.status === 429
-          ? err.message
-          : "That email and password don't match an account."
+        err instanceof ApiError && err.status === 400
+          ? "That email and password don't match an account."
+          : err instanceof ApiError && err.status === 429
+            ? err.message
+            : "Couldn't reach the server. Is the backend running?"
       );
       setSubmitting(false);
     }

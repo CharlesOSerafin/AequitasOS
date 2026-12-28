@@ -11,6 +11,7 @@ import {
   getCurrentUser,
   getGoals,
   getWorkouts,
+  logoutUser,
   updateGoal,
   updateWorkout,
 } from "@/lib/api";
@@ -61,6 +62,10 @@ function sortWorkouts(workouts: Workout[]): Workout[] {
   );
 }
 
+function isLoggedOut(err: unknown) {
+  return err instanceof ApiError && err.status === 401;
+}
+
 function errorMessage(err: unknown) {
   return err instanceof Error ? err.message : "Something went wrong";
 }
@@ -79,20 +84,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     async function load() {
-      const token = localStorage.getItem("aequitas_token");
+      const [userResult, workoutResult, goalResult] = await Promise.allSettled([
+        getCurrentUser(),
+        getWorkouts(),
+        getGoals(),
+      ]);
 
-      if (!token) {
-        router.push("/login");
-        return;
-      }
-
-      try {
-        setUser(await getCurrentUser(token));
-      } catch (err) {
-        // Only a rejected token sends the user back to login. A network
-        // error or server error leaves them signed in with a message.
-        if (err instanceof ApiError && err.status === 401) {
-          localStorage.removeItem("aequitas_token");
+      if (userResult.status === "rejected") {
+        // Only a rejected login sends the user back to the login page. A
+        // network or server error leaves them signed in with a message.
+        if (isLoggedOut(userResult.reason)) {
           router.push("/login");
         } else {
           setError("Couldn't reach the server. Is the backend running?");
@@ -101,12 +102,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      setUser(userResult.value);
       setToday(toDateString(new Date()));
-
-      const [workoutResult, goalResult] = await Promise.allSettled([
-        getWorkouts(token),
-        getGoals(token),
-      ]);
 
       if (workoutResult.status === "fulfilled") {
         setWorkouts(workoutResult.value);
@@ -133,26 +130,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("focus", update);
   }, []);
 
-  // Runs an API call with the saved token. Shows errors on the page and
-  // sends the user to login only if the token has been rejected.
-  async function withToken(
-    action: (token: string) => Promise<void>
-  ): Promise<boolean> {
-    const token = localStorage.getItem("aequitas_token");
-
-    if (!token) {
-      router.push("/login");
-      return false;
-    }
-
+  // Runs an API call. Shows errors on the page and sends the user to login
+  // only if they're no longer logged in.
+  async function run(action: () => Promise<void>): Promise<boolean> {
     setError("");
 
     try {
-      await action(token);
+      await action();
       return true;
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        localStorage.removeItem("aequitas_token");
+      if (isLoggedOut(err)) {
         router.push("/login");
       } else {
         setError(errorMessage(err));
@@ -162,9 +149,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   }
 
   // Auto-tracked goals change whenever workouts change, so reload them.
-  async function refreshGoals(token: string) {
+  async function refreshGoals() {
     try {
-      setGoals(await getGoals(token));
+      setGoals(await getGoals());
     } catch {
       // Keep the goals already on screen.
     }
@@ -180,49 +167,51 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     clearError: () => setError(""),
 
     addWorkout: (data) =>
-      withToken(async (token) => {
-        const created: Workout = await createWorkout(token, data);
+      run(async () => {
+        const created = await createWorkout(data);
         setWorkouts((current) => sortWorkouts([created, ...current]));
-        await refreshGoals(token);
+        await refreshGoals();
       }),
 
     editWorkout: (id, data) =>
-      withToken(async (token) => {
-        const updated: Workout = await updateWorkout(token, id, data);
+      run(async () => {
+        const updated = await updateWorkout(id, data);
         setWorkouts((current) =>
           sortWorkouts(current.map((w) => (w.id === id ? updated : w)))
         );
-        await refreshGoals(token);
+        await refreshGoals();
       }),
 
     removeWorkout: (id) =>
-      withToken(async (token) => {
-        await deleteWorkout(token, id);
+      run(async () => {
+        await deleteWorkout(id);
         setWorkouts((current) => current.filter((w) => w.id !== id));
-        await refreshGoals(token);
+        await refreshGoals();
       }),
 
     addGoal: (data) =>
-      withToken(async (token) => {
-        const created: Goal = await createGoal(token, data);
+      run(async () => {
+        const created = await createGoal(data);
         setGoals((current) => [created, ...current]);
       }),
 
     editGoal: (id, data) =>
-      withToken(async (token) => {
-        const updated: Goal = await updateGoal(token, id, data);
+      run(async () => {
+        const updated = await updateGoal(id, data);
         setGoals((current) => current.map((g) => (g.id === id ? updated : g)));
       }),
 
     removeGoal: (id) =>
-      withToken(async (token) => {
-        await deleteGoal(token, id);
+      run(async () => {
+        await deleteGoal(id);
         setGoals((current) => current.filter((g) => g.id !== id));
       }),
 
-    logout: () => {
-      localStorage.removeItem("aequitas_token");
-      router.push("/login");
+    logout: async () => {
+      const done = await run(async () => {
+        await logoutUser();
+      });
+      if (done) router.push("/login");
     },
   };
 

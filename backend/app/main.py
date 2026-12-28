@@ -1,14 +1,16 @@
 from fastapi import Depends, FastAPI # type: ignore
-from fastapi.middleware.cors import CORSMiddleware # type: ignore
+from fastapi.exceptions import RequestValidationError # type: ignore
+from fastapi.responses import JSONResponse # type: ignore
 from sqlalchemy import text # type: ignore
 
 from app.api.auth import router as auth_router
 from app.api.goals import router as goals_router
 from app.api.workouts import router as workouts_router
-from app.core.config import CORS_ORIGINS, ENABLE_API_DOCS
+from app.core.config import ENABLE_API_DOCS
 from app.db.session import engine
 from app.models.user import User
 from app.security.dependencies import get_current_user
+from app.security.origin import is_cross_site_write
 
 app = FastAPI(
     title="Aequitas API",
@@ -17,25 +19,27 @@ app = FastAPI(
     openapi_url="/openapi.json" if ENABLE_API_DOCS else None,
 )
 
-# The frontend sends the token in the Authorization header, not a cookie,
-# so credentialed CORS isn't needed.
-app.add_middleware(
-    CORSMiddleware, # type: ignore
-    allow_origins=CORS_ORIGINS,
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
-)
-
 @app.middleware("http")
-async def security_headers(request, call_next):
-    response = await call_next(request)
+async def protect(request, call_next):
+    if is_cross_site_write(request):
+        response = JSONResponse({"detail": "Request came from another site"}, 403)
+    else:
+        response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     # API responses hold personal data. Don't let shared caches keep them.
     response.headers.setdefault("Cache-Control", "no-store")
     return response
+
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, exc):
+    # FastAPI's default also repeats the rejected value, which can be a
+    # password, or an infinite number that can't be written as JSON.
+    return JSONResponse(
+        {"detail": [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]},
+        422,
+    )
 
 app.include_router(auth_router)
 app.include_router(workouts_router)

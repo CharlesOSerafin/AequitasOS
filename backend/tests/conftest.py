@@ -12,8 +12,6 @@ _sqlite_path = os.path.join(tempfile.mkdtemp(), "aequitas_test.db")
 os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", f"sqlite:///{_sqlite_path}"
 )
-os.environ["SECRET_KEY"] = "test-only-secret-key-that-is-long-enough-1234"
-os.environ.setdefault("CORS_ORIGINS", "http://localhost:3001")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # type: ignore # noqa: E402
@@ -21,6 +19,7 @@ from fastapi.testclient import TestClient  # type: ignore # noqa: E402
 from app.db.session import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.goal import Goal  # noqa: E402,F401
+from app.models.login_session import LoginSession  # noqa: E402,F401
 from app.models.user import User  # noqa: E402,F401
 from app.models.workout import Workout  # noqa: E402,F401
 
@@ -52,6 +51,10 @@ def client():
 
 
 def register_and_login(client, email):
+    """Return headers that make a request as this user.
+
+    The cookie jar is emptied so that one client can act as several users.
+    """
     res = client.post(
         "/auth/register",
         json={"email": email, "password": PASSWORD, "first_name": "Test"},
@@ -62,7 +65,9 @@ def register_and_login(client, email):
         "/auth/login", data={"username": email, "password": PASSWORD}
     )
     assert res.status_code == 200, res.text
-    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+    token = res.cookies["aequitas_session"]
+    client.cookies.clear()
+    return {"Cookie": f"aequitas_session={token}"}
 
 
 @pytest.fixture

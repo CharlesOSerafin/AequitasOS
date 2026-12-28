@@ -1,8 +1,6 @@
-"use client";
-
-import { useEffect } from "react";
+import { cookies } from "next/headers";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { redirect } from "next/navigation";
 
 const FEATURES = [
   {
@@ -19,13 +17,9 @@ const FEATURES = [
   },
 ];
 
-export default function Home() {
-  const router = useRouter();
-
+export default async function Home() {
   // Someone who is already signed in goes straight to their training.
-  useEffect(() => {
-    if (localStorage.getItem("aequitas_token")) router.replace("/dashboard");
-  }, [router]);
+  if ((await cookies()).has("aequitas_session")) redirect("/dashboard");
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col justify-center gap-12 px-4 py-12 sm:px-8">

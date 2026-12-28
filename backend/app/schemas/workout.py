@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_validator # type: ignore
 class WorkoutCreate(BaseModel):
     workout_type: str = Field(min_length=1, max_length=50)
     duration_minutes: float = Field(gt=0, le=24 * 60)
-    distance_meters: Optional[float] = Field(default=None, ge=0)
+    distance_meters: Optional[float] = Field(default=None, ge=0, le=10_000_000)
     intensity_rpe: Optional[float] = Field(default=None, ge=1, le=10)
     notes: Optional[str] = Field(default=None, max_length=1000)
     # Left out: a new workout gets today's date, an edited one keeps its date.

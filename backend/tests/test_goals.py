@@ -250,3 +250,71 @@ def test_auto_goal_without_start_date_ignores_older_workouts(client, alice):
     log_workout(client, alice, distance_meters=3000)
 
     assert get_goal(client, alice, goal["id"])["current_value"] == 3000
+
+
+def test_goal_list_takes_the_same_number_of_queries_at_any_size(client, alice):
+    from sqlalchemy import event  # type: ignore
+
+    from app.db.session import engine
+
+    queries = []
+
+    def record(conn, cursor, statement, *args):
+        queries.append(statement)
+
+    def add_goals(count):
+        for _ in range(count):
+            client.post(
+                "/goals/",
+                headers=alice,
+                json={"goal_type": "distance", "title": "Row", "target_value": 5, "tracking": "auto"},
+            )
+
+    def count_queries():
+        queries.clear()
+        client.get("/goals/", headers=alice)
+        return len(queries)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        add_goals(1)
+        one = count_queries()
+        add_goals(9)
+        ten = count_queries()
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    assert one == ten
+
+
+def test_each_goal_adds_up_only_its_own_workouts(client, alice, bob):
+    def workout(headers, **data):
+        client.post("/workouts/", headers=headers, json=data)
+
+    workout(alice, workout_type="rowing", duration_minutes=30, distance_meters=5000, intensity_rpe=5, workout_date="2026-01-10")
+    workout(alice, workout_type="running", duration_minutes=20, distance_meters=3000, workout_date="2026-01-20")
+    workout(bob, workout_type="rowing", duration_minutes=99, distance_meters=99000, workout_date="2026-01-20")
+
+    def goal(**data):
+        client.post(
+            "/goals/", headers=alice,
+            json={"title": "g", "target_value": 5, "start_date": "2026-01-01", "tracking": "auto", **data},
+        )
+
+    goal(title="distance", goal_type="distance")
+    goal(title="rowing time", goal_type="time", workout_type="rowing")
+    goal(title="load", goal_type="load")
+    goal(title="late", goal_type="distance", start_date="2026-01-15")
+    goal(title="none", goal_type="distance", start_date="2026-02-01")
+    goal(title="manual", goal_type="strength", tracking="manual", unit="kg", current_value=80)
+
+    progress = {g["title"]: g["current_value"] for g in client.get("/goals/", headers=alice).json()}
+
+    assert progress == {
+        "distance": 8000,
+        "rowing time": 30,
+        "load": 170,
+        "late": 3000,
+        "none": 0,
+        "manual": 80,
+    }
