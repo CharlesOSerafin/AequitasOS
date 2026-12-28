@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import AuthLayout from "@/components/AuthLayout";
 import { useRouter } from "next/navigation";
 import { registerUser } from "@/lib/api";
 
@@ -34,9 +34,12 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="min-h-screen flex w-full items-center justify-center p-4 sm:p-8">
-      <form onSubmit={handleSubmit} className="card w-full max-w-md space-y-4 p-5 sm:p-8">
-        <h1 className="text-2xl font-bold">Create Aequitas Account</h1>
+    <AuthLayout current="register">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <h1 className="text-2xl font-bold">Create your account</h1>
+          <p className="text-muted">Your workouts and goals are private to your account.</p>
+        </div>
 
         {error && (
           <p className="rounded-lg border border-danger bg-danger-surface p-3 text-danger">
@@ -83,16 +86,9 @@ export default function RegisterPage() {
           disabled={submitting}
           className="button button-primary w-full"
         >
-          {submitting ? "Creating account..." : "Register"}
+          {submitting ? "Creating account…" : "Create account"}
         </button>
-
-        <p className="text-sm text-muted">
-          Already have an account?{" "}
-          <Link href="/login" className="underline">
-            Log in
-          </Link>
-        </p>
       </form>
-    </main>
+    </AuthLayout>
   );
 }

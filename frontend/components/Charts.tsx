@@ -29,11 +29,14 @@ export function WeeklyChart({
   weeks,
   dataKey,
   name,
+  color,
   format,
 }: {
   weeks: WeekTotal[];
   dataKey: "load" | "distanceKm";
   name: string;
+  // A CSS variable from globals.css.
+  color: string;
   format: (value: number) => string;
 }) {
   return (
@@ -55,7 +58,7 @@ export function WeeklyChart({
           />
           <Bar
             dataKey={dataKey}
-            fill="var(--chart)"
+            fill={color}
             maxBarSize={24}
             radius={[4, 4, 0, 0]}
           />

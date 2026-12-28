@@ -10,16 +10,33 @@ export default function GoalProgress({ goal }: { goal: Goal }) {
 
   return (
     <div className="space-y-3">
-      <div>
-        <h3 className="font-semibold break-words">{goal.title}</h3>
-        <p className="text-sm text-muted">
-          {goal.tracking === "auto"
-            ? `Counts ${goal.workout_type || "all"} workouts${
-                goal.start_date ? ` since ${formatDate(goal.start_date)}` : ""
-              }`
-            : "Updated by hand"}
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h3 className="font-bold break-words">{goal.title}</h3>
+          <p className="text-sm text-muted">
+            {goal.tracking === "auto"
+              ? `Counts ${goal.workout_type || "all"} workouts${
+                  goal.start_date ? ` since ${formatDate(goal.start_date)}` : ""
+                }`
+              : "Updated by hand"}
+          </p>
+        </div>
+        {percent >= 100 && (
+          <span className="pill shrink-0 bg-success-surface text-success">
+            Reached
+          </span>
+        )}
       </div>
+
+      <p className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <span className="text-sm text-muted">
+          <span className="text-2xl font-bold text-foreground tabular-nums">
+            {Number(goal.current_value.toFixed(1)).toLocaleString()}
+          </span>{" "}
+          of {goal.target_value.toLocaleString()} {goal.unit}
+        </span>
+        <span className="font-semibold tabular-nums">{percent.toFixed(1)}%</span>
+      </p>
 
       <div
         role="progressbar"
@@ -27,18 +44,10 @@ export default function GoalProgress({ goal }: { goal: Goal }) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(percent)}
-        className="h-3 w-full overflow-hidden rounded-full bg-track"
+        className="h-2.5 w-full overflow-hidden rounded-full bg-track"
       >
-        <div className="h-3 rounded-full bg-chart" style={{ width: `${percent}%` }} />
+        <div className="h-full rounded-full bg-good" style={{ width: `${percent}%` }} />
       </div>
-
-      <p className="flex flex-wrap justify-between gap-x-4 text-sm">
-        <span>
-          {Number(goal.current_value.toFixed(1)).toLocaleString()} of{" "}
-          {goal.target_value.toLocaleString()} {goal.unit}
-        </span>
-        <span className="text-muted">{percent.toFixed(1)}%</span>
-      </p>
     </div>
   );
 }

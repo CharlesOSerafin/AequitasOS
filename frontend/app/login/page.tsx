@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import Link from "next/link";
+import AuthLayout from "@/components/AuthLayout";
 import { ApiError, loginUser } from "@/lib/api";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -36,9 +36,12 @@ function LoginForm() {
   }
 
   return (
-    <main className="min-h-screen flex w-full items-center justify-center p-4 sm:p-8">
-      <form onSubmit={handleSubmit} className="card w-full max-w-md space-y-4 p-5 sm:p-8">
-        <h1 className="text-2xl font-bold">Login to Aequitas</h1>
+    <AuthLayout current="login">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <h1 className="text-2xl font-bold">Welcome back</h1>
+          <p className="text-muted">Log in to see your training.</p>
+        </div>
 
         {justRegistered && !error && (
           <p className="rounded-lg border border-success bg-success-surface p-3 text-success">
@@ -80,17 +83,10 @@ function LoginForm() {
           disabled={submitting}
           className="button button-primary w-full"
         >
-          {submitting ? "Logging in..." : "Login"}
+          {submitting ? "Logging in…" : "Log in"}
         </button>
-
-        <p className="text-sm text-muted">
-          No account yet?{" "}
-          <Link href="/register" className="underline">
-            Register
-          </Link>
-        </p>
       </form>
-    </main>
+    </AuthLayout>
   );
 }
 
