@@ -6,6 +6,7 @@ import type {
   GoalChanges,
   GoalInput,
   Preferences,
+  StravaReview,
   User,
   Workout,
   WorkoutInput,
@@ -192,4 +193,30 @@ export function syncGarmin() {
 
 export function disconnectGarmin() {
   return request<GarminStatus>("DELETE", "/garmin/", "Couldn't disconnect Garmin");
+}
+
+// The user's time zone, because Strava's dates are in UTC.
+function stravaFile(activitiesCsv: string) {
+  return {
+    activities_csv: activitiesCsv,
+    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+}
+
+export function previewStrava(activitiesCsv: string) {
+  return request<StravaReview>(
+    "POST",
+    "/strava/preview",
+    "Couldn't read the file",
+    stravaFile(activitiesCsv)
+  );
+}
+
+export function importStrava(activitiesCsv: string, activityIds: number[]) {
+  return request<{ added: number }>(
+    "POST",
+    "/strava/import",
+    "Couldn't import the workouts",
+    { ...stravaFile(activitiesCsv), activity_ids: activityIds }
+  );
 }

@@ -40,7 +40,13 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Connect it under Settings, Connected apps with a personal API key from [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken). Runs, rides, rowing, strength, yoga and Pilates then show up when you open the app and every few minutes while it's open. Other activities, such as walks, are left out.
 - One session recorded in two places is added once. A Concept2 row that ended while the watch was running is the same session, and Concept2's time and distance win over the watch's. Anything else has to match on type and day, and be close in time and distance. Lifting you logged with sets can be up to half off in time. You can add sets to a lifting workout from Garmin, and later syncs leave them alone.
 - The key can only read. Garmin lets it last up to a year, and the app tells you when it stops working. It's stored like the Concept2 token.
-- Strava isn't connected, because its [API policy](https://www.strava.com/legal/api_policy) doesn't allow keeping data for more than seven days or using it for analysis.
+
+**Strava file**
+- Add older workouts from [the copy of your data](https://support.strava.com/en-us/articles/15401919-exporting-your-data-and-bulk-export) that Strava lets you download. Pick the zip under Settings, Connected apps. You see what's new, what's already here and what's unclear before anything is saved.
+- Only the list of activities is read. It's taken out of the zip in the browser, so messages, photos and routes are never opened or sent anywhere, and the file isn't kept.
+- An activity that's already here from Concept2, Garmin or your own typing isn't added again, and importing the same file twice adds nothing. Paces nobody could hold are marked unclear, and don't count in effort estimates.
+- An RPE you gave on Strava is kept as yours. Walks, swims and other types the app doesn't log are left out.
+- There's no live connection, because Strava's [API policy](https://www.strava.com/legal/api_policy) doesn't allow keeping data for more than seven days or using it for analysis.
 
 **Effort estimates**
 - Fill in your birth year, weight, sex and fitness on the Settings page, and workouts without an RPE get an estimated one. New and synced workouts get theirs as they arrive.
@@ -235,6 +241,8 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | PUT | `/garmin/` | Connect with an `api_key` and a `start_date`, and do the first sync |
 | POST | `/garmin/sync` | Sync now |
 | DELETE | `/garmin/` | Disconnect. Workouts stay. |
+| POST | `/strava/preview` | What importing a Strava `activities_csv` would do. Saves nothing. |
+| POST | `/strava/import` | Add the chosen `activity_ids` from the same file |
 | GET | `/health` | API and database status |
 
 Full request and response schemas are at `/docs` while the backend is running.
@@ -254,7 +262,7 @@ AequitasOS/
 ├── backend/
 │   ├── alembic/              database migrations
 │   ├── app/
-│   │   ├── api/              route handlers (auth, account, workouts, goals, concept2, garmin)
+│   │   ├── api/              route handlers (auth, account, workouts, goals, concept2, garmin, strava)
 │   │   ├── core/config.py    settings from the environment
 │   │   ├── db/session.py     database engine and sessions
 │   │   ├── models/           SQLAlchemy tables
@@ -293,7 +301,6 @@ AequitasOS/
 
 ## Roadmap
 
-- Strava and Garmin imports
 - Weekly summaries, PR detection, and better recovery analytics
 
 ---
