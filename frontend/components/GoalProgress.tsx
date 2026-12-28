@@ -1,3 +1,5 @@
+import { useAppData } from "@/components/AppData";
+import { fromMeters, unitFor } from "@/lib/units";
 import { formatDate } from "@/lib/training";
 import type { Goal } from "@/lib/types";
 
@@ -9,6 +11,18 @@ export default function GoalProgress({
   goal: Goal;
   action?: React.ReactNode;
 }) {
+  const { preferences } = useAppData();
+  // Auto-tracked distance is in meters. Other goals keep the unit they have.
+  const distanceUnit =
+    goal.tracking === "auto" && goal.goal_type === "distance"
+      ? unitFor(goal.workout_type, preferences)
+      : null;
+  const show = (value: number, digits: number) =>
+    (distanceUnit ? fromMeters(value, distanceUnit) : value).toLocaleString(
+      undefined,
+      { maximumFractionDigits: digits }
+    );
+
   const percent =
     goal.target_value > 0
       ? Math.min((goal.current_value / goal.target_value) * 100, 100)
@@ -42,9 +56,9 @@ export default function GoalProgress({
       <p className="flex flex-wrap justify-between gap-x-4 text-sm text-muted">
         <span>
           <span className="font-semibold text-foreground tabular-nums">
-            {Number(goal.current_value.toFixed(1)).toLocaleString()}
+            {show(goal.current_value, 1)}
           </span>{" "}
-          of {goal.target_value.toLocaleString()} {goal.unit}
+          of {show(goal.target_value, 3)} {distanceUnit ?? goal.unit}
         </span>
         {goal.tracking === "auto" && (
           <span>

@@ -1,8 +1,10 @@
 import type {
   Concept2Status,
+  GarminStatus,
   Goal,
   GoalChanges,
   GoalInput,
+  Preferences,
   User,
   Workout,
   WorkoutInput,
@@ -88,8 +90,10 @@ export function getCurrentUser() {
   return request<User>("GET", "/me", "Unauthorized");
 }
 
-export function updateProfile(data: { first_name: string; last_name: string }) {
-  return request<User>("PATCH", "/me", "Couldn't save your name", data);
+export function updateAccount(
+  data: Partial<Preferences & { first_name: string; last_name: string }>
+) {
+  return request<User>("PATCH", "/me", "Couldn't save the change", data);
 }
 
 export function changeEmail(data: { email: string; current_password: string }) {
@@ -169,4 +173,20 @@ export function syncConcept2() {
 
 export function disconnectConcept2() {
   return request<Concept2Status>("DELETE", "/concept2/", "Couldn't disconnect Concept2");
+}
+
+export function getGarmin() {
+  return request<GarminStatus>("GET", "/garmin/", "Couldn't check Garmin");
+}
+
+export function connectGarmin(data: { api_key: string; start_date: string }) {
+  return request<GarminStatus>("PUT", "/garmin/", "Couldn't connect to Garmin", data);
+}
+
+export function syncGarmin() {
+  return request<GarminStatus>("POST", "/garmin/sync", "Couldn't sync with Garmin");
+}
+
+export function disconnectGarmin() {
+  return request<GarminStatus>("DELETE", "/garmin/", "Couldn't disconnect Garmin");
 }

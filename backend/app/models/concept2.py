@@ -57,3 +57,6 @@ class Concept2Result(Base):
         nullable=True,
         index=True
     )
+
+    # When the row ended, by the monitor's clock. Null if that isn't known.
+    ended_at = Column(DateTime, nullable=True)

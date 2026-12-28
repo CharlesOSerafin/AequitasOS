@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient  # type: ignore # noqa: E402
 from app.db.session import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.concept2 import Concept2Connection  # noqa: E402,F401
+from app.models.garmin import GarminConnection  # noqa: E402,F401
 from app.models.goal import Goal  # noqa: E402,F401
 from app.models.login_session import LoginSession  # noqa: E402,F401
 from app.models.user import User  # noqa: E402,F401

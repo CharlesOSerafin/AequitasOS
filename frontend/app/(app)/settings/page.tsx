@@ -4,15 +4,17 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { errorMessage, isLoggedOut, useAppData } from "@/components/AppData";
 import Concept2Card from "@/components/Concept2Card";
+import GarminCard from "@/components/GarminCard";
 import {
   changeEmail,
   changePassword,
   deleteAccount,
   exportData,
   logoutOtherDevices,
-  updateProfile,
+  updateAccount,
 } from "@/lib/api";
 import { toDateString } from "@/lib/training";
+import type { Preferences } from "@/lib/types";
 
 // Runs one section's API calls and keeps the outcome, so that it can show
 // next to the button that was pressed.
@@ -151,7 +153,7 @@ function ProfileSection() {
           e.preventDefault();
           run(async () => {
             updateUser(
-              await updateProfile({ first_name: firstName, last_name: lastName })
+              await updateAccount({ first_name: firstName, last_name: lastName })
             );
             return "Name saved.";
           });
@@ -180,6 +182,108 @@ function ProfileSection() {
         <div className="col-span-2 space-y-3">
           <button disabled={busy} className="button button-primary">
             {busy ? "Saving…" : "Save name"}
+          </button>
+          <Outcome error={error} done={done} />
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+// Each preference, its choices and what it changes.
+const PREFERENCES: {
+  name: keyof Preferences;
+  label: string;
+  hint: string;
+  options: [value: string, label: string][];
+}[] = [
+  {
+    name: "distance_unit",
+    label: "Distance",
+    hint: "Rows are always in meters.",
+    options: [
+      ["km", "Kilometers"],
+      ["mi", "Miles"],
+    ],
+  },
+  {
+    name: "weight_unit",
+    label: "Weight",
+    hint: "The unit new strength goals start with.",
+    options: [
+      ["kg", "Kilograms"],
+      ["lb", "Pounds"],
+    ],
+  },
+  {
+    name: "rowing_display",
+    label: "Rowing",
+    hint: "Watts use Concept2's formula, so they only fit erg rows.",
+    options: [
+      ["pace", "Pace per 500 m"],
+      ["watts", "Watts"],
+    ],
+  },
+  {
+    name: "running_display",
+    label: "Running",
+    hint: "Biking always shows speed.",
+    options: [
+      ["pace", "Pace"],
+      ["speed", "Speed"],
+    ],
+  },
+  {
+    name: "week_start",
+    label: "Week starts on",
+    hint: "Used by the weekly charts.",
+    options: [
+      ["monday", "Monday"],
+      ["sunday", "Sunday"],
+    ],
+  },
+];
+
+function PreferencesSection() {
+  const { preferences, updateUser } = useAppData();
+  const { busy, error, done, run } = useAction();
+  const [changes, setChanges] = useState<Partial<Preferences>>({});
+
+  return (
+    <Section title="Preferences">
+      <form
+        className="grid grid-cols-2 gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(async () => {
+            updateUser(await updateAccount(changes));
+            setChanges({});
+            return "Preferences saved.";
+          });
+        }}
+      >
+        {PREFERENCES.map(({ name, label, hint, options }) => (
+          <label key={name} className="field-label">
+            <span>{label}</span>
+            <select
+              className="field"
+              value={changes[name] ?? preferences[name]}
+              onChange={(e) =>
+                setChanges({ ...changes, [name]: e.target.value })
+              }
+            >
+              {options.map(([value, text]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </select>
+            <span className="block text-xs font-normal text-muted">{hint}</span>
+          </label>
+        ))}
+        <div className="col-span-2 space-y-3">
+          <button disabled={busy} className="button button-primary">
+            {busy ? "Saving…" : "Save preferences"}
           </button>
           <Outcome error={error} done={done} />
         </div>
@@ -438,14 +542,16 @@ export default function SettingsPage() {
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="min-w-0 space-y-4">
           <ProfileSection />
-
-          <section id="connected-apps" className="scroll-mt-4 space-y-2">
-            <h2 className="font-bold">Connected apps</h2>
-            <Concept2Card />
-          </section>
+          <PreferencesSection />
         </div>
 
         <div className="min-w-0 space-y-4">
+          <section id="connected-apps" className="scroll-mt-4 space-y-2">
+            <h2 className="font-bold">Connected apps</h2>
+            <Concept2Card />
+            <GarminCard />
+          </section>
+
           <div className="card card-wide divide-y divide-line">
             <EmailSection />
             <PasswordSection />

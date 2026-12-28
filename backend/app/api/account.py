@@ -19,7 +19,7 @@ from app.schemas.user import (
     EmailChange,
     PasswordChange,
     PasswordConfirmation,
-    ProfileUpdate,
+    AccountUpdate,
 )
 from app.schemas.workout import WorkoutRead
 from app.security.dependencies import get_current_user, session_cookie
@@ -49,8 +49,8 @@ def read_account(current_user: User = Depends(get_current_user)):
     return current_user
 
 @router.patch("", response_model=AccountRead)
-def update_profile(
-    data: ProfileUpdate,
+def update_account(
+    data: AccountUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):

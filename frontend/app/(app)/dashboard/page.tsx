@@ -5,16 +5,18 @@ import { useAppData } from "@/components/AppData";
 import { TypeChart, WeeklyChart } from "@/components/Charts";
 import Figure from "@/components/Figure";
 import GoalProgress from "@/components/GoalProgress";
+import { formatDistance, fromMeters } from "@/lib/units";
 import { summarizeLoad, weeklyTotals, workoutLoad } from "@/lib/training";
 
 export default function DashboardPage() {
-  const { workouts, goals, today } = useAppData();
+  const { workouts, goals, today, preferences } = useAppData();
+  const unit = preferences.distance_unit;
 
   // Until today is known there is nothing to compare against.
   if (!today) return null;
 
   const load = summarizeLoad(workouts, today);
-  const weeks = weeklyTotals(workouts, today);
+  const weeks = weeklyTotals(workouts, today, preferences.week_start);
 
   const totalMeters = workouts.reduce(
     (sum, workout) => sum + (workout.distance_meters || 0),
@@ -92,19 +94,20 @@ export default function DashboardPage() {
           <>
             <WeeklyChart
               title="Weekly load"
-              weeks={weeks}
-              dataKey="load"
+              data={weeks.map(({ week, load }) => ({ week, value: load }))}
               name="Load"
               color="var(--chart)"
               format={(value) => value.toFixed(0)}
             />
             <WeeklyChart
               title="Weekly distance"
-              weeks={weeks}
-              dataKey="distanceKm"
+              data={weeks.map(({ week, distanceMeters }) => ({
+                week,
+                value: fromMeters(distanceMeters, unit),
+              }))}
               name="Distance"
               color="var(--good)"
-              format={(value) => `${value.toFixed(1)} km`}
+              format={(value) => `${value.toFixed(1)} ${unit}`}
             />
           </>
         )}
@@ -139,7 +142,7 @@ export default function DashboardPage() {
               <Figure label="Workouts" value={String(workouts.length)} />
               <Figure
                 label="Distance"
-                value={`${(totalMeters / 1000).toFixed(1)} km`}
+                value={formatDistance(totalMeters, unit, 1)}
               />
               <Figure
                 label="Time"

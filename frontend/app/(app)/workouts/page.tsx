@@ -7,6 +7,7 @@ import EditButton from "@/components/EditButton";
 import WorkoutForm from "@/components/WorkoutForm";
 import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
 import { formatDate } from "@/lib/training";
+import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
 import type { Workout } from "@/lib/types";
 
 const CONCEPT2_LABELS = {
@@ -17,8 +18,14 @@ const CONCEPT2_LABELS = {
   refused: "Concept2 didn't accept this row",
 };
 
+const GARMIN_LABELS = {
+  imported: "From Garmin",
+  matched: "In Garmin",
+};
+
 function WorkoutRow({ workout }: { workout: Workout }) {
-  const { today, editWorkout, removeWorkout } = useAppData();
+  const { today, preferences, editWorkout, removeWorkout } = useAppData();
+  const speed = workoutSpeed(workout, preferences);
   const [editing, setEditing] = useState(false);
 
   if (editing) {
@@ -47,8 +54,9 @@ function WorkoutRow({ workout }: { workout: Workout }) {
       <WorkoutIcon type={workout.workout_type} />
 
       <div className="min-w-0 flex-1 space-y-1">
-        <div className="gap-4 sm:flex sm:items-center sm:justify-between">
-          <div className="min-w-0">
+        {/* The numbers go under the name, or beside it when there's room. */}
+        <div className="flex flex-wrap items-center gap-x-4 @2xl:flex-nowrap">
+          <div className="min-w-0 flex-1">
             <h3 className="leading-tight font-bold break-words capitalize">
               {workout.workout_type}
             </h3>
@@ -56,33 +64,72 @@ function WorkoutRow({ workout }: { workout: Workout }) {
               {formatDate(workout.workout_date)}
               {workout.concept2_status &&
                 ` · ${CONCEPT2_LABELS[workout.concept2_status]}`}
+              {workout.garmin_status &&
+                ` · ${GARMIN_LABELS[workout.garmin_status]}`}
             </p>
           </div>
 
           {/* Fixed widths line the numbers up down the list. */}
-          <p className="flex shrink-0 gap-x-4 font-bold tabular-nums max-sm:mt-1 max-sm:flex-wrap sm:text-right">
+          <p className="order-2 flex w-full shrink-0 flex-wrap items-baseline gap-x-3 font-bold tabular-nums @2xl:order-none @2xl:w-auto @2xl:text-right">
             {workout.distance_meters ? (
-              <span className="sm:w-24">
-                {workout.distance_meters.toLocaleString()} m
+              <span className="@2xl:w-24">
+                {formatDistance(
+                  workout.distance_meters,
+                  unitFor(workout.workout_type, preferences)
+                )}
               </span>
             ) : null}
-            <span className="sm:w-20">{workout.duration_minutes} min</span>
-            <span className="sm:w-16">
+            <span className="@2xl:w-16">{workout.duration_minutes} min</span>
+            <span className="text-sm font-semibold empty:hidden @2xl:w-24 @2xl:empty:inline">
+              {speed && <span title={speed.label}>{speed.value}</span>}
+            </span>
+            <span className="text-sm font-semibold empty:hidden @2xl:w-14 @2xl:empty:inline">
               {workout.intensity_rpe ? `RPE ${workout.intensity_rpe}` : ""}
             </span>
           </p>
+
+          <EditButton
+            label={`Edit ${workout.workout_type}, ${formatDate(workout.workout_date)}`}
+            onClick={() => setEditing(true)}
+          />
         </div>
 
         {workout.notes && (
           <p className="text-sm break-words">{workout.notes}</p>
         )}
       </div>
-
-      <EditButton
-        label={`Edit ${workout.workout_type}, ${formatDate(workout.workout_date)}`}
-        onClick={() => setEditing(true)}
-      />
     </li>
+  );
+}
+
+// Says whether workouts arrive from other apps, and leads to their settings.
+function ConnectedAppsNote() {
+  const { concept2, garmin } = useAppData();
+  if (!concept2 && !garmin) return null;
+
+  const apps = [
+    { name: "Concept2", status: concept2 },
+    { name: "Garmin", status: garmin },
+  ];
+  const names = (test: "connected" | "error") =>
+    apps
+      .filter((app) => app.status?.connected && app.status[test])
+      .map((app) => app.name)
+      .join(" and ");
+  const failing = names("error");
+
+  // Once an app is connected, only problems are worth a line here.
+  if (!failing && names("connected")) return null;
+
+  return (
+    <p className={`text-sm ${failing ? "text-danger" : "text-muted"}`}>
+      {failing
+        ? `${failing} didn't sync. `
+        : "Your Concept2 and Garmin workouts can show up here on their own. "}
+      <Link href="/settings#connected-apps" className="font-semibold underline">
+        {failing ? "Connected apps" : "Connect them"}
+      </Link>
+    </p>
   );
 }
 
@@ -108,22 +155,7 @@ export default function WorkoutsPage() {
             />
           </section>
 
-          {/* Once it's connected, only problems are worth a line here. */}
-          {concept2 && (concept2.error || !concept2.connected) && (
-            <p
-              className={`text-sm ${concept2.error ? "text-danger" : "text-muted"}`}
-            >
-              {concept2.error
-                ? "Concept2 didn't sync. "
-                : "Row on a Concept2 erg? Your rows can show up here on their own. "}
-              <Link
-                href="/settings#connected-apps"
-                className="font-semibold underline"
-              >
-                {concept2.connected ? "Concept2 settings" : "Connect it"}
-              </Link>
-            </p>
-          )}
+          <ConnectedAppsNote />
         </div>
 
         <section className="min-w-0 space-y-2">
@@ -132,7 +164,7 @@ export default function WorkoutsPage() {
           {workouts.length === 0 ? (
             <p className="text-muted">No workouts logged yet.</p>
           ) : (
-            <ul className="card card-wide divide-y divide-line overflow-hidden">
+            <ul className="@container card card-wide divide-y divide-line overflow-hidden">
               {workouts.map((workout) => (
                 <WorkoutRow key={workout.id} workout={workout} />
               ))}

@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field, field_validator # type: ignore
 
@@ -22,14 +22,25 @@ class AccountRead(BaseModel):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     created_at: Optional[datetime] = None
+    distance_unit: str
+    weight_unit: str
+    rowing_display: str
+    running_display: str
+    week_start: str
 
     class Config:
         from_attributes = True
 
-class ProfileUpdate(BaseModel):
+class AccountUpdate(BaseModel):
     """Fields left out stay as they are. An empty name is removed."""
     first_name: Optional[str] = Field(default=None, max_length=100)
     last_name: Optional[str] = Field(default=None, max_length=100)
+    # These can be left out, but not set to null.
+    distance_unit: Literal["km", "mi"] = "km"
+    weight_unit: Literal["kg", "lb"] = "kg"
+    rowing_display: Literal["pace", "watts"] = "pace"
+    running_display: Literal["pace", "speed"] = "pace"
+    week_start: Literal["monday", "sunday"] = "monday"
 
     @field_validator("first_name", "last_name", mode="before")
     @classmethod
