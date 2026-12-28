@@ -35,6 +35,14 @@ export type Concept2Status = {
   changed: boolean;
 };
 
+export type GarminStatus = {
+  connected: boolean;
+  last_synced_at: string | null;
+  error: string | null;
+  // Whether this request changed any workouts.
+  changed: boolean;
+};
+
 export type Workout = {
   id: number;
   workout_type: string;
@@ -44,6 +52,8 @@ export type Workout = {
   notes?: string | null;
   workout_date: string;
   concept2_status?: Concept2WorkoutStatus | null;
+  // imported: came from Garmin. matched: was already here, and also in Garmin.
+  garmin_status?: "imported" | "matched" | null;
   created_at: string;
 };
 

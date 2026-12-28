@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { errorMessage, isLoggedOut, useAppData } from "@/components/AppData";
 import Concept2Card from "@/components/Concept2Card";
+import GarminCard from "@/components/GarminCard";
 import {
   changeEmail,
   changePassword,
@@ -512,6 +513,7 @@ export default function SettingsPage() {
       <section id="connected-apps" className="scroll-mt-4 space-y-4">
         <h2 className="text-lg font-bold">Connected apps</h2>
         <Concept2Card />
+        <GarminCard />
       </section>
 
       <EmailSection />
