@@ -72,3 +72,11 @@ htmlcov/
 # =========================
 *.tmp
 *.swp
+
+# =========================
+# Xcode
+# =========================
+xcuserdata/
+DerivedData/
+ios/build/
+ios/Local.xcconfig

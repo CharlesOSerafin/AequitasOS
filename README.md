@@ -132,6 +132,20 @@ make test         # run the backend tests
 
 ---
 
+## On your iPhone
+
+A small iPhone app in `ios/` opens AequitasOS from your Mac over your home Wi-Fi. Nothing is hosted publicly. You need Xcode with your Apple ID added, and an iPhone with Developer Mode on.
+
+1. Start the database and `make backend`.
+2. In a second terminal, run `make phone`. It builds the frontend and serves it on port 3002. Leave it running while you use the app.
+3. Connect the iPhone and run `make phone-install`. The first time, trust the developer profile on the phone under **Settings > General > VPN & Device Management**, and allow Local Network access when the app asks.
+
+After a frontend change, restart `make phone`. The app only needs reinstalling when `ios/` changes, or every 7 days with a free Apple ID.
+
+The connection is plain HTTP, so anyone on the same Wi-Fi can open the login page and could read the traffic. Use it at home, not on shared networks. The API and database still only listen on the Mac itself.
+
+---
+
 ## Running the tests
 
 ```bash
