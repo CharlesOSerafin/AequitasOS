@@ -12,9 +12,11 @@ from app.api.workouts import get_workouts
 from app.db.session import get_db
 from app.effort import PROFILE_FIELDS, heart_rates, refresh_estimates
 from app.models.goal import Goal
+from app.models.plan import PlannedWorkout, PlanWeek, TeamSession
 from app.models.user import User
 from app.models.workout import Workout
 from app.schemas.goal import GoalRead
+from app.schemas.plan import PlannedWorkoutRead, TeamSessionRead
 from app.schemas.user import (
     AccountRead,
     EmailChange,
@@ -56,8 +58,14 @@ def update_account(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    for field, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    if changes.get("plan_start", current_user.plan_start) != current_user.plan_start:
+        current_user.plan_eases_in = False
+    for field, value in changes.items():
         setattr(current_user, field, value)
+    usual, most = current_user.weekly_hours, current_user.max_weekly_hours
+    if usual and most and usual > most:
+        raise HTTPException(400, "Your usual week can't be longer than your maximum")
     if data.model_fields_set & PROFILE_FIELDS:
         refresh_estimates(db, current_user.id)
     db.commit()
@@ -134,6 +142,18 @@ def export_data(
             GoalRead.model_validate(goal)
             for goal in get_goals(db=db, current_user=current_user)
         ],
+        "team_sessions": [
+            TeamSessionRead.model_validate(session)
+            for session in db.query(TeamSession).filter(
+                TeamSession.user_id == current_user.id
+            ).order_by(TeamSession.session_date, TeamSession.id)
+        ],
+        "planned_workouts": [
+            PlannedWorkoutRead.model_validate(planned)
+            for planned in db.query(PlannedWorkout).join(PlanWeek).filter(
+                PlanWeek.user_id == current_user.id
+            ).order_by(PlannedWorkout.planned_date, PlannedWorkout.id)
+        ],
     }
 
 @router.post("/delete")
@@ -148,7 +168,7 @@ def delete_account(
     require_password(current_user, data.current_password)
     user_id = current_user.id
 
-    # Logins and app connections go with the user, by ON DELETE CASCADE.
+    # Logins, app connections and the plan go with the user, by ON DELETE CASCADE.
     db.query(Workout).filter(Workout.user_id == user_id).delete()
     db.query(Goal).filter(Goal.user_id == user_id).delete()
     db.query(User).filter(User.id == user_id).delete()

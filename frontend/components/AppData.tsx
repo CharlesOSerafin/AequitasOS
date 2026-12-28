@@ -45,6 +45,7 @@ import type {
   GoalChanges,
   GoalInput,
   Preferences,
+  TrainingWeek,
   User,
   Workout,
   WorkoutInput,
@@ -87,7 +88,9 @@ type AppData = {
   retryAppCheck: () => Promise<void>;
   // Takes in the account as saved by the settings page.
   updateUser: (user: User) => void;
-  saveEffortProfile: (profile: Partial<EffortProfile>) => Promise<boolean>;
+  saveEffortProfile: (
+    profile: Partial<EffortProfile & TrainingWeek>
+  ) => Promise<boolean>;
   logout: () => void;
 };
 

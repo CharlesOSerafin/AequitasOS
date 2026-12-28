@@ -1,5 +1,5 @@
-from typing import Literal, Optional
-from datetime import datetime, timezone
+from typing import Annotated, List, Literal, Optional
+from datetime import date, datetime, timedelta, timezone
 from pydantic import BaseModel, EmailStr, Field, field_validator # type: ignore
 
 class UserCreate(BaseModel):
@@ -34,6 +34,11 @@ class AccountRead(BaseModel):
     max_heart_rate: Optional[float] = None
     resting_heart_rate: Optional[float] = None
     garmin_resting_heart_rate: Optional[float] = None
+    weekly_hours: Optional[float] = None
+    max_weekly_hours: Optional[float] = None
+    easy_row_meters: Optional[float] = None
+    free_days: Optional[List[int]] = None
+    plan_start: Optional[date] = None
 
     class Config:
         from_attributes = True
@@ -57,6 +62,28 @@ class AccountUpdate(BaseModel):
     # overlap, so the resting one is always lower.
     max_heart_rate: Optional[float] = Field(default=None, ge=120, le=230)
     resting_heart_rate: Optional[float] = Field(default=None, ge=25, le=110)
+    # For the weekly plan. Null removes them.
+    weekly_hours: Optional[float] = Field(default=None, ge=1, le=40)
+    max_weekly_hours: Optional[float] = Field(default=None, ge=1, le=40)
+    easy_row_meters: Optional[float] = Field(default=None, ge=1000, le=20_000)
+    free_days: Optional[List[Annotated[int, Field(ge=0, le=6)]]] = Field(
+        default=None, min_length=1, max_length=7
+    )
+    plan_start: Optional[date] = None
+
+    @field_validator("free_days")
+    @classmethod
+    def tidy_days(cls, value):
+        return sorted(set(value)) if value else value
+
+    @field_validator("plan_start")
+    @classmethod
+    def start_on_monday(cls, value):
+        if value is None:
+            return value
+        if not 2000 <= value.year <= 2100:
+            raise ValueError("is too far away")
+        return value - timedelta(days=value.weekday())
 
     @field_validator("first_name", "last_name", mode="before")
     @classmethod

@@ -23,6 +23,16 @@ function dayNumber(day: string): number {
   return Date.UTC(year, month - 1, date) / DAY_MS;
 }
 
+export function addDays(day: string, days: number): string {
+  return new Date((dayNumber(day) + days) * DAY_MS).toISOString().slice(0, 10);
+}
+
+// The Monday of the week this day is in. Plans always run Monday to Sunday.
+export function mondayOf(day: string): string {
+  // Day 0 was a Thursday, 3 days after a Monday.
+  return addDays(day, -((dayNumber(day) + 3) % 7));
+}
+
 // Leaves out the year when it's this year.
 export function formatDate(day: string): string {
   const thisYear = day.startsWith(`${new Date().getFullYear()}-`);

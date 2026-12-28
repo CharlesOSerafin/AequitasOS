@@ -26,7 +26,19 @@ export type HeartRates = {
   resting_from: "typed" | "garmin" | null;
 };
 
-export type User = Preferences & EffortProfile & {
+// What the weekly plan starts from. Hours include team practices.
+export type TrainingWeek = {
+  weekly_hours: number | null;
+  max_weekly_hours: number | null;
+  // The shortest easy row to propose.
+  easy_row_meters: number | null;
+  // Weekdays the app may use, 0 for Monday. Null for all of them.
+  free_days: number[] | null;
+  // The Monday the four week pattern counts from.
+  plan_start: string | null;
+};
+
+export type User = Preferences & EffortProfile & TrainingWeek & {
   email: string;
   first_name: string | null;
   last_name: string | null;
@@ -140,6 +152,61 @@ export type WorkoutInput = {
   workout_date?: string;
   send_to_concept2?: boolean;
   sets?: LiftingSet[];
+};
+
+// A practice someone else set. "off" is a day the team rests.
+export type TeamSession = {
+  id: number;
+  session_date: string;
+  workout_type: string;
+  title: string | null;
+  // Null when the schedule doesn't say.
+  minutes: number | null;
+  rpe: number | null;
+  // The logged workout that did it.
+  workout_id: number | null;
+};
+
+export type TeamSessionInput = Omit<TeamSession, "id" | "workout_id">;
+
+export type PlannedWorkout = {
+  id: number;
+  planned_date: string;
+  workout_type: string;
+  slot: string;
+  title: string;
+  detail: string;
+  why: string;
+  source: string;
+  minutes: number;
+  distance_meters: number | null;
+  rpe: number;
+  // Meters per minute. For intervals, of the hard parts.
+  speed_low: number | null;
+  speed_high: number | null;
+  heart_rate_low: number | null;
+  heart_rate_high: number | null;
+  workout_id: number | null;
+};
+
+export type PlanWeek = {
+  // Always a Monday.
+  week_start: string;
+  // Null before the plan starts, or before it's set up.
+  kind: "easy" | "hard" | "medium" | "return" | null;
+  // The week's load next to a usual week.
+  share: number | null;
+  team: TeamSession[];
+  team_minutes: number;
+  planned: boolean;
+  focus: string | null;
+  note: string | null;
+  // Whether practices changed since the week was planned.
+  out_of_date: boolean;
+  workouts: PlannedWorkout[];
+  warnings: string[];
+  // Something the log can't tell, to ask before planning.
+  question: { kind: "break" | "missed"; last_logged: string | null } | null;
 };
 
 export type Goal = {

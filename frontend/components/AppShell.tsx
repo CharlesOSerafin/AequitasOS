@@ -19,6 +19,11 @@ const PAGES = [
     icon: "M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l2.5 2M9.5 2h5",
   },
   {
+    href: "/plan",
+    label: "Plan",
+    icon: "M5 5.5h14V20H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4",
+  },
+  {
     href: "/goals",
     label: "Goals",
     icon: "M6 21V4M6 5h12l-3 4 3 4H6",
@@ -72,7 +77,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   key={page.href}
                   href={page.href}
                   aria-current={current ? "page" : undefined}
-                  className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-3 text-xs sm:min-h-10 sm:rounded-full sm:px-4 sm:text-base ${
+                  className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs sm:min-h-10 sm:rounded-full sm:px-4 sm:text-base ${
                     current
                       ? "font-bold text-primary sm:bg-white sm:font-semibold sm:text-[#0e3a5a]"
                       : "text-muted sm:text-white sm:hover:bg-white/15"

@@ -22,6 +22,7 @@ from app.models.concept2 import Concept2Connection  # noqa: E402,F401
 from app.models.garmin import GarminConnection  # noqa: E402,F401
 from app.models.goal import Goal  # noqa: E402,F401
 from app.models.login_session import LoginSession  # noqa: E402,F401
+from app.models.plan import PlannedWorkout, PlanWeek, TeamSession  # noqa: E402,F401
 from app.models.strava import StravaActivity  # noqa: E402,F401
 from app.models.user import User  # noqa: E402,F401
 from app.models.workout import Workout  # noqa: E402,F401
