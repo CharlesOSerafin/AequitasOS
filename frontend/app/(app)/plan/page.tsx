@@ -3,28 +3,20 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { errorMessage, isLoggedOut, useAppData } from "@/components/AppData";
-import { PlannedRow, TeamRow } from "@/components/plan/PlanRows";
+import DaySessions from "@/components/plan/DaySessions";
+import MonthGrid, { KINDS } from "@/components/plan/MonthGrid";
+import ScheduleForm from "@/components/plan/ScheduleForm";
 import TeamSessionForm from "@/components/plan/TeamSessionForm";
 import TrainingWeekForm from "@/components/plan/TrainingWeekForm";
 import {
+  addSchedule,
   addTeamSession,
   clearPlan,
-  deleteTeamSession,
-  dropPlanned,
-  getPlan,
+  getPlans,
   planWeek,
-  updatePlanned,
-  updateTeamSession,
 } from "@/lib/api";
 import { addDays, formatDate, mondayOf } from "@/lib/training";
 import type { PlanWeek } from "@/lib/types";
-
-const KINDS = {
-  easy: "Easy week",
-  hard: "Hard week",
-  medium: "Medium week",
-  return: "Easing back in",
-};
 
 const FOCUSES = [
   ["", "No focus"],
@@ -124,28 +116,121 @@ function PlanForm({
       <p className="text-sm text-muted">
         {plan.planned
           ? "Planning again replaces the workouts from today on, with any changes you made to them."
-          : "A focus changes what the workouts are, not how much you train. Add your team practices first."}
+          : "A focus changes what the workouts are, not how much you train. Add your practices first."}
       </p>
     </form>
+  );
+}
+
+// The first day of the month that many months from this one.
+function shiftMonth(day: string, months: number): string {
+  const [year, month] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1 + months, 1))
+    .toISOString()
+    .slice(0, 10);
+}
+
+// The last day of the month a day is in.
+function endOfMonth(day: string): string {
+  return addDays(shiftMonth(day, 1), -1);
+}
+
+function weeksBetween(first: string, last: string): number {
+  let count = 1;
+  while (addDays(first, count * 7) <= last) count++;
+  return count;
+}
+
+// How the week adds up, and the button that plans it.
+function WeekSummary({
+  plan,
+  run,
+}: {
+  plan: PlanWeek;
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
+}) {
+  const { user, today } = useAppData();
+  const week = plan.week_start;
+  const over = addDays(week, 6) < today;
+  const tooFar = week > addDays(today, WEEKS_AHEAD * 7);
+  const planned = plan.workouts.reduce((sum, w) => sum + w.minutes, 0);
+
+  return (
+    <section className="card card-wide min-w-0 space-y-3 p-4">
+      <div>
+        <h3 className="text-xl font-bold">
+          {plan.kind ? KINDS[plan.kind] : "Before your plan starts"}
+        </h3>
+        {plan.kind && plan.share && (
+          <p className="text-sm text-muted">
+            {Math.round(plan.share * 100)}% of your usual load
+          </p>
+        )}
+      </div>
+      <p className="tabular-nums">
+        {hours(plan.team_minutes)} already set
+        {plan.planned && ` and ${hours(planned)} from the app`}
+        {user?.max_weekly_hours ? `, with ${user.max_weekly_hours} h at most` : ""}
+        .
+      </p>
+      {plan.note && <p>{plan.note}</p>}
+      {plan.out_of_date && !over && (
+        <p className="font-semibold">
+          Your practices changed after this week was planned. Plan again to fit
+          them.
+        </p>
+      )}
+      {plan.warnings.map((warning) => (
+        <p key={warning} className="font-semibold">
+          {warning}
+        </p>
+      ))}
+      {tooFar ? (
+        <p className="text-sm text-muted">
+          The app plans up to {WEEKS_AHEAD} weeks ahead. You can add practices
+          already.
+        </p>
+      ) : (
+        plan.kind &&
+        !over && (
+          <PlanForm
+            // Start over for each week, and once it's planned.
+            key={`${week} ${plan.planned}`}
+            plan={plan}
+            onPlan={(focus, answer) =>
+              run(() => planWeek(week, { today, focus, answer }))
+            }
+            onClear={() => run(() => clearPlan(week))}
+          />
+        )
+      )}
+    </section>
   );
 }
 
 export default function PlanPage() {
   const router = useRouter();
   const { user, workouts, today } = useAppData();
-  const [weeksAhead, setWeeksAhead] = useState(0);
-  const [plan, setPlan] = useState<PlanWeek | null>(null);
+  const [view, setView] = useState<"month" | "week">("month");
+  // Null for today, also after midnight.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [adding, setAdding] = useState<"one" | "many">("one");
+  const [weeks, setWeeks] = useState<PlanWeek[]>([]);
   const [error, setError] = useState("");
 
-  const week = today && addDays(mondayOf(today), weeksAhead * 7);
+  const day = picked ?? today;
+  const week = day && mondayOf(day);
+  const monthly = view === "month";
+  const start = monthly && day ? mondayOf(shiftMonth(day, 0)) : week;
+  const count = monthly && day ? weeksBetween(start, endOfMonth(day)) : 1;
   const ready = Boolean(user?.weekly_hours && user.plan_start);
 
   // Logged workouts tick off the plan, so look again when they change.
   useEffect(() => {
-    if (!week) return;
+    if (!start) return;
     let current = true;
-    getPlan(week, today)
-      .then((found) => current && setPlan(found))
+    getPlans(start, count, today)
+      .then((found) => current && setWeeks(found))
       .catch((err) => {
         if (!current) return;
         if (isLoggedOut(err)) router.push("/login");
@@ -154,13 +239,13 @@ export default function PlanPage() {
     return () => {
       current = false;
     };
-  }, [week, today, user, workouts, router]);
+  }, [start, count, today, user, workouts, router]);
 
   async function run(action: () => Promise<unknown>): Promise<boolean> {
     setError("");
     try {
       await action();
-      setPlan(await getPlan(week, today));
+      setWeeks(await getPlans(start, count, today));
       return true;
     } catch (err) {
       if (isLoggedOut(err)) router.push("/login");
@@ -169,37 +254,69 @@ export default function PlanPage() {
     }
   }
 
-  if (!week) return null;
+  if (!day) return null;
 
-  // What's on screen is still the last week until the next one loads.
-  const shown = plan?.week_start === week ? plan : null;
-  const over = addDays(week, 6) < today;
-  const planned = shown?.workouts.reduce((sum, w) => sum + w.minutes, 0) ?? 0;
-  const days = [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(week, n));
+  // Until the next month or week has loaded, this one is still in `weeks`.
+  const loaded = monthly
+    ? weeks.length === count && weeks[0].week_start === start
+    : true;
+  const plan = loaded ? weeks.find((w) => w.week_start === week) : undefined;
+  const thisWeek = mondayOf(today);
+
+  function move(step: number) {
+    setPicked(monthly ? shiftMonth(day, step) : addDays(week, step * 7));
+  }
+
+  const title = monthly
+    ? new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, {
+        timeZone: "UTC",
+        month: "long",
+        year: "numeric",
+      })
+    : week === thisWeek
+      ? "This week"
+      : week === addDays(thisWeek, 7)
+        ? "Next week"
+        : `${formatDate(week)} to ${formatDate(addDays(week, 6))}`;
 
   return (
     <>
       <h1 className="sr-only">Plan</h1>
 
+      <div className="flex items-center gap-2">
+        <div role="group" aria-label="View" className="flex flex-1 gap-1">
+          {(["month", "week"] as const).map((name) => (
+            <button
+              key={name}
+              onClick={() => setView(name)}
+              aria-pressed={view === name}
+              className={`button flex-1 capitalize sm:flex-none ${view === name ? "button-primary" : ""}`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <button
+          onClick={() => setPicked(null)}
+          disabled={day === today}
+          className="button"
+        >
+          Today
+        </button>
+      </div>
+
       <div className="flex items-center justify-between gap-2">
         <button
-          onClick={() => setWeeksAhead(weeksAhead - 1)}
-          aria-label="Week before"
+          onClick={() => move(-1)}
+          aria-label={monthly ? "Month before" : "Week before"}
           className="button button-quiet text-xl"
         >
           ‹
         </button>
-        <h2 className="text-center font-bold">
-          {weeksAhead === 0
-            ? "This week"
-            : weeksAhead === 1
-              ? "Next week"
-              : `${formatDate(week)} to ${formatDate(addDays(week, 6))}`}
-        </h2>
+        <h2 className="text-center text-lg font-bold">{title}</h2>
         <button
-          onClick={() => setWeeksAhead(weeksAhead + 1)}
-          disabled={weeksAhead >= WEEKS_AHEAD}
-          aria-label="Week after"
+          onClick={() => move(1)}
+          aria-label={monthly ? "Month after" : "Week after"}
           className="button button-quiet text-xl"
         >
           ›
@@ -215,135 +332,92 @@ export default function PlanPage() {
         </p>
       )}
 
-      {!ready && <TrainingWeekForm />}
-
-      {!shown ? (
-        !error && <p className="text-muted">Loading the week…</p>
+      {!plan ? (
+        !error && <p className="text-muted">Loading…</p>
       ) : (
-        // On a phone the practice form moves below the days once they're planned.
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
-          {ready && (
-            <section className="card card-wide min-w-0 space-y-3 p-4 lg:col-start-2">
-              <div>
-                <h3 className="text-xl font-bold">
-                  {shown.kind ? KINDS[shown.kind] : "Before your plan starts"}
-                </h3>
-                {shown.kind && shown.share && (
-                  <p className="text-sm text-muted">
-                    {Math.round(shown.share * 100)}% of your usual load
-                  </p>
-                )}
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="min-w-0 space-y-4">
+            {monthly ? (
+              <>
+                <MonthGrid
+                  weeks={weeks}
+                  month={day.slice(0, 7)}
+                  selected={day}
+                  onSelect={setPicked}
+                />
+                <DaySessions key={day} plan={plan} day={day} run={run} />
+              </>
+            ) : (
+              <>
+                {/* Beside the days on a computer. */}
+                <div className="lg:hidden">
+                  {ready && <WeekSummary plan={plan} run={run} />}
+                </div>
+                {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+                  <DaySessions
+                    key={addDays(week, n)}
+                    plan={plan}
+                    day={addDays(week, n)}
+                    run={run}
+                  />
+                ))}
+              </>
+            )}
+          </div>
+
+          <div className="min-w-0 space-y-4">
+            {!ready && <TrainingWeekForm />}
+            {ready && (
+              <div className={monthly ? "" : "max-lg:hidden"}>
+                <WeekSummary plan={plan} run={run} />
               </div>
-              <p className="tabular-nums">
-                {hours(shown.team_minutes)} with the team
-                {shown.planned && ` and ${hours(planned)} from the app`}
-                {user?.max_weekly_hours
-                  ? `, with ${user.max_weekly_hours} h at most`
-                  : ""}
-                .
-              </p>
-              {shown.note && <p>{shown.note}</p>}
-              {shown.out_of_date && !over && (
-                <p className="font-semibold">
-                  Your practices changed after this week was planned. Plan
-                  again to fit them.
-                </p>
-              )}
-              {shown.warnings.map((warning) => (
-                <p key={warning} className="font-semibold">
-                  {warning}
-                </p>
-              ))}
-              {shown.kind && !over && (
-                <PlanForm
-                  // Start over for each week, and once it's planned.
-                  key={`${week} ${shown.planned}`}
-                  plan={shown}
-                  onPlan={(focus, answer) =>
-                    run(() => planWeek(week, { today, focus, answer }))
-                  }
-                  onClear={() => run(() => clearPlan(week))}
+            )}
+
+            <section className="card card-wide space-y-3 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-bold">
+                  {adding === "one" ? "Add a practice" : "Paste a schedule"}
+                </h3>
+                <button
+                  onClick={() => setAdding(adding === "one" ? "many" : "one")}
+                  className="-my-2 min-h-11 cursor-pointer text-sm font-semibold text-primary"
+                >
+                  {adding === "one" ? "Paste a schedule" : "Add just one"}
+                </button>
+              </div>
+              {adding === "one" ? (
+                <>
+                  <TeamSessionForm
+                    key={day}
+                    day={day}
+                    onSave={(data, times) =>
+                      run(() => addTeamSession({ ...data, weeks: times }))
+                    }
+                  />
+                  <p className="text-sm text-muted">
+                    Without a length, a practice counts as 90 minutes and a lift
+                    as 45. If you&apos;re not sure how hard it is, the app keeps
+                    its own hard sessions away from it.
+                  </p>
+                </>
+              ) : (
+                <ScheduleForm
+                  onAdd={async (sessions) => {
+                    let added = 0;
+                    const saved = await run(async () => {
+                      added = (await addSchedule(sessions)).length;
+                    });
+                    return saved ? added : null;
+                  }}
                 />
               )}
             </section>
-          )}
 
-          <section
-            className={`card card-wide min-w-0 space-y-3 p-4 lg:col-start-2 ${
-              shown.planned ? "max-lg:order-last" : ""
-            }`}
-          >
-            <h3 className="font-bold">Add a team practice</h3>
-            <TeamSessionForm
-              key={week}
-              day={weeksAhead === 0 ? today : week}
-              onSave={(data, weeks) =>
-                run(() => addTeamSession({ ...data, weeks }))
-              }
-            />
             <p className="text-sm text-muted">
-              Without a length, a practice counts as 90 minutes and a lift as
-              45. If you&apos;re not sure how hard it is, the app keeps its
-              own hard sessions away from it.
-            </p>
-          </section>
-
-          <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-            <ul className="space-y-3">
-              {days.map((day) => {
-                const team = shown.team.filter((s) => s.session_date === day);
-                const own = shown.workouts.filter((w) => w.planned_date === day);
-
-                return (
-                  <li key={day} className="space-y-1.5">
-                    <h3
-                      className={`text-sm font-semibold ${day === today ? "text-primary" : "text-muted"}`}
-                    >
-                      {day === today ? "Today, " : ""}
-                      {formatDate(day)}
-                      {team.length + own.length === 0 && (
-                        <span className="font-normal text-muted">
-                          {shown.planned && day >= today
-                            ? " · Rest"
-                            : " · Nothing planned"}
-                        </span>
-                      )}
-                    </h3>
-                    {team.length + own.length > 0 && (
-                      <ul className="card card-wide divide-y divide-line overflow-hidden">
-                        {team.map((session) => (
-                          <TeamRow
-                            key={`team ${session.id}`}
-                            session={session}
-                            onSave={(data) =>
-                              run(() => updateTeamSession(session.id, data))
-                            }
-                            onDelete={() =>
-                              run(() => deleteTeamSession(session.id))
-                            }
-                          />
-                        ))}
-                        {own.map((workout) => (
-                          <PlannedRow
-                            key={`own ${workout.id}`}
-                            workout={workout}
-                            week={week}
-                            onChange={(data) =>
-                              run(() => updatePlanned(workout.id, data))
-                            }
-                            onDrop={() => run(() => dropPlanned(workout.id))}
-                          />
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="text-sm text-muted">
-              These are suggestions from fixed rules, not medical advice. Your
-              coach and athletic trainer come first. Stop if you feel sharp
-              pain, chest pain or faint, and rest while you have a fever.
+              The app&apos;s workouts are suggestions from fixed rules, not
+              medical advice. Your coach and athletic trainer come first. Stop
+              if you feel sharp pain, chest pain or faint, and rest while you
+              have a fever.
             </p>
           </div>
         </div>

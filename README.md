@@ -66,6 +66,8 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Pick a focus if you want one. It changes what the workouts are, not how much there is.
 - Hard sessions never go next to another hard day, there are two lifts a week with the team's counted, and one day stays free. A run is at most 10% longer than your longest from the last 30 days.
 - A gap in your log isn't treated as rest. After two weeks with nothing logged, or a week with little, the app asks first.
+- The Plan page is a calendar by month or week. It shows practices, planned workouts and what you logged, and tapping a day opens its details.
+- Paste a whole schedule as text, one session on each line, such as `Jan 5, rowing, 90 min, easy, Steady state`. Add `me` for a workout you set yourself.
 - A planned week stays as it is until you plan it again. You can move, swap or drop workouts, and logged ones tick themselves off.
 - Fixed rules pick the workouts. `backend/app/plan.py` lists them with their sources, and says which parts are judgment calls.
 
@@ -249,11 +251,13 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | PATCH | `/goals/{id}` | Edit a goal's title, target, progress, or unit |
 | DELETE | `/goals/{id}` | Delete a goal |
 | GET | `/plan/weeks/{date}` | The week that day is in: practices, planned workouts and warnings. Needs `today`. |
+| GET | `/plan/weeks` | Up to six weeks in a row. Needs `start`, `count` and `today`. |
 | PUT | `/plan/weeks/{date}` | Plan that week (`today`, optional `focus` and `answer`) |
 | DELETE | `/plan/weeks/{date}` | Remove that week's plan. Practices stay. |
 | PATCH | `/plan/workouts/{id}` | Move a planned workout to another day of its week, or swap its sport |
 | DELETE | `/plan/workouts/{id}` | Drop a planned workout |
 | POST | `/plan/team` | Add a team practice, for one or more `weeks` |
+| POST | `/plan/team/schedule` | Add many `sessions` at once, leaving out ones that are already there |
 | PUT | `/plan/team/{id}` | Change a team practice |
 | DELETE | `/plan/team/{id}` | Remove a team practice |
 | GET | `/concept2/` | Whether Concept2 is connected, and how the last sync went |

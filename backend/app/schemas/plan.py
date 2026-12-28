@@ -13,6 +13,8 @@ class TeamSessionBase(BaseModel):
     # Left out when the schedule doesn't say.
     minutes: Optional[float] = Field(default=None, gt=0, le=24 * 60)
     rpe: Optional[float] = Field(default=None, ge=1, le=10)
+    # Set by the user for themselves, and not by the team.
+    is_own: bool = False
 
     @field_validator("title", mode="before")
     @classmethod
@@ -32,6 +34,10 @@ class TeamSessionCreate(TeamSessionBase):
     weeks: int = Field(default=1, ge=1, le=26)
 
 
+class TeamSchedule(BaseModel):
+    sessions: List[TeamSessionBase] = Field(min_length=1, max_length=200)
+
+
 class TeamSessionRead(BaseModel):
     id: int
     session_date: date
@@ -39,6 +45,7 @@ class TeamSessionRead(BaseModel):
     title: Optional[str]
     minutes: Optional[float]
     rpe: Optional[float]
+    is_own: bool
     # The logged workout that did it.
     workout_id: Optional[int] = None
 

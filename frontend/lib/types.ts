@@ -154,7 +154,7 @@ export type WorkoutInput = {
   sets?: LiftingSet[];
 };
 
-// A practice someone else set. "off" is a day the team rests.
+// A practice or workout that's already decided. "off" is a day the team rests.
 export type TeamSession = {
   id: number;
   session_date: string;
@@ -163,6 +163,8 @@ export type TeamSession = {
   // Null when the schedule doesn't say.
   minutes: number | null;
   rpe: number | null;
+  // Set by the user for themselves, and not by the team.
+  is_own: boolean;
   // The logged workout that did it.
   workout_id: number | null;
 };

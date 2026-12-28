@@ -371,3 +371,35 @@ def test_the_plan_is_in_the_download(client, ready):
     data = client.get("/me/export", headers=ready).json()
     assert len(data["team_sessions"]) == 1
     assert len(data["planned_workouts"]) == len(week["workouts"])
+
+
+def test_adding_a_whole_schedule(client, ready, bob):
+    row = {"session_date": str(NEXT), "workout_type": "rowing", "title": "Steady state"}
+    test = {"session_date": str(NEXT + DAY), "workout_type": "rowing", "title": "Test", "rpe": 9}
+    own = {"session_date": str(NEXT + 2 * DAY), "workout_type": "running", "minutes": 30, "is_own": True}
+
+    def add(headers, *sessions):
+        return client.post("/plan/team/schedule", json={"sessions": sessions}, headers=headers)
+
+    # Two alike on one day are both kept, and pasting them again adds nothing.
+    assert len(add(ready, row, row, test).json()) == 3
+    assert add(ready, row, row, test).json() == []
+    assert [s["is_own"] for s in add(ready, row, row, test, own).json()] == [True]
+    assert len(read(client, ready)["team"]) == 4
+    assert len(add(bob, row).json()) == 1
+    assert add(ready).status_code == 422
+    assert add(ready, {**row, "workout_type": "chess"}).status_code == 422
+
+
+def test_reading_a_month(client, ready):
+    add_team(client, ready, weeks=2)
+    make(client, ready)
+    res = client.get(
+        "/plan/weeks", params={"start": str(NEXT + 2 * DAY), "count": 3, "today": str(TODAY)}, headers=ready
+    )
+    weeks = res.json()
+    assert [w["week_start"] for w in weeks] == [str(NEXT + n * plan.WEEK) for n in range(3)]
+    assert [len(w["team"]) for w in weeks] == [1, 1, 0]
+    assert weeks[0] == read(client, ready)
+    bad = {"start": str(NEXT), "count": 60, "today": str(TODAY)}
+    assert client.get("/plan/weeks", params=bad, headers=ready).status_code == 422
