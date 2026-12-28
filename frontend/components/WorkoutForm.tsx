@@ -8,11 +8,14 @@ import { WORKOUT_TYPES, type Workout, type WorkoutInput } from "@/lib/types";
 export default function WorkoutForm({
   workout,
   today,
+  offerConcept2 = false,
   onSave,
   onCancel,
 }: {
   workout?: Workout;
   today: string;
+  // Whether to offer sending a new row to Concept2.
+  offerConcept2?: boolean;
   onSave: (data: WorkoutInput) => Promise<boolean>;
   onCancel?: () => void;
 }) {
@@ -29,7 +32,11 @@ export default function WorkoutForm({
     workout?.intensity_rpe ? String(workout.intensity_rpe) : ""
   );
   const [notes, setNotes] = useState(workout?.notes ?? "");
+  const [sendToConcept2, setSendToConcept2] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  const canSend =
+    offerConcept2 && !workout && type === "rowing" && Number(distance) > 0;
 
   // Keep a type that isn't in the list, so editing doesn't change it.
   const types = WORKOUT_TYPES.includes(type)
@@ -48,6 +55,7 @@ export default function WorkoutForm({
       notes: notes || undefined,
       workout_date:
         date || workout?.workout_date || toDateString(new Date()),
+      send_to_concept2: canSend && sendToConcept2,
     });
 
     setSaving(false);
@@ -140,6 +148,24 @@ export default function WorkoutForm({
           onChange={(e) => setNotes(e.target.value)}
         />
       </label>
+
+      {canSend && (
+        <label className="flex min-h-11 items-start gap-3 sm:col-span-2">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-5 shrink-0"
+            checked={sendToConcept2}
+            onChange={(e) => setSendToConcept2(e.target.checked)}
+          />
+          <span>
+            Send to Concept2 as a RowErg row
+            <span className="block text-sm text-muted">
+              It goes after a day, unless ErgData gets there first. Untick this
+              for rows on the water.
+            </span>
+          </span>
+        </label>
+      )}
 
       <div className="flex gap-3 sm:col-span-2">
         <button disabled={saving} className="button button-primary flex-1">

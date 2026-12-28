@@ -1,7 +1,7 @@
 #!/bin/bash
 # Saves a copy of the database to backups/. `make migrate` runs this first, so
 # there is always a copy from just before the database's structure changes.
-# The files hold your workouts and password hash, so only you can read them
+# The files hold your workouts, password hash and Concept2 token, so only you can read them
 # and Git ignores them.
 set -euo pipefail
 cd "$(dirname "$0")/.."

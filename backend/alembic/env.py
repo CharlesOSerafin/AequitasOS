@@ -12,6 +12,7 @@ from app.db.session import Base
 from app.models.user import User  # noqa: F401
 from app.models.workout import Workout  # noqa: F401
 from app.models.goal import Goal  # noqa: F401
+from app.models.concept2 import Concept2Connection, Concept2Result  # noqa: F401
 from app.models.login_session import LoginSession  # noqa: F401
 
 target_metadata = Base.metadata

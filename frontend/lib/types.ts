@@ -3,6 +3,27 @@ export type User = {
   first_name?: string;
 };
 
+// imported: came from Concept2. matched: logged by hand, and also there.
+// queued: waiting to be sent. sent: sent there. refused: not accepted.
+export type Concept2WorkoutStatus =
+  | "imported"
+  | "matched"
+  | "queued"
+  | "sent"
+  | "refused";
+
+export type Concept2Status = {
+  connected: boolean;
+  // False until the server's owner has Concept2's approval to send rows.
+  sending_allowed: boolean;
+  // Rows are only sent once this is set.
+  weight_class: "H" | "L" | null;
+  last_synced_at: string | null;
+  error: string | null;
+  // Whether this request changed any workouts.
+  changed: boolean;
+};
+
 export type Workout = {
   id: number;
   workout_type: string;
@@ -11,6 +32,7 @@ export type Workout = {
   intensity_rpe?: number | null;
   notes?: string | null;
   workout_date: string;
+  concept2_status?: Concept2WorkoutStatus | null;
   created_at: string;
 };
 
@@ -21,6 +43,7 @@ export type WorkoutInput = {
   intensity_rpe?: number;
   notes?: string;
   workout_date?: string;
+  send_to_concept2?: boolean;
 };
 
 export type Goal = {

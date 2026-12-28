@@ -10,6 +10,8 @@ class WorkoutCreate(BaseModel):
     notes: Optional[str] = Field(default=None, max_length=1000)
     # Left out: a new workout gets today's date, an edited one keeps its date.
     workout_date: Optional[date] = None
+    # Only used when creating. Applies to rowing workouts with a distance.
+    send_to_concept2: bool = False
 
     @field_validator("workout_type", mode="before")
     @classmethod
@@ -36,6 +38,7 @@ class WorkoutRead(BaseModel):
     intensity_rpe: Optional[float]
     notes: Optional[str]
     workout_date: date
+    concept2_status: Optional[str]
     created_at: datetime
 
     class Config:

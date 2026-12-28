@@ -2,11 +2,20 @@
 
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
+import Concept2Card from "@/components/Concept2Card";
 import Figure from "@/components/Figure";
 import WorkoutForm from "@/components/WorkoutForm";
 import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
 import { formatDate } from "@/lib/training";
 import type { Workout } from "@/lib/types";
+
+const CONCEPT2_LABELS = {
+  imported: "From Concept2",
+  matched: "In Concept2",
+  queued: "Waiting to go to Concept2",
+  sent: "Sent to Concept2",
+  refused: "Concept2 didn't accept this row",
+};
 
 function WorkoutCard({ workout }: { workout: Workout }) {
   const { today, editWorkout, removeWorkout } = useAppData();
@@ -43,6 +52,8 @@ function WorkoutCard({ workout }: { workout: Workout }) {
             </h3>
             <p className="text-sm text-muted">
               {formatDate(workout.workout_date)}
+              {workout.concept2_status &&
+                ` · ${CONCEPT2_LABELS[workout.concept2_status]}`}
             </p>
           </div>
         </div>
@@ -79,7 +90,7 @@ function WorkoutCard({ workout }: { workout: Workout }) {
 }
 
 export default function WorkoutsPage() {
-  const { workouts, today, addWorkout } = useAppData();
+  const { workouts, today, addWorkout, concept2 } = useAppData();
 
   return (
     <>
@@ -87,8 +98,16 @@ export default function WorkoutsPage() {
 
       <section className="card card-wide space-y-4 p-4 sm:p-6">
         <h2 className="text-lg font-bold">Log a workout</h2>
-        <WorkoutForm today={today} onSave={addWorkout} />
+        <WorkoutForm
+          today={today}
+          onSave={addWorkout}
+          offerConcept2={
+            !!concept2?.sending_allowed && !!concept2.weight_class
+          }
+        />
       </section>
+
+      <Concept2Card />
 
       <section className="space-y-4">
         <h2 className="text-lg font-bold">History</h2>
