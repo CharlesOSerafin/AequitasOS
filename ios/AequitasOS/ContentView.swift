@@ -7,7 +7,8 @@ struct ContentView: View {
     /// Only set when the address is changed in the app. Empty means built-in.
     @AppStorage("serverHost") private var savedHost = ""
     @State private var draftHost = ""
-    @State private var failed = false
+    @State private var ready = false
+    @State private var failure: String?
     @State private var attempt = 0
     @State private var pageColor = Color(uiColor: .systemBackground)
 
@@ -16,24 +17,28 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             pageColor.ignoresSafeArea()
-            if failed {
-                connectionHelp
+            if let failure {
+                connectionHelp(failure)
             } else if let url = URL(string: "http://\(host)") {
-                WebView(url: url, pageColor: $pageColor) {
+                WebView(url: url, pageColor: $pageColor, onReady: { ready = true }) { reason in
                     draftHost = host
-                    failed = true
+                    failure = reason
                 }
                 .id("\(host)-\(attempt)")
+                if !ready {
+                    ProgressView("Connecting to your Mac…")
+                }
             }
         }
     }
 
-    private var connectionHelp: some View {
+    private func connectionHelp(_ reason: String) -> some View {
         Form {
             Section {
                 Text("Can't reach your Mac").font(.title2.bold())
                 Text("Check that your Mac is awake, both devices are on your home Wi-Fi, and the backend and phone server are running.")
                 Text("Also check that Settings > Apps > AequitasOS > Local Network is on.")
+                Text(reason).font(.footnote).foregroundStyle(.secondary)
             }
             Section("Mac address") {
                 TextField("name.local:3002", text: $draftHost)
@@ -53,6 +58,7 @@ struct ContentView: View {
         guard URL(string: "http://\(entered)")?.host() != nil else { return }
         savedHost = entered == Self.builtInHost ? "" : entered
         attempt += 1
-        failed = false
+        ready = false
+        failure = nil
     }
 }
