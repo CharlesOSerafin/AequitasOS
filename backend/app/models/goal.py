@@ -18,6 +18,16 @@ class Goal(Base):
 
     unit = Column(String(50), nullable=False)
 
+    # "manual": current_value is entered by the user.
+    # "auto": current_value is calculated from the user's workouts.
+    tracking = Column(String(10), nullable=False, server_default="manual")
+
+    # Optional filter for auto tracking, e.g. only count "rowing" workouts.
+    workout_type = Column(String(50), nullable=True)
+
+    # Auto tracking counts workouts from this date. Falls back to created_at.
+    start_date = Column(DateTime(timezone=True), nullable=True)
+
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User")
