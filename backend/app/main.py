@@ -1,25 +1,30 @@
-from fastapi import FastAPI # type: ignore
-from sqlalchemy import text # type: ignore
-from app.db.session import engine
-from app.api.auth import router as auth_router
-from app.api.workouts import router as workouts_router
-from app.models.user import User
-from app.security.dependencies import get_current_user
-
-from fastapi import FastAPI, Depends # type: ignore
+from fastapi import Depends, FastAPI # type: ignore
 from fastapi.middleware.cors import CORSMiddleware # type: ignore
 from sqlalchemy import text # type: ignore
 
+from app.api.auth import router as auth_router
 from app.api.goals import router as goals_router
+from app.api.workouts import router as workouts_router
+from app.core.config import CORS_ORIGINS, ENABLE_API_DOCS
+from app.db.session import engine
+from app.models.user import User
+from app.security.dependencies import get_current_user
 
-app = FastAPI(title="Aequitas API")
+app = FastAPI(
+    title="Aequitas API",
+    docs_url="/docs" if ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if ENABLE_API_DOCS else None,
+)
 
+# The frontend sends the token in the Authorization header, not a cookie,
+# so credentialed CORS isn't needed.
 app.add_middleware(
     CORSMiddleware, # type: ignore
-    allow_origins=["http://localhost:3001", "http://127.0.0.1:3001"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 app.include_router(auth_router)
@@ -30,11 +35,11 @@ app.include_router(goals_router)
 def root():
     return {"message": "Aequitas API running"}
 
-@app.get("/db-test")
-def db_test():
+@app.get("/health")
+def health():
     with engine.connect() as connection:
-        result = connection.execute(text("SELECT 1"))
-        return {"database": "connected", "result": result.scalar()}
+        connection.execute(text("SELECT 1"))
+    return {"status": "ok", "database": "connected"}
 
 @app.get("/me")
 def read_current_user(current_user: User = Depends(get_current_user)): # type: ignore
