@@ -22,6 +22,10 @@ DATABASE_URL = os.getenv(
     "postgresql://aequitas:strongpassword@localhost:5432/aequitas"
 )
 
+# Some hosts hand out postgres:// URLs, which SQLAlchemy 2 doesn't accept.
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
+
 SECRET_KEY = _required(
     "SECRET_KEY",
     "Add it to backend/.env. Generate one with: "
@@ -58,6 +62,9 @@ CORS_ORIGINS = [
 
 if "*" in CORS_ORIGINS:
     raise RuntimeError("CORS_ORIGINS can't be *. List the frontend's origins.")
+
+# Limits on login and registration attempts. Only turn off for tests.
+RATE_LIMIT_ENABLED = os.getenv("RATE_LIMIT_ENABLED", "true").lower() == "true"
 
 # Turn off /docs, /redoc, and /openapi.json in production if you don't want
 # the API's shape public.

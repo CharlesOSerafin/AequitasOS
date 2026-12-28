@@ -38,6 +38,9 @@ def create_tables():
 @pytest.fixture(autouse=True)
 def clean_tables():
     yield
+    from app.security.rate_limit import ALL_LIMITERS
+    for limiter in ALL_LIMITERS:
+        limiter.reset()
     with engine.begin() as connection:
         for table in reversed(Base.metadata.sorted_tables):
             connection.execute(table.delete())
