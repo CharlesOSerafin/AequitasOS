@@ -6,7 +6,7 @@ import { TypeChart, WeeklyChart } from "@/components/Charts";
 import Figure from "@/components/Figure";
 import GoalProgress from "@/components/GoalProgress";
 import { formatDistance, fromMeters } from "@/lib/units";
-import { summarizeLoad, weeklyTotals, workoutLoad } from "@/lib/training";
+import { effortOf, summarizeLoad, weeklyTotals, workoutLoad } from "@/lib/training";
 
 export default function DashboardPage() {
   const { workouts, goals, today, preferences } = useAppData();
@@ -30,7 +30,7 @@ export default function DashboardPage() {
     (sum, workout) => sum + workoutLoad(workout),
     0
   );
-  const rpes = workouts.flatMap((workout) => workout.intensity_rpe || []);
+  const rpes = workouts.flatMap((workout) => effortOf(workout) ?? []);
   const averageRpe =
     rpes.length > 0 ? rpes.reduce((sum, rpe) => sum + rpe, 0) / rpes.length : 0;
 
@@ -164,9 +164,9 @@ export default function DashboardPage() {
 
       {workouts.length > 0 && (
         <p className="text-sm text-muted">
-          Load is minutes × RPE. Workouts without an RPE count as RPE 1. The
-          average week covers the last 28 days. This compares your own numbers
-          and isn&apos;t medical advice.
+          Load is minutes × RPE, typed or estimated. Workouts with neither count
+          as RPE 1. The average week covers the last 28 days. This compares your
+          own numbers and isn&apos;t medical advice.
         </p>
       )}
     </>

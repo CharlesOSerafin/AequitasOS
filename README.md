@@ -39,6 +39,13 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - The key can only read. Garmin lets it last up to a year, and the app tells you when it stops working. It's stored like the Concept2 token.
 - Strava isn't connected, because its [API policy](https://www.strava.com/legal/api_policy) doesn't allow keeping data for more than seven days or using it for analysis.
 
+**Effort estimates**
+- Fill in your birth year, weight, sex and fitness on the Settings page, and workouts without an RPE get an estimated one. New and synced workouts get theirs as they arrive.
+- An estimate asks how close a workout was to the best you could have done for that long. Your best comes from your other workouts within 180 days, or from what's typical for your profile if that's higher. Average heart rate counts too when Garmin or Concept2 has it.
+- Without pace or heart rate, it's a usual value for the type: 4 for rowing, running and biking (more past 90 minutes), 5 for lifting, 2 for recovery. A watch's guess at rowing distance isn't used.
+- Estimates are marked, they count toward training load and load goals, and they're worked out again when your workouts or profile change. An RPE you type is never replaced. Removing the profile removes the estimates.
+- They're rough guesses. `backend/app/effort.py` lists the formulas and which parts are judgment calls.
+
 **Settings**
 - Choose kilometers or miles, kilograms or pounds, rowing pace or watts, running pace or speed, and the day your week starts. Distances are always saved in meters, so switching changes no data.
 - Change your name, email, or password. A new password logs out your other devices.

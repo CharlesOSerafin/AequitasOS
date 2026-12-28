@@ -13,9 +13,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 
 import httpx # type: ignore
-from pydantic import BaseModel, Field, ValidationError # type: ignore
+from pydantic import BaseModel, Field, ValidationError, field_validator # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
+from app.effort import refresh_estimates, usable_heart_rate
 from app.models.concept2 import Concept2Result
 from app.models.garmin import GarminActivity, GarminConnection
 from app.models.user import User
@@ -69,6 +70,13 @@ class Activity(BaseModel):
     # Seconds, with pauses.
     elapsedDuration: Optional[float] = Field(default=None, ge=0)
     distance: Optional[float] = Field(default=None, ge=0, le=10_000_000)
+    averageHR: Optional[float] = None
+    maxHR: Optional[float] = None
+
+    @field_validator("averageHR", "maxHR", mode="before")
+    @classmethod
+    def ignore_unusable(cls, value):
+        return usable_heart_rate(value)
 
     @property
     def workout_type(self) -> Optional[str]:
@@ -237,13 +245,18 @@ def import_activities(db: Session, connection: GarminConnection, activities: Lis
     # One sync at a time per user. If Concept2 and Garmin both brought in the
     # same session at once, neither would see the other's copy.
     db.query(User.id).filter(User.id == user_id).with_for_update(key_share=True).one()
-    seen = {
-        activity_id for (activity_id,) in
-        db.query(GarminActivity.activity_id).filter(GarminActivity.user_id == user_id)
+    known = {
+        activity.activity_id: activity for activity in
+        db.query(GarminActivity).filter(GarminActivity.user_id == user_id)
     }
+    seen = set(known)
     changed = False
 
     for activity in sorted(activities, key=lambda a: a.started_at):
+        if activity.activityId in known:
+            # Activities from before the app kept heart rates.
+            known[activity.activityId].average_heart_rate = activity.averageHR
+            known[activity.activityId].max_heart_rate = activity.maxHR
         if activity.activityId in seen or activity.workout_type is None:
             continue
         if activity.started_at.date() < connection.start_date:
@@ -273,11 +286,13 @@ def import_activities(db: Session, connection: GarminConnection, activities: Lis
             ended_at=activity.ended_at,
             duration_minutes=activity.minutes,
             distance_meters=activity.meters,
+            average_heart_rate=activity.averageHR,
+            max_heart_rate=activity.maxHR,
         ))
         db.flush()
         changed = True
 
-    return changed
+    return refresh_estimates(db, user_id) or changed
 
 
 def sync(db: Session, connection: GarminConnection) -> bool:

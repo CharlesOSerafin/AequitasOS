@@ -16,11 +16,11 @@ router = APIRouter(prefix="/goals", tags=["goals"])
 
 
 # What each kind of auto-tracked goal adds up. Load is the same formula the
-# dashboard uses: duration x RPE (RPE defaults to 1).
+# dashboard uses: duration x RPE (the typed RPE, else the estimate, else 1).
 MEASURE = case(
     (Goal.goal_type == "distance", Workout.distance_meters),
     (Goal.goal_type == "time", Workout.duration_minutes),
-    (Goal.goal_type == "load", Workout.duration_minutes * func.coalesce(Workout.intensity_rpe, 1)),
+    (Goal.goal_type == "load", Workout.duration_minutes * func.coalesce(Workout.intensity_rpe, Workout.estimated_rpe, 1)),
 )
 
 

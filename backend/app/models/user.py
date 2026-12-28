@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Boolean # type: ignore
+from sqlalchemy import Column, Float, Integer, String, DateTime, Boolean # type: ignore
 from sqlalchemy.sql import func # type: ignore
 from app.db.session import Base
 
@@ -19,3 +19,10 @@ class User(Base):
     rowing_display = Column(String(10), nullable=False, server_default="pace")
     running_display = Column(String(10), nullable=False, server_default="pace")
     week_start = Column(String(10), nullable=False, server_default="monday")
+
+    # Used to estimate the RPE of workouts without one. Nothing is estimated
+    # until all four are set.
+    birth_year = Column(Integer, nullable=True)
+    sex = Column(String(10), nullable=True)
+    weight_kg = Column(Float, nullable=True)
+    fitness_level = Column(String(10), nullable=True)

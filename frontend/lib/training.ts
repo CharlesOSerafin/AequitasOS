@@ -6,6 +6,7 @@ export type TrainingEntry = {
   duration_minutes: number;
   distance_meters?: number | null;
   intensity_rpe?: number | null;
+  estimated_rpe?: number | null;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -35,9 +36,14 @@ export function formatDate(day: string): string {
   });
 }
 
+// The typed RPE, or else the estimated one. Null if there's neither.
+export function effortOf(workout: TrainingEntry): number | null {
+  return workout.intensity_rpe || workout.estimated_rpe || null;
+}
+
 // Duration x RPE. A workout with no RPE counts as RPE 1.
 export function workoutLoad(workout: TrainingEntry): number {
-  return workout.duration_minutes * (workout.intensity_rpe || 1);
+  return workout.duration_minutes * (effortOf(workout) ?? 1);
 }
 
 export type LoadSummary = {

@@ -35,7 +35,11 @@ class Workout(Base):
 
     distance_meters = Column(Float, nullable=True)
 
+    # What the user typed. The app never fills this in.
     intensity_rpe = Column(Float, nullable=True)
+
+    # The app's guess, only for workouts without an RPE. See app/effort.py.
+    estimated_rpe = Column(Float, nullable=True)
 
     notes = Column(String(1000), nullable=True)
 

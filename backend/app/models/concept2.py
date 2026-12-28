@@ -3,6 +3,7 @@ from sqlalchemy import ( # type: ignore
     Column,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -60,3 +61,10 @@ class Concept2Result(Base):
 
     # When the row ended, by the monitor's clock. Null if that isn't known.
     ended_at = Column(DateTime, nullable=True)
+
+    average_heart_rate = Column(Float, nullable=True)
+    max_heart_rate = Column(Float, nullable=True)
+
+    # Rest between pieces, which the time and distance leave out. Null if it
+    # wasn't an interval workout.
+    rest_minutes = Column(Float, nullable=True)

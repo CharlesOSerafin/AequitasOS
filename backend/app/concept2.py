@@ -10,10 +10,11 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 import httpx # type: ignore
-from pydantic import BaseModel, Field, ValidationError # type: ignore
+from pydantic import BaseModel, Field, ValidationError, field_validator # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
 from app.core.config import CONCEPT2_ALLOW_SENDING, CONCEPT2_URL
+from app.effort import refresh_estimates, usable_heart_rate
 from app.models.concept2 import Concept2Connection, Concept2Result
 from app.models.garmin import GarminActivity
 from app.models.user import User
@@ -60,6 +61,29 @@ class LogbookRow(BaseModel):
     # Tenths of a second.
     time: float = Field(gt=0, le=24 * 60 * 600)
     comments: Optional[str] = None
+    workout_type: Optional[str] = None
+    heart_rate: Optional[dict] = None
+    # Tenths of a second. Only on interval workouts.
+    rest_time: Optional[float] = Field(default=None, ge=0, le=24 * 60 * 600)
+
+    @field_validator("workout_type", "heart_rate", "rest_time", mode="wrap")
+    @classmethod
+    def ignore_unreadable(cls, value, handler):
+        """These only help the estimates, so a row is still worth having without them."""
+        try:
+            return handler(value)
+        except ValidationError:
+            return None
+
+    def heart_rate_of(self, name: str) -> Optional[float]:
+        return usable_heart_rate((self.heart_rate or {}).get(name))
+
+    @property
+    def rest_minutes(self) -> Optional[float]:
+        if self.rest_time:
+            return self.rest_time / 600
+        # Rest of unknown length is taken to be as long as the work.
+        return self.time / 600 if "Interval" in (self.workout_type or "") else None
 
 
 def open_client(token: str) -> httpx.Client:
@@ -179,6 +203,12 @@ def use_row_numbers(db: Session, workout: Workout, row: LogbookRow) -> None:
         workout.distance_meters = row.distance or None
 
 
+def use_effort_details(result: Concept2Result, row: LogbookRow) -> None:
+    result.average_heart_rate = row.heart_rate_of("average")
+    result.max_heart_rate = row.heart_rate_of("max")
+    result.rest_minutes = row.rest_minutes
+
+
 def import_rows(db: Session, connection: Concept2Connection, rows: List[LogbookRow]) -> bool:
     user_id = connection.user_id
     # One sync at a time per user. If Concept2 and Garmin both brought in the
@@ -194,6 +224,9 @@ def import_rows(db: Session, connection: Concept2Connection, rows: List[LogbookR
     for row in sorted(rows, key=lambda r: r.date):
         if row.id in results and results[row.id].ended_at is None:
             results[row.id].ended_at = row.date.replace(tzinfo=None)
+        if row.id in results:
+            # Rows from before the app kept these, or changed in Concept2.
+            use_effort_details(results[row.id], row)
         if row.id in seen or row.type not in WORKOUT_TYPES:
             continue
         if row.date.date() < connection.start_date:
@@ -216,16 +249,18 @@ def import_rows(db: Session, connection: Concept2Connection, rows: List[LogbookR
             )
             db.add(workout)
             db.flush()
-        db.add(Concept2Result(
+        result = Concept2Result(
             user_id=user_id,
             result_id=row.id,
             workout_id=workout.id,
             ended_at=row.date.replace(tzinfo=None),
-        ))
+        )
+        use_effort_details(result, row)
+        db.add(result)
         db.flush()
         changed = True
 
-    return changed
+    return refresh_estimates(db, user_id) or changed
 
 
 def can_send(workout) -> bool:

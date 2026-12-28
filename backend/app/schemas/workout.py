@@ -36,6 +36,7 @@ class WorkoutRead(BaseModel):
     duration_minutes: float
     distance_meters: Optional[float]
     intensity_rpe: Optional[float]
+    estimated_rpe: Optional[float]
     notes: Optional[str]
     workout_date: date
     concept2_status: Optional[str]

@@ -1,5 +1,5 @@
 from typing import Literal, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from pydantic import BaseModel, EmailStr, Field, field_validator # type: ignore
 
 class UserCreate(BaseModel):
@@ -27,6 +27,10 @@ class AccountRead(BaseModel):
     rowing_display: str
     running_display: str
     week_start: str
+    birth_year: Optional[int] = None
+    sex: Optional[str] = None
+    weight_kg: Optional[float] = None
+    fitness_level: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -41,11 +45,23 @@ class AccountUpdate(BaseModel):
     rowing_display: Literal["pace", "watts"] = "pace"
     running_display: Literal["pace", "speed"] = "pace"
     week_start: Literal["monday", "sunday"] = "monday"
+    # For estimating RPE. Null removes them, and the estimates with them.
+    birth_year: Optional[int] = Field(default=None, ge=1900)
+    sex: Optional[Literal["male", "female"]] = None
+    weight_kg: Optional[float] = Field(default=None, ge=25, le=350)
+    fitness_level: Optional[Literal["low", "average", "good", "excellent"]] = None
 
     @field_validator("first_name", "last_name", mode="before")
     @classmethod
     def strip_name(cls, value):
         return (value.strip() or None) if isinstance(value, str) else value
+
+    @field_validator("birth_year")
+    @classmethod
+    def check_birth_year(cls, value):
+        if value is not None and value > datetime.now(timezone.utc).year - 5:
+            raise ValueError("is too recent")
+        return value
 
 class PasswordConfirmation(BaseModel):
     current_password: str = Field(max_length=128)

@@ -7,7 +7,15 @@ export type Preferences = {
   week_start: "monday" | "sunday";
 };
 
-export type User = Preferences & {
+// What RPE estimates start from. All null until the user fills it in.
+export type EffortProfile = {
+  birth_year: number | null;
+  sex: "male" | "female" | null;
+  weight_kg: number | null;
+  fitness_level: "low" | "average" | "good" | "excellent" | null;
+};
+
+export type User = Preferences & EffortProfile & {
   email: string;
   first_name: string | null;
   last_name: string | null;
@@ -48,7 +56,10 @@ export type Workout = {
   workout_type: string;
   duration_minutes: number;
   distance_meters?: number | null;
+  // What the user typed.
   intensity_rpe?: number | null;
+  // The app's guess, only when nothing was typed.
+  estimated_rpe?: number | null;
   notes?: string | null;
   workout_date: string;
   concept2_status?: Concept2WorkoutStatus | null;
