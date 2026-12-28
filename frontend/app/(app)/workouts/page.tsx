@@ -83,8 +83,12 @@ function WorkoutRow({ workout }: { workout: Workout }) {
             <span className="text-sm font-semibold empty:hidden @2xl:w-24 @2xl:empty:inline">
               {speed && <span title={speed.label}>{speed.value}</span>}
             </span>
-            <span className="text-sm font-semibold empty:hidden @2xl:w-14 @2xl:empty:inline">
-              {workout.intensity_rpe ? `RPE ${workout.intensity_rpe}` : ""}
+            <span className="text-sm font-semibold empty:hidden @2xl:w-24 @2xl:empty:inline">
+              {workout.intensity_rpe
+                ? `RPE ${workout.intensity_rpe}`
+                : workout.estimated_rpe
+                  ? `Est. RPE ${workout.estimated_rpe}`
+                  : ""}
             </span>
           </p>
 

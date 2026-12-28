@@ -1,11 +1,14 @@
 from sqlalchemy import ( # type: ignore
     BigInteger,
+    Boolean,
     Column,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
+    false,
 )
 
 from app.db.session import Base
@@ -60,3 +63,9 @@ class Concept2Result(Base):
 
     # When the row ended, by the monitor's clock. Null if that isn't known.
     ended_at = Column(DateTime, nullable=True)
+
+    average_heart_rate = Column(Float, nullable=True)
+    max_heart_rate = Column(Float, nullable=True)
+
+    # Whether it had rest between pieces. Its time and distance leave out rest.
+    is_interval = Column(Boolean, nullable=False, default=False, server_default=false())

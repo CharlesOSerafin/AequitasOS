@@ -1,6 +1,7 @@
 import type {
   Concept2Status,
   GarminStatus,
+  EffortProfile,
   Goal,
   GoalChanges,
   GoalInput,
@@ -91,7 +92,9 @@ export function getCurrentUser() {
 }
 
 export function updateAccount(
-  data: Partial<Preferences & { first_name: string; last_name: string }>
+  data: Partial<
+    Preferences & EffortProfile & { first_name: string; last_name: string }
+  >
 ) {
   return request<User>("PATCH", "/me", "Couldn't save the change", data);
 }

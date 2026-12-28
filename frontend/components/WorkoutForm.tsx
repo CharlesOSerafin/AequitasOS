@@ -134,8 +134,12 @@ export default function WorkoutForm({
           min="1"
           max="10"
           step="any"
-          placeholder="Optional"
           value={rpe}
+          placeholder={
+            workout?.estimated_rpe
+              ? `Est. ${workout.estimated_rpe}`
+              : "Optional"
+          }
           onChange={(e) => setRpe(e.target.value)}
         />
       </label>

@@ -10,6 +10,7 @@ from app.api.auth import find_by_email
 from app.api.goals import get_goals
 from app.api.workouts import get_workouts
 from app.db.session import get_db
+from app.effort import refresh_estimates
 from app.models.goal import Goal
 from app.models.user import User
 from app.models.workout import Workout
@@ -56,6 +57,8 @@ def update_account(
 ):
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(current_user, field, value)
+    if data.model_fields_set & {"birth_year", "sex", "weight_kg", "fitness_level"}:
+        refresh_estimates(db, current_user.id)
     db.commit()
     return current_user
 

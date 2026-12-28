@@ -27,6 +27,7 @@ import {
   logoutUser,
   syncConcept2,
   syncGarmin,
+  updateAccount,
   updateConcept2,
   updateGoal,
   updateWorkout,
@@ -35,6 +36,7 @@ import { toDateString } from "@/lib/training";
 import { DEFAULT_PREFERENCES } from "@/lib/units";
 import type {
   Concept2Status,
+  EffortProfile,
   GarminStatus,
   Goal,
   GoalChanges,
@@ -75,6 +77,7 @@ type AppData = {
   disconnectFromGarmin: () => Promise<boolean>;
   // Takes in the account as saved by the settings page.
   updateUser: (user: User) => void;
+  saveEffortProfile: (profile: EffortProfile) => Promise<boolean>;
   logout: () => void;
 };
 
@@ -265,12 +268,18 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // Auto-tracked goals change whenever workouts change, so reload them.
-  async function refreshGoals() {
+  // One change can move auto-tracked goals and the estimated RPE of other
+  // workouts, so reload both.
+  async function refresh() {
     try {
-      setGoals(await getGoals());
+      const [newWorkouts, newGoals] = await Promise.all([
+        getWorkouts(),
+        getGoals(),
+      ]);
+      setWorkouts(newWorkouts);
+      setGoals(newGoals);
     } catch {
-      // Keep the goals already on screen.
+      // Keep what's already on screen.
     }
   }
 
@@ -288,7 +297,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       run(async () => {
         const created = await createWorkout(data);
         setWorkouts((current) => sortWorkouts([created, ...current]));
-        await refreshGoals();
+        await refresh();
       }),
 
     editWorkout: (id, data) =>
@@ -297,14 +306,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         setWorkouts((current) =>
           sortWorkouts(current.map((w) => (w.id === id ? updated : w)))
         );
-        await refreshGoals();
+        await refresh();
       }),
 
     removeWorkout: (id) =>
       run(async () => {
         await deleteWorkout(id);
         setWorkouts((current) => current.filter((w) => w.id !== id));
-        await refreshGoals();
+        await refresh();
       }),
 
     addGoal: (data) =>
@@ -367,6 +376,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       }),
 
     updateUser: setUser,
+
+    saveEffortProfile: (profile) =>
+      run(async () => {
+        setUser(await updateAccount(profile));
+        await refresh();
+      }),
 
     logout: async () => {
       const done = await run(async () => {

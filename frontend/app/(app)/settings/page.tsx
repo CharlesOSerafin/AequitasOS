@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { errorMessage, isLoggedOut, useAppData } from "@/components/AppData";
 import Concept2Card from "@/components/Concept2Card";
+import EffortSection from "@/components/EffortSection";
 import GarminCard from "@/components/GarminCard";
 import {
   changeEmail,
@@ -543,6 +544,7 @@ export default function SettingsPage() {
         <div className="min-w-0 space-y-4">
           <ProfileSection />
           <PreferencesSection />
+          <EffortSection />
         </div>
 
         <div className="min-w-0 space-y-4">

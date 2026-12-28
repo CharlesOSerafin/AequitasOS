@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session # type: ignore
 
 from app.concept2 import can_send
 from app.db.session import get_db
+from app.effort import refresh_estimates
 from app.models.user import User
 from app.models.workout import Workout
 from app.schemas.common import RowId
@@ -34,6 +35,7 @@ def create_workout(
         workout.concept2_status = "queued"
 
     db.add(workout)
+    refresh_estimates(db, current_user.id)
     db.commit()
     db.refresh(workout)
 
@@ -78,6 +80,7 @@ def update_workout(
     if workout.concept2_status == "queued" and not can_send(workout):
         workout.concept2_status = None
 
+    refresh_estimates(db, current_user.id)
     db.commit()
     db.refresh(workout)
 
@@ -101,6 +104,7 @@ def delete_workout(
         )
 
     db.delete(workout)
+    refresh_estimates(db, current_user.id)
     db.commit()
 
     return {"message": "Workout deleted"}

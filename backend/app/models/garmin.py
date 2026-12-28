@@ -63,3 +63,6 @@ class GarminActivity(Base):
     # What Garmin reported, to tell whether the user has edited the workout.
     duration_minutes = Column(Float, nullable=False)
     distance_meters = Column(Float, nullable=True)
+
+    average_heart_rate = Column(Float, nullable=True)
+    max_heart_rate = Column(Float, nullable=True)
