@@ -12,17 +12,21 @@ import { useRouter } from "next/navigation";
 import {
   ApiError,
   connectConcept2,
+  connectGarmin,
   createGoal,
   createWorkout,
   deleteGoal,
   deleteWorkout,
   disconnectConcept2,
+  disconnectGarmin,
   getConcept2,
   getCurrentUser,
+  getGarmin,
   getGoals,
   getWorkouts,
   logoutUser,
   syncConcept2,
+  syncGarmin,
   updateConcept2,
   updateGoal,
   updateWorkout,
@@ -30,6 +34,7 @@ import {
 import { toDateString } from "@/lib/training";
 import type {
   Concept2Status,
+  GarminStatus,
   Goal,
   GoalChanges,
   GoalInput,
@@ -60,12 +65,17 @@ type AppData = {
   setWeightClass: (weightClass: "H" | "L" | null) => Promise<boolean>;
   syncNow: () => Promise<boolean>;
   disconnectFromConcept2: () => Promise<boolean>;
+  // Null until it's known whether Garmin is connected.
+  garmin: GarminStatus | null;
+  connectToGarmin: (apiKey: string, startDate: string) => Promise<boolean>;
+  syncGarminNow: () => Promise<boolean>;
+  disconnectFromGarmin: () => Promise<boolean>;
   // Takes in the account as saved by the settings page.
   updateUser: (user: User) => void;
   logout: () => void;
 };
 
-// How often to look for new Concept2 rows while the app is open.
+// How often to look for new workouts elsewhere while the app is open.
 const SYNC_EVERY_MS = 5 * 60 * 1000;
 
 const AppDataContext = createContext<AppData | null>(null);
@@ -106,12 +116,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [concept2, setConcept2] = useState<Concept2Status | null>(null);
+  const [garmin, setGarmin] = useState<GarminStatus | null>(null);
   const lastSync = useRef(0);
 
-  // Take in the result of a sync, and reload what it changed.
-  const applySync = useCallback(async (status: Concept2Status) => {
+  // Reload what a sync changed.
+  const reloadAfterSync = useCallback(async (status: { changed: boolean }) => {
     lastSync.current = Date.now();
-    setConcept2(status);
     if (status.changed) {
       const [newWorkouts, newGoals] = await Promise.all([
         getWorkouts(),
@@ -121,6 +131,22 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       setGoals(newGoals);
     }
   }, []);
+
+  const applyConcept2 = useCallback(
+    async (status: Concept2Status) => {
+      setConcept2(status);
+      await reloadAfterSync(status);
+    },
+    [reloadAfterSync]
+  );
+
+  const applyGarmin = useCallback(
+    async (status: GarminStatus) => {
+      setGarmin(status);
+      await reloadAfterSync(status);
+    },
+    [reloadAfterSync]
+  );
 
   useEffect(() => {
     async function load() {
@@ -159,10 +185,17 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
       setLoading(false);
 
-      try {
-        setConcept2(await getConcept2());
-      } catch {
-        // The Concept2 section stays hidden. Everything else still works.
+      // If one of these fails, its section stays hidden. Everything else
+      // still works.
+      const [concept2Result, garminResult] = await Promise.allSettled([
+        getConcept2(),
+        getGarmin(),
+      ]);
+      if (concept2Result.status === "fulfilled") {
+        setConcept2(concept2Result.value);
+      }
+      if (garminResult.status === "fulfilled") {
+        setGarmin(garminResult.value);
       }
     }
 
@@ -176,18 +209,28 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("focus", update);
   }, []);
 
-  // Look for new Concept2 rows when the app opens, when it comes back into
-  // view, and every few minutes while it's open. Problems show in the Concept2
-  // section, so a sync nobody asked for never interrupts.
-  const connected = concept2?.connected ?? false;
+  // Look for new Concept2 rows and Garmin workouts when the app opens, when it
+  // comes back into view, and every few minutes while it's open. Problems show
+  // in each one's section, so a sync nobody asked for never interrupts.
+  const concept2Connected = concept2?.connected ?? false;
+  const garminConnected = garmin?.connected ?? false;
   useEffect(() => {
-    if (!connected) return;
+    if (!concept2Connected && !garminConnected) return;
+
+    const syncAll = async () => {
+      if (concept2Connected) {
+        await syncConcept2().then(applyConcept2).catch(() => {});
+      }
+      if (garminConnected) {
+        await syncGarmin().then(applyGarmin).catch(() => {});
+      }
+    };
 
     const check = () => {
       const waited = Date.now() - lastSync.current;
       if (document.visibilityState !== "visible" || waited < 60 * 1000) return;
       lastSync.current = Date.now();
-      syncConcept2().then(applySync).catch(() => {});
+      syncAll();
     };
 
     check();
@@ -199,7 +242,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
     };
-  }, [connected, applySync]);
+  }, [concept2Connected, garminConnected, applyConcept2, applyGarmin]);
 
   // Runs an API call. Shows errors on the page and sends the user to login
   // only if they're no longer logged in.
@@ -282,7 +325,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
     connectToConcept2: (token, startDate) =>
       run(async () => {
-        await applySync(await connectConcept2({ token, start_date: startDate }));
+        await applyConcept2(await connectConcept2({ token, start_date: startDate }));
       }),
 
     setWeightClass: (weightClass) =>
@@ -292,12 +335,31 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
     syncNow: () =>
       run(async () => {
-        await applySync(await syncConcept2());
+        await applyConcept2(await syncConcept2());
       }),
 
     disconnectFromConcept2: () =>
       run(async () => {
         setConcept2(await disconnectConcept2());
+      }),
+
+    garmin,
+
+    connectToGarmin: (apiKey, startDate) =>
+      run(async () => {
+        await applyGarmin(
+          await connectGarmin({ api_key: apiKey, start_date: startDate })
+        );
+      }),
+
+    syncGarminNow: () =>
+      run(async () => {
+        await applyGarmin(await syncGarmin());
+      }),
+
+    disconnectFromGarmin: () =>
+      run(async () => {
+        setGarmin(await disconnectGarmin());
       }),
 
     updateUser: setUser,
