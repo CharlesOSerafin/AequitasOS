@@ -1,6 +1,5 @@
 from sqlalchemy import ( # type: ignore
     BigInteger,
-    Boolean,
     Column,
     Date,
     DateTime,
@@ -8,7 +7,6 @@ from sqlalchemy import ( # type: ignore
     ForeignKey,
     Integer,
     String,
-    false,
 )
 
 from app.db.session import Base
@@ -67,5 +65,6 @@ class Concept2Result(Base):
     average_heart_rate = Column(Float, nullable=True)
     max_heart_rate = Column(Float, nullable=True)
 
-    # Whether it had rest between pieces. Its time and distance leave out rest.
-    is_interval = Column(Boolean, nullable=False, default=False, server_default=false())
+    # Rest between pieces, which the time and distance leave out. Null if it
+    # wasn't an interval workout.
+    rest_minutes = Column(Float, nullable=True)

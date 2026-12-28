@@ -63,8 +63,10 @@ class LogbookRow(BaseModel):
     comments: Optional[str] = None
     workout_type: Optional[str] = None
     heart_rate: Optional[dict] = None
+    # Tenths of a second. Only on interval workouts.
+    rest_time: Optional[float] = Field(default=None, ge=0, le=24 * 60 * 600)
 
-    @field_validator("workout_type", "heart_rate", mode="wrap")
+    @field_validator("workout_type", "heart_rate", "rest_time", mode="wrap")
     @classmethod
     def ignore_unreadable(cls, value, handler):
         """These only help the estimates, so a row is still worth having without them."""
@@ -77,8 +79,11 @@ class LogbookRow(BaseModel):
         return usable_heart_rate((self.heart_rate or {}).get(name))
 
     @property
-    def is_interval(self) -> bool:
-        return "Interval" in (self.workout_type or "")
+    def rest_minutes(self) -> Optional[float]:
+        if self.rest_time:
+            return self.rest_time / 600
+        # Rest of unknown length is taken to be as long as the work.
+        return self.time / 600 if "Interval" in (self.workout_type or "") else None
 
 
 def open_client(token: str) -> httpx.Client:
@@ -201,7 +206,7 @@ def use_row_numbers(db: Session, workout: Workout, row: LogbookRow) -> None:
 def use_effort_details(result: Concept2Result, row: LogbookRow) -> None:
     result.average_heart_rate = row.heart_rate_of("average")
     result.max_heart_rate = row.heart_rate_of("max")
-    result.is_interval = row.is_interval
+    result.rest_minutes = row.rest_minutes
 
 
 def import_rows(db: Session, connection: Concept2Connection, rows: List[LogbookRow]) -> bool:

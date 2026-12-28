@@ -117,6 +117,22 @@ def test_synced_workouts_use_heart_rate(client, alice, profile, watch):
     assert easy < 3 and hard > 6
 
 
+def test_long_workouts_at_a_high_heart_rate_are_hard(client, alice, profile, watch):
+    for id, minutes in ((1, 30), (2, 150)):
+        watch.add(id, ago=id, minutes=minutes, distance=None)
+        watch.activities[-1]["averageHR"] = 150
+    connect_garmin(client, alice)
+    short, long = (w["estimated_rpe"] for w in workouts(client, alice))
+    assert short + 1.5 <= long and long >= 5
+
+
+def test_heart_rate_counts_more_than_pace(client, alice, profile, watch):
+    watch.add(1, minutes=40, distance=4000)  # Slow, such as up a hill.
+    watch.activities[0]["averageHR"] = 170
+    connect_garmin(client, alice)
+    assert list(estimates(client, alice).values())[0] >= 4.5
+
+
 def test_heart_rates_are_filled_in_for_workouts_already_here(client, alice, profile, watch):
     watch.add(1, minutes=60, distance=None)
     connect_garmin(client, alice)
@@ -150,12 +166,16 @@ def test_a_watch_guess_at_rowing_distance_is_not_used(client, alice, profile, wa
 
 
 def test_intervals_are_judged_with_their_rest(client, alice, profile, logbook):
-    logbook.add(1, ago=1, distance=4000, minutes=16)
-    logbook.add(2, ago=2, distance=4000, minutes=16)
-    logbook.rows[0]["workout_type"] = "FixedDistanceInterval"
+    for id in (1, 2, 3, 4):
+        logbook.add(id, ago=id, distance=4000, minutes=16)
+    for row, rest in zip(logbook.rows, (30, 2, None)):
+        row["workout_type"] = "FixedDistanceInterval"
+        row["rest_time"] = rest and rest * 600
     connect_concept2(client, alice)
-    intervals, straight = (w["estimated_rpe"] for w in workouts(client, alice))
-    assert intervals < straight
+    long_rest, short_rest, unknown_rest, straight = (
+        w["estimated_rpe"] for w in workouts(client, alice)
+    )
+    assert long_rest < unknown_rest < short_rest <= straight
     assert sync_concept2(client, alice)["changed"] is False
 
 

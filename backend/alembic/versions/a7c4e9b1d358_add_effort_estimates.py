@@ -30,7 +30,7 @@ def upgrade() -> None:
     for table in HEART_RATE_TABLES:
         op.add_column(table, sa.Column('average_heart_rate', sa.Float(), nullable=True))
         op.add_column(table, sa.Column('max_heart_rate', sa.Float(), nullable=True))
-    op.add_column('concept2_results', sa.Column('is_interval', sa.Boolean(), server_default=sa.false(), nullable=False))
+    op.add_column('concept2_results', sa.Column('rest_minutes', sa.Float(), nullable=True))
 
     # Makes the next sync read everything again, to fill in the heart rates of
     # workouts that are already here. It doesn't add or change workouts.
@@ -40,7 +40,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.drop_column('concept2_results', 'is_interval')
+    op.drop_column('concept2_results', 'rest_minutes')
     for table in HEART_RATE_TABLES:
         op.drop_column(table, 'max_heart_rate')
         op.drop_column(table, 'average_heart_rate')

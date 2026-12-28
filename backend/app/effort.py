@@ -17,7 +17,8 @@ Sources:
 - Biking: the ACSM leg cycling equation
 - Best over other durations: Riegel's formula
 - Maximum heart rate: Tanaka's formula, 208 - 0.7 x age
-- Heart rate to RPE: the Olympiatoppen scale, https://olt-skala.nif.no
+- Heart rate to RPE: roughly the American College of Sports Medicine's
+  intensity table, moved from the 6 to 20 scale to this one
 The step from share of best to RPE, and the usual values, are judgment calls.
 """
 from bisect import bisect_left, bisect_right
@@ -66,10 +67,6 @@ BEST_MINUTES = (6, 150)
 # Fitness changes, so only workouts this near in time are compared.
 BEST_WINDOW = timedelta(days=180)
 
-# Rest makes a faster pace possible. Intervals are treated as if the work had
-# been half as long without rest.
-INTERVAL_SHARE = 0.5
-
 # From share of the best possible output to RPE. The top isn't 10, because
 # the best on record may not have been all-out.
 OUTPUT_CURVE = (
@@ -77,10 +74,15 @@ OUTPUT_CURVE = (
 )
 
 # From share of maximum heart rate to RPE.
-HEART_RATE_CURVE = ((0.5, 1), (0.72, 2), (0.82, 3), (0.87, 5), (0.92, 7), (1, 10))
+HEART_RATE_CURVE = ((0.5, 1), (0.6, 1.5), (0.7, 2.5), (0.77, 3.5), (0.86, 5.5), (0.95, 8), (1, 10))
 
-# A recorded maximum further above the expected one is more likely a mistake.
-MAX_HEART_RATE_SLACK = 15
+# People differ from the expected maximum by about 10 beats either way. A
+# recorded maximum this far above it is more likely a mistake.
+MAX_HEART_RATE_SLACK = 25
+
+# Hills, wind and stops slow a workout down without making it easier, so heart
+# rate counts for more than pace.
+HEART_RATE_WEIGHT = 2
 
 LIFTING_RPE = 5
 RECOVERY_RPE = 2
@@ -91,7 +93,7 @@ class Entry(NamedTuple):
     workout: Workout
     average_heart_rate: Optional[float]
     max_heart_rate: Optional[float]
-    is_interval: bool
+    rest_minutes: Optional[float]
 
 
 def usable_heart_rate(value) -> Optional[float]:
@@ -179,8 +181,8 @@ def _heart_rate_rpe(entry: Entry, max_heart_rate: float) -> Optional[float]:
         return None
     rpe = _interpolate(HEART_RATE_CURVE, entry.average_heart_rate / max_heart_rate)
     # The same heart rate feels harder the longer it lasts.
-    longer = 0.5 * log2(entry.workout.duration_minutes / 60)
-    return rpe + min(max(longer, -1), 1)
+    longer = log2(entry.workout.duration_minutes / 60)
+    return rpe + min(max(longer, -0.5), 2)
 
 
 def estimate(user: User, entries: list[Entry]) -> dict[int, Optional[float]]:
@@ -196,7 +198,7 @@ def estimate(user: User, entries: list[Entry]) -> dict[int, Optional[float]]:
             minutes = entry.workout.duration_minutes
             if (
                 entry.workout.workout_type != kind
-                or entry.is_interval
+                or entry.rest_minutes
                 or not BEST_MINUTES[0] <= minutes <= BEST_MINUTES[1]
             ):
                 continue
@@ -225,7 +227,9 @@ def estimate(user: User, entries: list[Entry]) -> dict[int, Optional[float]]:
             ]
             vo2max = age_group[min(max(age // 10 - 2, 0), 5)]
             best = max([expected_best(kind, vo2max, user), *nearby])
-            effective = minutes * (INTERVAL_SHARE if entry.is_interval else 1)
+            # Rest makes a faster pace possible. The more there was, the shorter
+            # the work counts as.
+            effective = minutes * minutes / (minutes + (entry.rest_minutes or 0))
             signals.append(_interpolate(OUTPUT_CURVE, _at_reference(kind, done, effective) / best))
 
         expected_max = 208 - 0.7 * age
@@ -233,9 +237,10 @@ def estimate(user: User, entries: list[Entry]) -> dict[int, Optional[float]]:
             expected_max,
             *(m for m in recorded_max if m <= expected_max + MAX_HEART_RATE_SLACK),
         ])
-        signals.append(_heart_rate_rpe(entry, max_heart_rate))
+        from_heart_rate = _heart_rate_rpe(entry, max_heart_rate)
+        if from_heart_rate is not None:
+            signals += [from_heart_rate] * HEART_RATE_WEIGHT
 
-        signals = [s for s in signals if s is not None]
         rpe = sum(signals) / len(signals) if signals else _usual_rpe(kind, minutes)
         # To the nearest half. Anything finer would look more certain than it is.
         estimates[workout.id] = rpe and min(max(round(rpe * 2) / 2, 1), 10)
@@ -265,7 +270,7 @@ def refresh_estimates(db: Session, user_id: int) -> bool:
             workout,
             monitor.average_heart_rate if monitor else None,
             monitor.max_heart_rate if monitor else None,
-            bool(result and result.is_interval),
+            result.rest_minutes if result else None,
         )
 
     estimates = estimate(user, list(entries.values())) if has_profile(user) else {}
