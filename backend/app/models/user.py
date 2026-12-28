@@ -26,3 +26,9 @@ class User(Base):
     sex = Column(String(10), nullable=True)
     weight_kg = Column(Float, nullable=True)
     fitness_level = Column(String(10), nullable=True)
+
+    # Optional, and make the estimates better. What the user typed wins over
+    # what Garmin says.
+    max_heart_rate = Column(Float, nullable=True)
+    resting_heart_rate = Column(Float, nullable=True)
+    garmin_resting_heart_rate = Column(Float, nullable=True)

@@ -55,10 +55,10 @@ export default function SettingsMenu() {
           current={pathname === "/settings/preferences"}
         />
         <LinkRow
-          href="/settings/effort"
-          title="Effort estimates"
-          detail={user?.fitness_level ? "On" : "Off"}
-          current={pathname === "/settings/effort"}
+          href="/settings/background"
+          title="Background"
+          detail={user?.fitness_level ? "" : "Not filled in"}
+          current={pathname === "/settings/background"}
         />
         <LinkRow
           href="/settings/connected-apps"

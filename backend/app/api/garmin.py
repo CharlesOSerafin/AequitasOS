@@ -54,12 +54,15 @@ def connect(
     try:
         with garmin.open_client() as client:
             activities = garmin.fetch_activities(client, connection)
+            resting_heart_rate = garmin.fetch_resting_heart_rate(client, connection)
     except garmin.GarminError as error:
         db.rollback()
         # Not a 401, which would mean the user's own login had ended.
         raise HTTPException(400, str(error))
 
-    changed = garmin.import_activities(db, connection, activities)
+    changed = garmin.import_activities(
+        db, connection, activities, resting_heart_rate
+    )
     connection.last_synced_at = started
     connection.last_error = None
     db.commit()

@@ -1,6 +1,8 @@
 """Estimated RPE, for a made-up person."""
+import httpx
 import pytest
 
+from app import garmin
 from app.db.session import SessionLocal
 from app.models.garmin import GarminActivity
 from tests.test_concept2 import connect as connect_concept2
@@ -196,7 +198,200 @@ def test_one_users_workouts_do_not_affect_another(client, alice, bob, profile):
 
 
 @pytest.mark.parametrize("bad", [
+    {"max_heart_rate": 250}, {"max_heart_rate": 110}, {"resting_heart_rate": 115}, {"resting_heart_rate": 0},
     {"birth_year": 2200}, {"sex": "x"}, {"weight_kg": 0}, {"fitness_level": "superb"},
 ])
 def test_bad_profile_values_are_refused(client, alice, bad):
     assert client.patch("/me", json=bad, headers=alice).status_code == 422
+
+
+# Heart rates
+
+def heart_rate_run(client, headers, watch, average=150, highest=None):
+    """The estimate of an hour with only a heart rate."""
+    watch.add(1, minutes=60, distance=None)
+    watch.activities[0].update(averageHR=average, maxHR=highest)
+    connect_garmin(client, headers)
+
+
+def only_estimate(client, headers):
+    [found] = estimates(client, headers).values()
+    return found
+
+
+def used(client, headers):
+    res = client.get("/me/heart-rates", headers=headers)
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def test_a_typed_maximum_is_used(client, alice, profile, watch):
+    heart_rate_run(client, alice, watch, highest=190)
+    assert used(client, alice)["max_from"] == "recorded"
+    usual = only_estimate(client, alice)
+    save_profile(client, alice, max_heart_rate=165)
+    assert only_estimate(client, alice) > usual
+    save_profile(client, alice, max_heart_rate=210)
+    assert only_estimate(client, alice) < usual
+    assert (used(client, alice)["max"], used(client, alice)["max_from"]) == (210, "typed")
+    save_profile(client, alice, max_heart_rate=None)
+    assert only_estimate(client, alice) == usual
+
+
+def test_the_same_heart_rate_is_harder_with_a_lower_resting_one(client, alice, profile, watch):
+    heart_rate_run(client, alice, watch)
+    usual = only_estimate(client, alice)
+    save_profile(client, alice, resting_heart_rate=65)
+    assert only_estimate(client, alice) == usual
+    save_profile(client, alice, resting_heart_rate=40)
+    assert only_estimate(client, alice) > usual
+    save_profile(client, alice, resting_heart_rate=90)
+    assert only_estimate(client, alice) < usual
+
+
+def test_a_heart_rate_below_the_resting_one_is_as_easy_as_it_gets(client, alice, profile, watch):
+    heart_rate_run(client, alice, watch, average=60)
+    save_profile(client, alice, resting_heart_rate=100)
+    assert only_estimate(client, alice) == 1
+
+
+def test_where_heart_rates_come_from(client, alice):
+    assert used(client, alice) == {"max": None, "max_from": None, "resting": None, "resting_from": None}
+    save_profile(client, alice, birth_year=1990)
+    assert used(client, alice)["max_from"] == "age"
+
+
+def test_garmin_fills_in_the_resting_heart_rate(client, alice, bob, profile, watch):
+    watch.heart_rate = httpx.Response(200, json={"restingHeartRate": 48})
+    heart_rate_run(client, alice, watch)
+    assert (used(client, alice)["resting"], used(client, alice)["resting_from"]) == (48, "garmin")
+    assert used(client, bob)["resting"] is None
+
+    save_profile(client, alice, resting_heart_rate=52)
+    assert (used(client, alice)["resting"], used(client, alice)["resting_from"]) == (52, "typed")
+
+
+def test_a_new_resting_heart_rate_updates_estimates(client, alice, profile, watch):
+    heart_rate_run(client, alice, watch)
+    usual = only_estimate(client, alice)
+    garmin._resting_checked.clear()
+    watch.heart_rate = httpx.Response(200, json={
+        "restingHeartRate": 65, "lastSevenDaysAvgRestingHeartRate": 40,
+    })
+    assert sync_garmin(client, alice)["changed"] is True
+    assert only_estimate(client, alice) > usual
+
+
+@pytest.mark.parametrize("answer", [
+    httpx.Response(500), httpx.Response(403), httpx.Response(429), httpx.Response(200, text="?"),
+    httpx.Response(200, json=[]), httpx.Response(200, json={"restingHeartRate": None}),
+    httpx.Response(200, json={"restingHeartRate": 0}), httpx.Response(200, json={"restingHeartRate": 170}),
+])
+def test_no_resting_heart_rate_does_not_stop_a_sync(client, alice, profile, watch, answer):
+    watch.heart_rate = answer
+    heart_rate_run(client, alice, watch)
+    status = sync_garmin(client, alice)
+    assert status["error"] is None and len(workouts(client, alice)) == 1
+    assert used(client, alice)["resting"] is None
+
+
+def test_the_resting_heart_rate_is_not_read_on_every_sync(client, alice, watch):
+    connect_garmin(client, alice)
+    sync_garmin(client, alice)
+    asked = [r for r in watch.requests if r.url.path == garmin.HEART_RATE_PATH]
+    assert len(asked) == 1
+
+
+def test_pace_counts_more_than_heart_rate_in_intervals(client, alice, profile, logbook):
+    for id, rest in ((1, 8), (2, None)):
+        logbook.add(id, ago=id, distance=4000, minutes=16)
+        logbook.rows[-1].update(rest_time=rest and rest * 600, heart_rate={"average": 115})
+    connect_concept2(client, alice)
+    intervals, steady = (w["estimated_rpe"] for w in workouts(client, alice))
+    # The same low heart rate, and an easier pace for the rest there was.
+    assert intervals > steady
+
+
+# Lifting
+
+def lift(client, headers, weight, ago=0, reps=5, sets=3, exercise="Squat", extra=()):
+    return log(client, headers, workout_type="lifting", duration_minutes=60, distance_meters=None,
+               workout_date=day(ago),
+               sets=[{"exercise": exercise, "reps": reps, "weight_kg": weight}] * sets + list(extra))
+
+
+def test_lifting_near_your_best_is_harder(client, alice, profile):
+    heavy = lift(client, alice, 100, ago=20)["id"]
+    lift(client, alice, 80, ago=10)
+    light = lift(client, alice, 60, ago=5, exercise="squat")["id"]
+    found = {w["id"]: w for w in workouts(client, alice)}
+    assert found[heavy]["estimated_rpe"] == 8 and found[light]["estimated_rpe"] < 4
+    assert found[heavy]["estimated_from"] == "sets"
+
+
+def test_warm_up_sets_do_not_make_lifting_look_easy(client, alice, profile):
+    for ago in (20, 10):
+        lift(client, alice, 100, ago=ago)
+    warm_up = [{"exercise": "Squat", "reps": 5, "weight_kg": 40}] * 3
+    assert lift(client, alice, 100, extra=warm_up)["estimated_rpe"] == 8
+
+
+@pytest.mark.parametrize("changes", [
+    {"exercise": "Deadlift"},  # Never done before.
+    {"weight": None},  # Body weight only.
+    {"reps": 20},
+    {"extra": [{"exercise": "Plank", "reps": 1, "weight_kg": None}] * 4},
+])
+def test_lifting_that_cannot_be_judged_gets_the_usual_value(client, alice, profile, changes):
+    for ago in (300, 20, 10):  # The first is too long ago to count.
+        lift(client, alice, 100, ago=ago)
+    workout = lift(client, alice, **{"weight": 100, **changes})
+    assert (workout["estimated_rpe"], workout["estimated_from"]) == (5, "usual")
+
+
+# Where estimates come from, and answers about them
+
+def test_estimates_say_what_they_rest_on(client, alice, profile, watch):
+    assert run(client, alice, 25)["estimated_from"] == "pace"
+    assert log(client, alice, workout_type="rowing", distance_meters=None)["estimated_from"] == "usual"
+    assert run(client, alice, 25, intensity_rpe=4)["estimated_from"] is None
+    watch.add(1, ago=5, distance=5000)
+    watch.add(2, ago=6, distance=None)
+    for activity in watch.activities:
+        activity["averageHR"] = 150
+    connect_garmin(client, alice)
+    assert [w["estimated_from"] for w in workouts(client, alice)][-2:] == ["pace_heart_rate", "heart_rate"]
+
+
+def answer(client, headers, workout, value, status=200):
+    res = client.put(f"/workouts/{workout['id']}/estimate-answer", json={"answer": value}, headers=headers)
+    assert res.status_code == status, res.text
+    return res.json()
+
+
+def test_answers_move_the_estimate(client, alice, profile):
+    workout = run(client, alice, 30)
+    usual = workout["estimated_rpe"]
+    assert answer(client, alice, workout, "harder")["estimated_rpe"] == usual + 1
+    # Answering again starts from the app's own estimate.
+    assert answer(client, alice, workout, "harder")["estimated_rpe"] == usual + 1
+    assert answer(client, alice, workout, "easier")["estimated_rpe"] == usual - 1
+    assert answer(client, alice, workout, "right")["estimated_rpe"] == usual
+    assert answer(client, alice, workout, None)["estimate_answer"] is None
+
+
+def test_an_answer_stays_with_its_estimate(client, alice, profile):
+    workout = run(client, alice, 30)
+    answer(client, alice, workout, "harder")
+    data = {"workout_type": "running", "duration_minutes": 30, "distance_meters": 5000}
+    url = f"/workouts/{workout['id']}"
+    assert client.put(url, json={**data, "notes": "x"}, headers=alice).json()["estimate_answer"] == "harder"
+    assert client.put(url, json={**data, "intensity_rpe": 5}, headers=alice).json()["estimate_answer"] is None
+
+
+def test_answers_need_an_estimate_of_your_own(client, alice, bob, profile):
+    typed = run(client, alice, 30, intensity_rpe=5)
+    answer(client, alice, typed, "right", status=400)
+    estimated = run(client, alice, 30)
+    answer(client, bob, estimated, "right", status=404)
+    answer(client, alice, estimated, "maybe", status=422)

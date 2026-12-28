@@ -24,6 +24,7 @@ class FakeGarmin:
         self.requests = []
         self.tokens = []
         self.down = False
+        self.heart_rate = httpx.Response(404)
         self.status = None
 
     def add(self, id, ago=1, start="18:00:00", minutes=30, distance=5000, type="running",
@@ -51,6 +52,8 @@ class FakeGarmin:
             return httpx.Response(self.status)
         if auth != f"Bearer {self.tokens[-1]}":
             return httpx.Response(401)
+        if request.url.path == garmin.HEART_RATE_PATH:
+            return self.heart_rate
         params = request.url.params
         found = [a for a in self.activities if a["startTimeLocal"][:10] >= params["startDate"]]
         start = int(params["start"])
@@ -61,6 +64,7 @@ class FakeGarmin:
 def watch(monkeypatch):
     fake = FakeGarmin()
     garmin._tokens.clear()
+    garmin._resting_checked.clear()
     monkeypatch.setattr(garmin, "open_client", lambda: httpx.Client(
         base_url="https://garmin.test", transport=httpx.MockTransport(fake.handle),
     ))
