@@ -3,26 +3,9 @@
 import Link from "next/link";
 import { useAppData } from "@/components/AppData";
 import { TypeChart, WeeklyChart } from "@/components/Charts";
+import Figure from "@/components/Figure";
 import GoalProgress from "@/components/GoalProgress";
 import { summarizeLoad, weeklyTotals, workoutLoad } from "@/lib/training";
-
-function Stat({
-  label,
-  value,
-  detail,
-}: {
-  label: string;
-  value: string;
-  detail?: string;
-}) {
-  return (
-    <div className="card p-4 sm:p-5">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="text-xl font-bold sm:text-2xl">{value}</p>
-      {detail && <p className="text-sm text-muted">{detail}</p>}
-    </div>
-  );
-}
 
 export default function DashboardPage() {
   const { workouts, goals, today } = useAppData();
@@ -67,33 +50,41 @@ export default function DashboardPage() {
       </div>
 
       {workouts.length === 0 ? (
-        <p className="card p-4 text-muted sm:p-6">
+        <p className="card card-wide p-4 text-muted sm:p-6">
           Log your first workout and your training will show up here.
         </p>
       ) : (
         <>
           <section className="space-y-2">
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3">
-              <Stat label="Load, last 7 days" value={load.last7.toFixed(0)} />
-              <Stat
-                label="Average week, last 28 days"
-                value={
-                  load.averageWeek === null ? "–" : load.averageWeek.toFixed(0)
-                }
-              />
-              <div className="col-span-2 md:col-span-1">
-                <Stat
-                  label="Last 7 days vs average"
-                  value={load.status}
-                  detail={
-                    load.changePercent === null
-                      ? undefined
-                      : `${load.changePercent >= 0 ? "+" : "−"}${Math.abs(
-                          load.changePercent
-                        ).toFixed(0)}%`
+            <div className="flex flex-col gap-5 rounded-xl bg-brand p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
+              <div>
+                <p className="eyebrow text-white/80">Last 7 days vs average</p>
+                <p className="mt-1 text-2xl font-bold sm:text-3xl">
+                  {load.status}
+                </p>
+                {load.changePercent !== null && (
+                  <p className="mt-1 text-white/80">
+                    {load.changePercent >= 0 ? "+" : "−"}
+                    {Math.abs(load.changePercent).toFixed(0)}%
+                  </p>
+                )}
+              </div>
+              <dl className="flex gap-8 sm:gap-10 sm:text-right">
+                <Figure
+                  large
+                  label="Load, last 7 days"
+                  value={load.last7.toFixed(0)}
+                />
+                <Figure
+                  large
+                  label="Average week, last 28 days"
+                  value={
+                    load.averageWeek === null
+                      ? "–"
+                      : load.averageWeek.toFixed(0)
                   }
                 />
-              </div>
+              </dl>
             </div>
 
             <p className="text-sm text-muted">
@@ -103,9 +94,9 @@ export default function DashboardPage() {
           </section>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <section className="card min-w-0 space-y-4 p-4 sm:p-6">
+            <section className="card card-wide min-w-0 space-y-4 p-4 sm:p-6">
               <div>
-                <h2 className="text-lg font-semibold">Weekly training load</h2>
+                <h2 className="text-lg font-bold">Weekly training load</h2>
                 <p className="text-sm text-muted">
                   Weeks start on Monday. The last bar is this week so far.
                 </p>
@@ -114,19 +105,21 @@ export default function DashboardPage() {
                 weeks={weeks}
                 dataKey="load"
                 name="Load"
+                color="var(--chart)"
                 format={(value) => value.toFixed(0)}
               />
             </section>
 
-            <section className="card min-w-0 space-y-4 p-4 sm:p-6">
+            <section className="card card-wide min-w-0 space-y-4 p-4 sm:p-6">
               <div>
-                <h2 className="text-lg font-semibold">Weekly distance</h2>
+                <h2 className="text-lg font-bold">Weekly distance</h2>
                 <p className="text-sm text-muted">Kilometers per week.</p>
               </div>
               <WeeklyChart
                 weeks={weeks}
                 dataKey="distanceKm"
                 name="Distance"
+                color="var(--good)"
                 format={(value) => `${value.toFixed(1)} km`}
               />
             </section>
@@ -137,14 +130,14 @@ export default function DashboardPage() {
       {goals.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-semibold">Goals</h2>
-            <Link href="/goals" className="py-2 underline">
+            <h2 className="text-lg font-bold">Goals</h2>
+            <Link href="/goals" className="py-2 font-semibold text-primary">
               Manage goals
             </Link>
           </div>
           <ul className="grid items-start gap-4 md:grid-cols-2">
             {goals.map((goal) => (
-              <li key={goal.id} className="card p-4 sm:p-6">
+              <li key={goal.id} className="card card-wide p-4 sm:p-6">
                 <GoalProgress goal={goal} />
               </li>
             ))}
@@ -154,25 +147,25 @@ export default function DashboardPage() {
 
       {workouts.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-lg font-semibold">All time</h2>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-5">
-            <Stat label="Workouts" value={String(workouts.length)} />
-            <Stat
+          <h2 className="text-lg font-bold">All time</h2>
+          <dl className="card card-wide grid grid-cols-2 gap-x-4 gap-y-5 p-4 sm:grid-cols-5 sm:p-6">
+            <Figure label="Workouts" value={String(workouts.length)} />
+            <Figure
               label="Distance"
               value={`${(totalMeters / 1000).toFixed(1)} km`}
             />
-            <Stat
+            <Figure
               label="Time"
               value={`${(totalMinutes / 60).toFixed(1)} h`}
             />
-            <Stat
+            <Figure
               label="Average RPE"
               value={averageRpe ? averageRpe.toFixed(1) : "–"}
             />
-            <Stat label="Load" value={totalLoad.toFixed(0)} />
-          </div>
-          <div className="card space-y-4 p-4 sm:p-6">
-            <h3 className="font-semibold">Workouts by type</h3>
+            <Figure label="Load" value={totalLoad.toFixed(0)} />
+          </dl>
+          <div className="card card-wide space-y-4 p-4 sm:p-6">
+            <h3 className="font-bold">Workouts by type</h3>
             <TypeChart data={typeCounts} />
           </div>
         </section>

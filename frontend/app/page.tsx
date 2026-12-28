@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
+import Logo from "@/components/Logo";
 import { redirect } from "next/navigation";
 
 const FEATURES = [
@@ -22,28 +23,29 @@ export default async function Home() {
   if ((await cookies()).has("aequitas_session")) redirect("/dashboard");
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col justify-center gap-12 px-4 py-12 sm:px-8">
+    <main className="brand-page on-brand mx-auto flex min-h-screen w-full max-w-4xl flex-col justify-center gap-12 px-4 py-12 text-white sm:px-8">
       <div className="space-y-6">
+        <Logo className="size-20" />
         <h1 className="text-4xl font-bold sm:text-5xl">Aequitas</h1>
-        <p className="max-w-xl text-lg text-muted">
+        <p className="max-w-xl text-lg text-white/80">
           A training log for rowers, runners, cyclists and lifters. Record what
           you did and see how this week compares with your usual.
         </p>
         <div className="flex flex-wrap gap-3">
-          <Link href="/register" className="button button-primary">
+          <Link href="/register" className="button border-white bg-white text-[#0e3a5a]">
             Create an account
           </Link>
-          <Link href="/login" className="button">
+          <Link href="/login" className="button border-white/50 bg-transparent text-white">
             Log in
           </Link>
         </div>
       </div>
 
-      <ul className="grid gap-6 border-t border-line pt-8 sm:grid-cols-3">
+      <ul className="grid gap-6 border-t border-white/25 pt-8 sm:grid-cols-3">
         {FEATURES.map((feature) => (
           <li key={feature.title} className="space-y-2">
             <h2 className="font-semibold">{feature.title}</h2>
-            <p className="text-muted">{feature.text}</p>
+            <p className="text-white/80">{feature.text}</p>
           </li>
         ))}
       </ul>

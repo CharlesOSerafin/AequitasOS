@@ -284,19 +284,26 @@ function GoalCard({ goal }: { goal: Goal }) {
   const [editing, setEditing] = useState(false);
 
   return (
-    <li className="card space-y-4 p-4 sm:p-6">
+    <li className="card card-wide">
       {editing ? (
-        <GoalEditor goal={goal} onDone={() => setEditing(false)} />
+        <div className="p-4 sm:p-5">
+          <GoalEditor goal={goal} onDone={() => setEditing(false)} />
+        </div>
       ) : (
         <>
-          <GoalProgress goal={goal} />
-          <div className="flex gap-2">
-            <button onClick={() => setEditing(true)} className="button">
+          <div className="p-4 sm:p-5">
+            <GoalProgress goal={goal} />
+          </div>
+          <div className="flex gap-1 border-t border-line px-2 py-1">
+            <button
+              onClick={() => setEditing(true)}
+              className="button button-quiet"
+            >
               Edit
             </button>
             <button
               onClick={() => removeGoal(goal.id)}
-              className="button button-danger"
+              className="button button-quiet button-danger"
             >
               Delete
             </button>
@@ -324,8 +331,8 @@ export default function GoalsPage() {
         </ul>
       )}
 
-      <section className="card space-y-4 p-4 sm:p-6">
-        <h2 className="text-lg font-semibold">Add a goal</h2>
+      <section className="card card-wide space-y-4 p-4 sm:p-6">
+        <h2 className="text-lg font-bold">Add a goal</h2>
         <GoalForm />
       </section>
     </>

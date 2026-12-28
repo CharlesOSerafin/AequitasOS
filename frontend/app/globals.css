@@ -2,42 +2,53 @@
 
 /* Every color in the app comes from these names, so light and dark mode
    change in one place. Use bg-surface, text-muted, border-line and so on
-   instead of fixed colors like bg-white or text-gray-600. */
+   instead of fixed colors like bg-white or text-gray-600.
+
+   The palette is white, black, blue and green. Blue is for actions and
+   where you are, green is for progress. Red only marks errors and deleting. */
 :root {
   color-scheme: light dark;
 
-  --background: #f7f8fa;
+  --background: #f4f5f7;
   --surface: #ffffff;
-  --foreground: #171717;
-  --muted: #5b6270;
-  --line: #dfe2e8;
+  --foreground: #101113;
+  --muted: #56616e;
+  --line: #e1e5ea;
   --control: #868d9a;
-  --primary: #171717;
+  --brand: #0e3a5a;
+  --primary: #1b69c9;
   --on-primary: #ffffff;
-  --track: #e5e7eb;
+  --track: #e4e8ed;
   --chart: #257de0;
+  --good: #18805a;
+  --type-biking: #0e3a5a;
+  --type-recovery: #4f8f2f;
   --danger: #b91c1c;
   --danger-surface: #fef2f2;
-  --success: #15803d;
-  --success-surface: #f0fdf4;
+  --success: #14704e;
+  --success-surface: #e3f4ec;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #101113;
-    --surface: #191b1e;
-    --foreground: #ededed;
+    --background: #08090a;
+    --surface: #16181b;
+    --foreground: #f2f3f5;
     --muted: #a3a9b5;
-    --line: #30343a;
+    --line: #2b2f35;
     --control: #717884;
-    --primary: #ededed;
-    --on-primary: #171717;
-    --track: #30343a;
+    --brand: #0c2b44;
+    --primary: #338ced;
+    --on-primary: #08090a;
+    --track: #2f343b;
     --chart: #338ced;
+    --good: #2fa878;
+    --type-biking: #8fc4fb;
+    --type-recovery: #9ad27a;
     --danger: #fca5a5;
     --danger-surface: #2c1618;
-    --success: #86efac;
-    --success-surface: #12261a;
+    --success: #6fd6ab;
+    --success-surface: #10291f;
   }
 }
 
@@ -48,6 +59,8 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-control: var(--control);
+  --color-brand: var(--brand);
+  --color-good: var(--good);
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
   --color-track: var(--track);
@@ -71,6 +84,19 @@ body {
     @apply rounded-xl border border-line bg-surface;
   }
 
+  /* Inside the app, cards run edge to edge on a phone. */
+  main .card-wide {
+    @apply max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0;
+  }
+
+  .eyebrow {
+    @apply text-xs font-semibold tracking-wide uppercase;
+  }
+
+  .pill {
+    @apply inline-block rounded-full px-2.5 py-0.5 text-xs font-bold;
+  }
+
   /* 16px text keeps iPhones from zooming in when a field is tapped. */
   .field {
     @apply block w-full min-w-0 min-h-12 rounded-lg border border-control bg-surface px-3 py-2 text-base text-foreground;
@@ -81,7 +107,7 @@ body {
   }
 
   .button {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-control bg-surface px-4 py-2 font-medium text-foreground disabled:cursor-default disabled:opacity-50;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-control bg-surface px-4 py-2 font-semibold text-foreground disabled:cursor-default disabled:opacity-50;
   }
 
   .button-primary {
@@ -91,9 +117,36 @@ body {
   .button-danger {
     @apply text-danger;
   }
+
+  /* No outline, for the actions at the bottom of a card. */
+  .button-quiet {
+    @apply border-transparent bg-transparent px-3 text-sm hover:bg-track;
+  }
 }
 
 :focus-visible {
   outline: 2px solid var(--chart);
   outline-offset: 2px;
+}
+
+/* Blue is hard to see on the brand color. */
+.on-brand :focus-visible {
+  outline-color: #ffffff;
+}
+
+.on-brand .card :focus-visible {
+  outline-color: var(--chart);
+}
+
+/* The header is only brand colored from the sm width up. */
+@media (min-width: 40rem) {
+  .on-brand-wide :focus-visible {
+    outline-color: #ffffff;
+  }
+}
+
+/* The iPhone app copies the page color into the strips around the notch and
+   home bar, so pages that are all brand color set it on the body too. */
+body:has(.brand-page) {
+  background: var(--brand);
 }

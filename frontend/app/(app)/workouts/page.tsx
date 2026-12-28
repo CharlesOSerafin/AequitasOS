@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
+import Figure from "@/components/Figure";
 import WorkoutForm from "@/components/WorkoutForm";
+import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
 import { formatDate } from "@/lib/training";
 import type { Workout } from "@/lib/types";
 
@@ -12,7 +14,7 @@ function WorkoutCard({ workout }: { workout: Workout }) {
 
   if (editing) {
     return (
-      <li className="card p-4 sm:p-5">
+      <li className="card card-wide p-4 sm:p-5">
         <WorkoutForm
           workout={workout}
           today={today}
@@ -27,31 +29,47 @@ function WorkoutCard({ workout }: { workout: Workout }) {
     );
   }
 
-  const details = [
-    `${workout.duration_minutes} min`,
-    workout.distance_meters &&
-      `${workout.distance_meters.toLocaleString()} m`,
-    workout.intensity_rpe && `RPE ${workout.intensity_rpe}`,
-  ].filter(Boolean);
-
   return (
-    <li className="card flex flex-wrap items-start justify-between gap-3 p-4 sm:p-5">
-      <div className="min-w-0 flex-1 basis-56">
-        <h3 className="font-semibold capitalize">{workout.workout_type}</h3>
-        <p className="text-sm text-muted">{formatDate(workout.workout_date)}</p>
-        <p className="mt-2">{details.join(" · ")}</p>
-        {workout.notes && (
-          <p className="mt-2 break-words text-muted">{workout.notes}</p>
-        )}
+    <li
+      className="card card-wide overflow-hidden border-l-4"
+      style={{ borderLeftColor: typeColor(workout.workout_type) }}
+    >
+      <div className="space-y-4 p-4 sm:px-5">
+        <div className="flex items-center gap-3">
+          <WorkoutIcon type={workout.workout_type} />
+          <div className="min-w-0">
+            <h3 className="text-lg leading-tight font-bold break-words capitalize">
+              {workout.workout_type}
+            </h3>
+            <p className="text-sm text-muted">
+              {formatDate(workout.workout_date)}
+            </p>
+          </div>
+        </div>
+
+        <dl className="flex flex-wrap gap-x-8 gap-y-3">
+          {workout.distance_meters ? (
+            <Figure
+              label="Distance"
+              value={`${workout.distance_meters.toLocaleString()} m`}
+            />
+          ) : null}
+          <Figure label="Time" value={`${workout.duration_minutes} min`} />
+          {workout.intensity_rpe ? (
+            <Figure label="RPE" value={String(workout.intensity_rpe)} />
+          ) : null}
+        </dl>
+
+        {workout.notes && <p className="break-words">{workout.notes}</p>}
       </div>
 
-      <div className="flex gap-2">
-        <button onClick={() => setEditing(true)} className="button">
+      <div className="flex gap-1 border-t border-line px-2 py-1">
+        <button onClick={() => setEditing(true)} className="button button-quiet">
           Edit
         </button>
         <button
           onClick={() => removeWorkout(workout.id)}
-          className="button button-danger"
+          className="button button-quiet button-danger"
         >
           Delete
         </button>
@@ -67,13 +85,13 @@ export default function WorkoutsPage() {
     <>
       <h1 className="text-2xl font-bold">Workouts</h1>
 
-      <section className="card space-y-4 p-4 sm:p-6">
-        <h2 className="text-lg font-semibold">Log a workout</h2>
+      <section className="card card-wide space-y-4 p-4 sm:p-6">
+        <h2 className="text-lg font-bold">Log a workout</h2>
         <WorkoutForm today={today} onSave={addWorkout} />
       </section>
 
       <section className="space-y-4">
-        <h2 className="text-lg font-semibold">History</h2>
+        <h2 className="text-lg font-bold">History</h2>
 
         {workouts.length === 0 ? (
           <p className="text-muted">No workouts logged yet.</p>

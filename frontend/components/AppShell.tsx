@@ -4,11 +4,25 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAppData } from "@/components/AppData";
+import Logo from "@/components/Logo";
 
+// `icon` is the path of a 24 by 24 line icon.
 const PAGES = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/workouts", label: "Workouts" },
-  { href: "/goals", label: "Goals" },
+  {
+    href: "/dashboard",
+    label: "Dashboard",
+    icon: "M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z",
+  },
+  {
+    href: "/workouts",
+    label: "Workouts",
+    icon: "M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l2.5 2M9.5 2h5",
+  },
+  {
+    href: "/goals",
+    label: "Goals",
+    icon: "M6 21V4M6 5h12l-3 4 3 4H6",
+  },
 ];
 
 // Header, page links and error message around every signed-in page. The
@@ -25,15 +39,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-6xl items-center gap-8 px-4 py-3 sm:px-8">
-          <Link href="/dashboard" className="text-lg font-bold">
+      {/* On a phone the bar matches the page, because the iPhone app fills the
+          strip beside the notch with the page color. */}
+      <header className="on-brand-wide sm:bg-brand sm:text-white">
+        <div className="mx-auto flex max-w-6xl items-center gap-8 px-4 pt-3 sm:px-8 sm:py-3">
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-2.5 text-lg font-bold"
+          >
+            <Logo className="size-9" />
             Aequitas
           </Link>
 
           <nav
             aria-label="Main"
-            className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:static sm:gap-2 sm:border-0 sm:pb-0"
+            className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:static sm:gap-1 sm:border-0 sm:bg-transparent sm:pb-0"
           >
             {PAGES.map((page) => {
               const current = pathname === page.href;
@@ -43,12 +63,24 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   key={page.href}
                   href={page.href}
                   aria-current={current ? "page" : undefined}
-                  className={`flex min-h-14 flex-1 items-center justify-center border-t-2 px-3 sm:min-h-11 sm:border-t-0 sm:border-b-2 ${
+                  className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-3 text-xs sm:min-h-10 sm:rounded-full sm:px-4 sm:text-base ${
                     current
-                      ? "border-chart font-semibold"
-                      : "border-transparent text-muted hover:text-foreground"
+                      ? "font-bold text-primary sm:bg-white sm:font-semibold sm:text-[#0e3a5a]"
+                      : "text-muted sm:text-white sm:hover:bg-white/15"
                   }`}
                 >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-6 sm:hidden"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={current ? 2.5 : 1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d={page.icon} />
+                  </svg>
                   {page.label}
                 </Link>
               );
@@ -57,18 +89,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="ml-auto flex min-w-0 items-center gap-4">
             {user && (
-              <p className="hidden truncate text-sm text-muted md:block">
+              <p className="hidden truncate text-sm text-white/80 md:block">
                 {user.first_name || user.email}
               </p>
             )}
-            <button onClick={logout} className="button">
+            <button
+              onClick={logout}
+              className="button button-quiet sm:border-white/40 sm:text-white sm:hover:bg-white/15"
+            >
               Log out
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 pt-6 pb-28 sm:px-8 sm:pb-12">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 pt-4 pb-28 sm:pt-6 sm:px-8 sm:pb-12">
         {error && (
           <div
             ref={errorBox}
