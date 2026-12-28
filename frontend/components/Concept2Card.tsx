@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import AppCheck from "@/components/AppCheck";
 import { useAppData } from "@/components/AppData";
 import { toDateString } from "@/lib/training";
 
@@ -82,7 +83,7 @@ export default function Concept2Card() {
     useAppData();
   const [syncing, setSyncing] = useState(false);
 
-  if (!concept2) return null;
+  if (!concept2) return <AppCheck title="Concept2 Logbook" />;
 
   if (!concept2.connected) {
     return (

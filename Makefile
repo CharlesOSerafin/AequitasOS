@@ -2,8 +2,11 @@ SHELL := /bin/bash
 
 .PHONY: backend frontend db-up db-down backup restore migrate test install-backend install-frontend phone phone-install
 
+# The frontend server keeps its connections to the API open and reuses them. If
+# the API closes one just as it's reused, the page gets a 500. Uvicorn closes
+# idle ones after 5 seconds, so a longer wait makes that rare.
 backend:
-	cd backend && source venv/bin/activate && python -m uvicorn app.main:app --reload
+	cd backend && source venv/bin/activate && python -m uvicorn app.main:app --reload --timeout-keep-alive 75
 
 frontend:
 	cd frontend && npm run dev -- --port 3001

@@ -107,7 +107,7 @@ Then install the dependencies, create your config file and the database tables, 
 pip install -r requirements-dev.txt
 cp .env.example .env          # Windows: copy .env.example .env
 python -m alembic upgrade head
-python -m uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload --timeout-keep-alive 75
 ```
 
 - API: http://localhost:8000
