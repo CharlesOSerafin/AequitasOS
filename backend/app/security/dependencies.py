@@ -3,18 +3,11 @@ from fastapi.security import OAuth2PasswordBearer # type: ignore
 from jose import jwt, JWTError # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
-from app.db.session import SessionLocal
+from app.db.session import get_db
 from app.models.user import User
 from app.security.jwt import SECRET_KEY, ALGORITHM
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 def get_current_user(
     token: str = Depends(oauth2_scheme),

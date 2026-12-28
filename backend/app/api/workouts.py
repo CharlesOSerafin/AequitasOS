@@ -3,20 +3,13 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
-from app.db.session import SessionLocal
+from app.db.session import get_db
 from app.models.user import User
 from app.models.workout import Workout
 from app.schemas.workout import WorkoutCreate, WorkoutRead
 from app.security.dependencies import get_current_user
 
 router = APIRouter(prefix="/workouts", tags=["workouts"])
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 @router.post("/", response_model=WorkoutRead)
 def create_workout(

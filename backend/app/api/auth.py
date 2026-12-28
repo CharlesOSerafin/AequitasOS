@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
-from app.db.session import SessionLocal
+from app.db.session import get_db
 from app.models.user import User
 from app.schemas.user import UserCreate, UserRead
 from app.security.passwords import hash_password
@@ -11,13 +11,6 @@ from app.security.passwords import verify_password
 from app.security.jwt import create_access_token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
