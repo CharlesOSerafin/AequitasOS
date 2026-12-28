@@ -14,6 +14,7 @@ from sqlalchemy.sql import func # type: ignore
 from sqlalchemy.orm import relationship # type: ignore
 
 from app.db.session import Base
+from app.models.lifting_set import LiftingSet
 
 class Workout(Base):
     __tablename__ = "workouts"
@@ -66,3 +67,8 @@ class Workout(Base):
     )
 
     user = relationship("User")
+
+    # Only lifting workouts have any.
+    sets = relationship(
+        LiftingSet, order_by=LiftingSet.position, cascade="all, delete-orphan"
+    )
