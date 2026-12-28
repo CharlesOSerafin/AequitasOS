@@ -67,10 +67,45 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="card card-wide space-y-4 p-4 sm:p-6">
-      <h2 className="text-lg font-bold">{title}</h2>
+    <section className="card card-wide space-y-3 p-4">
+      <h2 className="font-bold">{title}</h2>
       {children}
     </section>
+  );
+}
+
+// One line of the account list, which opens to show the rest.
+function Row({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <details className="group">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 [&::-webkit-details-marker]:hidden">
+        <h2 className="shrink-0 font-bold">{title}</h2>
+        <span className="min-w-0 flex-1 truncate text-right text-sm text-muted">
+          {detail}
+        </span>
+        <svg
+          viewBox="0 0 24 24"
+          className="size-5 shrink-0 text-muted group-open:rotate-90"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M9 5l7 7-7 7" />
+        </svg>
+      </summary>
+      <div className="space-y-3 px-4 pt-1 pb-4">{children}</div>
+    </details>
   );
 }
 
@@ -111,7 +146,7 @@ function ProfileSection() {
   return (
     <Section title="Profile">
       <form
-        className="grid gap-4 sm:grid-cols-2"
+        className="grid grid-cols-2 gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           run(async () => {
@@ -142,7 +177,7 @@ function ProfileSection() {
             onChange={(e) => setLastName(e.target.value)}
           />
         </label>
-        <div className="space-y-3 sm:col-span-2">
+        <div className="col-span-2 space-y-3">
           <button disabled={busy} className="button button-primary">
             {busy ? "Saving…" : "Save name"}
           </button>
@@ -160,12 +195,9 @@ function EmailSection() {
   const [password, setPassword] = useState("");
 
   return (
-    <Section title="Email">
-      <p className="break-words">
-        You log in with <strong>{user?.email}</strong>.
-      </p>
+    <Row title="Email" detail={user?.email}>
       <form
-        className="grid gap-4 sm:grid-cols-2"
+        className="grid gap-3 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();
           run(async () => {
@@ -203,7 +235,7 @@ function EmailSection() {
           <Outcome error={error} done={done} />
         </div>
       </form>
-    </Section>
+    </Row>
   );
 }
 
@@ -215,9 +247,9 @@ function PasswordSection() {
   const [repeat, setRepeat] = useState("");
 
   return (
-    <Section title="Password">
+    <Row title="Password">
       <form
-        className="grid gap-4 sm:grid-cols-2"
+        className="grid gap-3 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();
           run(async () => {
@@ -269,7 +301,7 @@ function PasswordSection() {
           <Outcome error={error} done={done} />
         </div>
       </form>
-    </Section>
+    </Row>
   );
 }
 
@@ -290,7 +322,7 @@ function DataSection() {
   }
 
   return (
-    <Section title="Your data">
+    <Row title="Your data">
       <p className="text-muted">
         Download your workouts and goals as a JSON file. Use a browser on your
         computer, because the iPhone app can&apos;t save files.
@@ -299,7 +331,7 @@ function DataSection() {
         {busy ? "Preparing…" : "Download my data"}
       </button>
       <Outcome error={error} done={done} />
-    </Section>
+    </Row>
   );
 }
 
@@ -340,7 +372,7 @@ function DeleteSection() {
   const [password, setPassword] = useState("");
 
   return (
-    <Section title="Delete account">
+    <Row title="Delete account">
       <p className="text-muted">
         This deletes your account, {workouts.length}{" "}
         {workouts.length === 1 ? "workout" : "workouts"} and {goals.length}{" "}
@@ -394,27 +426,36 @@ function DeleteSection() {
           Delete my account
         </button>
       )}
-    </Section>
+    </Row>
   );
 }
 
 export default function SettingsPage() {
   return (
     <>
-      <h1 className="text-2xl font-bold">Settings</h1>
+      <h1 className="sr-only">Settings</h1>
 
-      <ProfileSection />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="min-w-0 space-y-4">
+          <ProfileSection />
 
-      <section id="connected-apps" className="scroll-mt-4 space-y-4">
-        <h2 className="text-lg font-bold">Connected apps</h2>
-        <Concept2Card />
-      </section>
+          <section id="connected-apps" className="scroll-mt-4 space-y-2">
+            <h2 className="font-bold">Connected apps</h2>
+            <Concept2Card />
+          </section>
+        </div>
 
-      <EmailSection />
-      <PasswordSection />
-      <LogoutSection />
-      <DataSection />
-      <DeleteSection />
+        <div className="min-w-0 space-y-4">
+          <div className="card card-wide divide-y divide-line">
+            <EmailSection />
+            <PasswordSection />
+            <DataSection />
+            <DeleteSection />
+          </div>
+
+          <LogoutSection />
+        </div>
+      </div>
     </>
   );
 }

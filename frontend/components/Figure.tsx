@@ -12,7 +12,7 @@ export default function Figure({
     <div className="flex min-w-0 flex-col justify-between">
       <dt className="text-sm opacity-75">{label}</dt>
       <dd
-        className={`font-bold tabular-nums ${large ? "text-3xl sm:text-4xl" : "text-xl sm:text-2xl"}`}
+        className={`font-bold tabular-nums ${large ? "text-2xl sm:text-3xl" : "text-xl"}`}
       >
         {value}
       </dd>

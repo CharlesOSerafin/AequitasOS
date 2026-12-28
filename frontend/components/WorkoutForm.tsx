@@ -11,6 +11,7 @@ export default function WorkoutForm({
   offerConcept2 = false,
   onSave,
   onCancel,
+  onDelete,
 }: {
   workout?: Workout;
   today: string;
@@ -18,6 +19,7 @@ export default function WorkoutForm({
   offerConcept2?: boolean;
   onSave: (data: WorkoutInput) => Promise<boolean>;
   onCancel?: () => void;
+  onDelete?: () => void;
 }) {
   const [type, setType] = useState(workout?.workout_type ?? "rowing");
   // Empty means today for a new workout, or the saved date for an edit.
@@ -70,8 +72,8 @@ export default function WorkoutForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
-      <label className="field-label">
+    <form onSubmit={handleSubmit} className="grid grid-cols-6 gap-3">
+      <label className="field-label col-span-3">
         <span>Type</span>
         <select
           className="field capitalize"
@@ -86,7 +88,7 @@ export default function WorkoutForm({
         </select>
       </label>
 
-      <label className="field-label">
+      <label className="field-label col-span-3">
         <span>Date</span>
         <input
           className="field"
@@ -97,8 +99,8 @@ export default function WorkoutForm({
         />
       </label>
 
-      <label className="field-label">
-        <span>Duration (minutes)</span>
+      <label className="field-label col-span-2">
+        <span>Minutes</span>
         <input
           className="field"
           type="number"
@@ -111,21 +113,22 @@ export default function WorkoutForm({
         />
       </label>
 
-      <label className="field-label">
-        <span>Distance (meters, optional)</span>
+      <label className="field-label col-span-2">
+        <span>Distance (m)</span>
         <input
           className="field"
           type="number"
           inputMode="decimal"
           min="0"
           step="any"
+          placeholder="Optional"
           value={distance}
           onChange={(e) => setDistance(e.target.value)}
         />
       </label>
 
-      <label className="field-label sm:col-span-2">
-        <span>Effort, RPE 1 to 10 (optional)</span>
+      <label className="field-label col-span-2">
+        <span>RPE, 1–10</span>
         <input
           className="field"
           type="number"
@@ -133,16 +136,18 @@ export default function WorkoutForm({
           min="1"
           max="10"
           step="any"
+          placeholder="Optional"
           value={rpe}
           onChange={(e) => setRpe(e.target.value)}
         />
       </label>
 
-      <label className="field-label sm:col-span-2">
-        <span>Notes (optional)</span>
+      <label className="field-label col-span-6">
+        <span>Notes</span>
         <textarea
           className="field"
-          rows={2}
+          rows={notes.length > 40 ? 3 : 1}
+          placeholder="Optional"
           maxLength={1000}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
@@ -150,7 +155,7 @@ export default function WorkoutForm({
       </label>
 
       {canSend && (
-        <label className="flex min-h-11 items-start gap-3 sm:col-span-2">
+        <label className="flex min-h-11 items-start gap-3 col-span-6">
           <input
             type="checkbox"
             className="mt-0.5 size-5 shrink-0"
@@ -167,13 +172,22 @@ export default function WorkoutForm({
         </label>
       )}
 
-      <div className="flex gap-3 sm:col-span-2">
+      <div className="flex gap-3 col-span-6">
         <button disabled={saving} className="button button-primary flex-1">
-          {saving ? "Saving…" : workout ? "Save changes" : "Save workout"}
+          {saving ? "Saving…" : workout ? "Save" : "Save workout"}
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel} className="button">
             Cancel
+          </button>
+        )}
+        {onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            className="button button-quiet button-danger"
+          >
+            Delete
           </button>
         )}
       </div>

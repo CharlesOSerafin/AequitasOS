@@ -44,13 +44,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      {/* On a phone the bar matches the page, because the iPhone app fills the
-          strip beside the notch with the page color. */}
+      {/* On a phone only the tab bar shows, which leaves more room for the
+          page. The iPhone app fills the strip beside the notch with the page
+          color. */}
       <header className="on-brand-wide sm:bg-brand sm:text-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-8 px-4 pt-3 sm:px-8 sm:py-3">
+        <div className="mx-auto flex max-w-6xl items-center gap-8 sm:px-8 sm:py-3">
           <Link
             href="/dashboard"
-            className="flex items-center gap-2.5 text-lg font-bold"
+            className="hidden items-center gap-2.5 text-lg font-bold sm:flex"
           >
             <Logo className="size-9" />
             Aequitas
@@ -100,7 +101,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 pt-4 pb-28 sm:pt-6 sm:px-8 sm:pb-12">
+      <main className="mx-auto max-w-6xl space-y-4 px-4 pt-3 pb-24 sm:pt-5 sm:px-8 sm:pb-12">
         {error && (
           <div
             ref={errorBox}

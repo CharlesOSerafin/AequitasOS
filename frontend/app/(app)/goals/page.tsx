@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
+import EditButton from "@/components/EditButton";
 import GoalProgress from "@/components/GoalProgress";
 import { toDateString } from "@/lib/training";
 import { AUTO_TRACK_UNITS, WORKOUT_TYPES, type Goal } from "@/lib/types";
@@ -56,8 +57,8 @@ function GoalForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
-      <label className="field-label">
+    <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3">
+      <label className="field-label col-span-2">
         <span>Title</span>
         <input
           className="field"
@@ -82,18 +83,6 @@ function GoalForm() {
         </select>
       </label>
 
-      {canAutoTrack && (
-        <label className="flex min-h-11 items-center gap-3 sm:col-span-2">
-          <input
-            type="checkbox"
-            className="size-5 shrink-0"
-            checked={autoTrack}
-            onChange={(e) => setAutoTrack(e.target.checked)}
-          />
-          Track progress automatically from my workouts
-        </label>
-      )}
-
       <label className="field-label">
         <span>{isAuto ? `Target (${AUTO_TRACK_UNITS[type]})` : "Target"}</span>
         <input
@@ -108,16 +97,28 @@ function GoalForm() {
         />
       </label>
 
+      {canAutoTrack && (
+        <label className="flex min-h-11 items-center gap-3 col-span-2">
+          <input
+            type="checkbox"
+            className="size-5 shrink-0"
+            checked={autoTrack}
+            onChange={(e) => setAutoTrack(e.target.checked)}
+          />
+          Track from my workouts
+        </label>
+      )}
+
       {isAuto ? (
         <>
           <label className="field-label">
-            <span>Workouts to count</span>
+            <span>Count</span>
             <select
               className="field"
               value={workoutType}
               onChange={(e) => setWorkoutType(e.target.value)}
             >
-              <option value="">All types</option>
+              <option value="">All workouts</option>
               {WORKOUT_TYPES.map((name) => (
                 <option key={name} value={name}>
                   Only {name}
@@ -127,7 +128,7 @@ function GoalForm() {
           </label>
 
           <label className="field-label">
-            <span>Count workouts from</span>
+            <span>Starting</span>
             <input
               className="field"
               type="date"
@@ -139,9 +140,10 @@ function GoalForm() {
       ) : (
         <>
           <label className="field-label">
-            <span>Unit, such as kg or meters</span>
+            <span>Unit</span>
             <input
               className="field"
+              placeholder="kg, meters"
               required
               maxLength={50}
               value={unit}
@@ -150,9 +152,10 @@ function GoalForm() {
           </label>
 
           <label className="field-label">
-            <span>Where you are now (optional)</span>
+            <span>So far</span>
             <input
               className="field"
+              placeholder="Optional"
               type="number"
               inputMode="decimal"
               min="0"
@@ -166,7 +169,7 @@ function GoalForm() {
 
       <button
         disabled={saving}
-        className="button button-primary sm:col-span-2"
+        className="button button-primary col-span-2"
       >
         {saving ? "Saving…" : "Save goal"}
       </button>
@@ -175,7 +178,7 @@ function GoalForm() {
 }
 
 function GoalEditor({ goal, onDone }: { goal: Goal; onDone: () => void }) {
-  const { editGoal } = useAppData();
+  const { editGoal, removeGoal } = useAppData();
   const isAuto = goal.tracking === "auto";
 
   const [title, setTitle] = useState(goal.title);
@@ -202,8 +205,8 @@ function GoalEditor({ goal, onDone }: { goal: Goal; onDone: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-4">
-      <label className="field-label">
+    <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3">
+      <label className="field-label col-span-2">
         <span>Title</span>
         <input
           className="field"
@@ -230,7 +233,7 @@ function GoalEditor({ goal, onDone }: { goal: Goal; onDone: () => void }) {
 
       {isAuto ? (
         <label className="field-label">
-          <span>Count workouts from</span>
+          <span>Starting</span>
           <input
             className="field"
             type="date"
@@ -241,7 +244,7 @@ function GoalEditor({ goal, onDone }: { goal: Goal; onDone: () => void }) {
       ) : (
         <>
           <label className="field-label">
-            <span>Where you are now</span>
+            <span>So far</span>
             <input
               className="field"
               type="number"
@@ -267,48 +270,42 @@ function GoalEditor({ goal, onDone }: { goal: Goal; onDone: () => void }) {
         </>
       )}
 
-      <div className="flex gap-3">
+      <div className="col-span-2 flex gap-3">
         <button disabled={saving} className="button button-primary flex-1">
-          {saving ? "Saving…" : "Save changes"}
+          {saving ? "Saving…" : "Save"}
         </button>
         <button type="button" onClick={onDone} className="button">
           Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => removeGoal(goal.id)}
+          className="button button-quiet button-danger"
+        >
+          Delete
         </button>
       </div>
     </form>
   );
 }
 
-function GoalCard({ goal }: { goal: Goal }) {
-  const { removeGoal } = useAppData();
+function GoalRow({ goal }: { goal: Goal }) {
   const [editing, setEditing] = useState(false);
 
   return (
-    <li className="card card-wide">
+    <li className="p-4">
       {editing ? (
-        <div className="p-4 sm:p-5">
-          <GoalEditor goal={goal} onDone={() => setEditing(false)} />
-        </div>
+        <GoalEditor goal={goal} onDone={() => setEditing(false)} />
       ) : (
-        <>
-          <div className="p-4 sm:p-5">
-            <GoalProgress goal={goal} />
-          </div>
-          <div className="flex gap-1 border-t border-line px-2 py-1">
-            <button
+        <GoalProgress
+          goal={goal}
+          action={
+            <EditButton
+              label={`Edit ${goal.title}`}
               onClick={() => setEditing(true)}
-              className="button button-quiet"
-            >
-              Edit
-            </button>
-            <button
-              onClick={() => removeGoal(goal.id)}
-              className="button button-quiet button-danger"
-            >
-              Delete
-            </button>
-          </div>
-        </>
+            />
+          }
+        />
       )}
     </li>
   );
@@ -319,22 +316,24 @@ export default function GoalsPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold">Goals</h1>
+      <h1 className="sr-only">Goals</h1>
 
-      {goals.length === 0 ? (
-        <p className="text-muted">No goals yet. Add your first one below.</p>
-      ) : (
-        <ul className="grid items-start gap-4 md:grid-cols-2">
-          {goals.map((goal) => (
-            <GoalCard key={goal.id} goal={goal} />
-          ))}
-        </ul>
-      )}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        {goals.length === 0 ? (
+          <p className="text-muted">No goals yet. Add your first one.</p>
+        ) : (
+          <ul className="card card-wide min-w-0 divide-y divide-line">
+            {goals.map((goal) => (
+              <GoalRow key={goal.id} goal={goal} />
+            ))}
+          </ul>
+        )}
 
-      <section className="card card-wide space-y-4 p-4 sm:p-6">
-        <h2 className="text-lg font-bold">Add a goal</h2>
-        <GoalForm />
-      </section>
+        <section className="card card-wide min-w-0 space-y-3 p-4">
+          <h2 className="font-bold">Add a goal</h2>
+          <GoalForm />
+        </section>
+      </div>
     </>
   );
 }
