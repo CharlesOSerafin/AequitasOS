@@ -1,8 +1,8 @@
 """add strava import
 
 Revision ID: c2f8b5d7a3e9
-Revises: b9d2f6a4c7e1
-Create Date: 2026-12-28 23:30:00.000000
+Revises: c4f8a1e6b2d9
+Create Date: 2026-12-28 23:55:00.000000
 
 """
 from typing import Sequence, Union
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'c2f8b5d7a3e9'
-down_revision: Union[str, Sequence[str], None] = 'b9d2f6a4c7e1'
+down_revision: Union[str, Sequence[str], None] = 'c4f8a1e6b2d9'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

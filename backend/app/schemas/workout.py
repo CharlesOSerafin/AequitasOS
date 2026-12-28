@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 from datetime import date, datetime, timedelta, timezone
 from pydantic import BaseModel, Field, field_validator, model_validator # type: ignore
 
@@ -57,6 +57,10 @@ class WorkoutCreate(BaseModel):
             raise ValueError("Only lifting workouts can have sets")
         return self
 
+class EstimateAnswer(BaseModel):
+    # How the workout felt next to its estimate. Null takes the answer back.
+    answer: Optional[Literal["easier", "right", "harder"]]
+
 class WorkoutRead(BaseModel):
     id: int
     workout_type: str
@@ -64,6 +68,8 @@ class WorkoutRead(BaseModel):
     distance_meters: Optional[float]
     intensity_rpe: Optional[float]
     estimated_rpe: Optional[float]
+    estimated_from: Optional[str]
+    estimate_answer: Optional[str]
     notes: Optional[str]
     workout_date: date
     concept2_status: Optional[str]

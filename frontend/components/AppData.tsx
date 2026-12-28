@@ -11,6 +11,7 @@ import {
 import { useRouter } from "next/navigation";
 import {
   ApiError,
+  answerEstimate,
   connectConcept2,
   connectGarmin,
   createGoal,
@@ -38,6 +39,7 @@ import { DEFAULT_PREFERENCES } from "@/lib/units";
 import type {
   Concept2Status,
   EffortProfile,
+  EstimateAnswer,
   GarminStatus,
   Goal,
   GoalChanges,
@@ -62,6 +64,8 @@ type AppData = {
   addWorkout: (data: WorkoutInput) => Promise<boolean>;
   editWorkout: (id: number, data: WorkoutInput) => Promise<boolean>;
   removeWorkout: (id: number) => Promise<boolean>;
+  // Says how a workout felt next to its estimated RPE. Null takes it back.
+  saveAnswer: (id: number, answer: EstimateAnswer | null) => Promise<boolean>;
   addGoal: (data: GoalInput) => Promise<boolean>;
   editGoal: (id: number, data: GoalChanges) => Promise<boolean>;
   removeGoal: (id: number) => Promise<boolean>;
@@ -83,7 +87,7 @@ type AppData = {
   retryAppCheck: () => Promise<void>;
   // Takes in the account as saved by the settings page.
   updateUser: (user: User) => void;
-  saveEffortProfile: (profile: EffortProfile) => Promise<boolean>;
+  saveEffortProfile: (profile: Partial<EffortProfile>) => Promise<boolean>;
   logout: () => void;
 };
 
@@ -331,6 +335,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       run(async () => {
         await deleteWorkout(id);
         setWorkouts((current) => current.filter((w) => w.id !== id));
+        await refresh();
+      }),
+
+    saveAnswer: (id, answer) =>
+      run(async () => {
+        const updated = await answerEstimate(id, answer);
+        setWorkouts((current) =>
+          current.map((w) => (w.id === id ? updated : w))
+        );
         await refresh();
       }),
 

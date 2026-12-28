@@ -42,6 +42,14 @@ class Workout(Base):
     # The app's guess, only for workouts without an RPE. See app/effort.py.
     estimated_rpe = Column(Float, nullable=True)
 
+    # What the estimate rests on: pace, heart_rate, pace_heart_rate, sets, or
+    # usual for no more than the type of workout.
+    estimated_from = Column(String(20), nullable=True)
+
+    # How the workout felt next to the estimate, if the user said: easier,
+    # right or harder. Moves the estimate by ANSWER_STEP.
+    estimate_answer = Column(String(10), nullable=True)
+
     notes = Column(String(1000), nullable=True)
 
     # The day the workout happened, in the user's own time zone.

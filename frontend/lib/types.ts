@@ -7,12 +7,23 @@ export type Preferences = {
   week_start: "monday" | "sunday";
 };
 
-// What RPE estimates start from. All null until the user fills it in.
+// What RPE estimates start from. The first four are null until the user fills
+// them in. The heart rates are optional.
 export type EffortProfile = {
   birth_year: number | null;
   sex: "male" | "female" | null;
   weight_kg: number | null;
   fitness_level: "low" | "average" | "good" | "excellent" | null;
+  max_heart_rate: number | null;
+  resting_heart_rate: number | null;
+};
+
+// The heart rates that estimates use now, and where each came from.
+export type HeartRates = {
+  max: number | null;
+  max_from: "typed" | "recorded" | "age" | null;
+  resting: number | null;
+  resting_from: "typed" | "garmin" | null;
 };
 
 export type User = Preferences & EffortProfile & {
@@ -79,6 +90,15 @@ export type StravaReview = {
   unreadable: number;
 };
 
+export type EstimateSource =
+  | "pace"
+  | "heart_rate"
+  | "pace_heart_rate"
+  | "sets"
+  | "usual";
+
+export type EstimateAnswer = "easier" | "right" | "harder";
+
 export type LiftingSet = {
   exercise: string;
   reps: number;
@@ -95,6 +115,10 @@ export type Workout = {
   intensity_rpe?: number | null;
   // The app's guess, only when nothing was typed.
   estimated_rpe?: number | null;
+  // What the guess rests on. "usual" is no more than the type of workout.
+  estimated_from?: EstimateSource | null;
+  // How it felt next to the guess, if the user said.
+  estimate_answer?: EstimateAnswer | null;
   notes?: string | null;
   workout_date: string;
   concept2_status?: Concept2WorkoutStatus | null;

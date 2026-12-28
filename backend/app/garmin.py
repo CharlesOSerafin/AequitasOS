@@ -9,7 +9,7 @@ API reference: https://developer.garmin.com/gc-developer-program/personal/swagge
 import base64
 import json
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 
 import httpx # type: ignore
@@ -27,7 +27,12 @@ GARMIN_URL = "https://personal.connectapi.garmin.com"
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 ACTIVITIES_PATH = "/activitylist-service/activities/search/activities"
 
+HEART_RATE_PATH = "/wellness-service/wellness/dailyHeartRate"
+
 PAGE_SIZE = 50
+
+# The resting heart rate changes slowly, so it isn't read on every sync.
+RESTING_HEART_RATE_EVERY = 6 * 60 * 60
 
 # Activities can only be searched by the day they happened, not by when they
 # reached Garmin. Looking back this far catches a watch that synced late.
@@ -108,6 +113,9 @@ class Activity(BaseModel):
 # Access tokens by key, with when to replace them. Garmin's last 24 hours, so
 # this saves asking for a new one on every sync. Kept in memory only.
 _tokens: Dict[str, Tuple[str, float]] = {}
+
+# When each user's resting heart rate was last asked for. Also in memory only.
+_resting_checked: Dict[int, float] = {}
 
 
 def open_client() -> httpx.Client:
@@ -201,6 +209,37 @@ def fetch_activities(client: httpx.Client, connection: GarminConnection) -> List
         start += len(items)
 
 
+def fetch_resting_heart_rate(client: httpx.Client, connection: GarminConnection) -> Optional[float]:
+    """The latest resting heart rate, or None if Garmin doesn't have a usable one.
+
+    It only makes estimates better, so a problem here never fails a sync.
+    """
+    checked = _resting_checked.get(connection.user_id, 0)
+    if time.time() - checked < RESTING_HEART_RATE_EVERY:
+        return None
+    _resting_checked[connection.user_id] = time.time()
+    try:
+        response = _request(
+            client, "GET", HEART_RATE_PATH,
+            headers={
+                "Accept": "application/json",
+                "Authorization": f"Bearer {get_token(client, connection.api_key)}",
+            },
+            params={"date": date.today().isoformat()},
+        )
+        found = response.json() if response.status_code == 200 else None
+    except (GarminError, ValueError):
+        return None
+    if not isinstance(found, dict):
+        return None
+    # One night can be off, so the week's average is better if it's there.
+    for name in ("lastSevenDaysAvgRestingHeartRate", "restingHeartRate"):
+        value = usable_heart_rate(found.get(name))
+        if value and value <= 110:
+            return value
+    return None
+
+
 def find_match(db: Session, user_id: int, activity: Activity) -> Optional[Workout]:
     """The workout already here that is this same session, if there is one.
 
@@ -260,7 +299,12 @@ def find_match(db: Session, user_id: int, activity: Activity) -> Optional[Workou
     return min(scored)[2] if scored else None
 
 
-def import_activities(db: Session, connection: GarminConnection, activities: List[Activity]) -> bool:
+def import_activities(
+    db: Session,
+    connection: GarminConnection,
+    activities: List[Activity],
+    resting_heart_rate: Optional[float] = None,
+) -> bool:
     user_id = connection.user_id
     # One sync at a time per user. If Concept2 and Garmin both brought in the
     # same session at once, neither would see the other's copy.
@@ -271,6 +315,8 @@ def import_activities(db: Session, connection: GarminConnection, activities: Lis
     }
     seen = set(known)
     changed = False
+    if resting_heart_rate:
+        db.get(User, user_id).garmin_resting_heart_rate = resting_heart_rate
 
     for activity in sorted(activities, key=lambda a: a.started_at):
         if activity.activityId in known:
@@ -326,7 +372,8 @@ def sync(db: Session, connection: GarminConnection) -> bool:
     try:
         with open_client() as client:
             activities = fetch_activities(client, connection)
-        changed = import_activities(db, connection, activities)
+            resting_heart_rate = fetch_resting_heart_rate(client, connection)
+        changed = import_activities(db, connection, activities, resting_heart_rate)
         connection.last_synced_at = started
         connection.last_error = None
     except GarminError as error:

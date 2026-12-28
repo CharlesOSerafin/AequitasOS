@@ -218,6 +218,26 @@ def test_rows_typed_here_before_the_file_arrives(client, alice, file, typed, exp
     assert len(workouts(client, alice)) == 1
 
 
+def test_only_older_workouts_are_new_once_a_year_was_typed_in(client, alice, file):
+    # The last year is here by hand, some days twice. Before that, nothing is.
+    types = [("Rowing", "rowing"), ("Run", "running"), ("Weight Training", "lifting")]
+    for i in range(48):
+        type, kind = types[i % 3]
+        meters = None if kind == "lifting" else 5000 + 150 * i
+        ago, minutes = 1 + 7 * (i // 4), 25.37 + i / 3
+        log(client, alice, workout_type=kind, distance_meters=meters and round(meters, -2),
+            duration_minutes=round(minutes, 1), workout_date=day(ago))
+        file.add(100 + i, ago=ago, type=type, minutes=minutes, meters=meters, recorded=i % 2 == 0)
+    for i in range(10):
+        file.add(i + 1, ago=400 + i)
+
+    found = statuses(client, alice, file)
+    assert {id for id, (status, _) in found.items() if status == "new"} == set(range(1, 11))
+    assert all(found[100 + i][0] == "here" for i in range(48))
+    assert load(client, alice, file) == 10
+    assert len(workouts(client, alice)) == 58
+
+
 def test_two_workouts_in_a_day_each_match_their_own(client, alice, file):
     log(client, alice, distance_meters=5000, duration_minutes=20)
     log(client, alice, distance_meters=10000, duration_minutes=42)

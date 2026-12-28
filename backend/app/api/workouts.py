@@ -11,7 +11,7 @@ from app.models.lifting_set import LiftingSet
 from app.models.user import User
 from app.models.workout import Workout
 from app.schemas.common import RowId
-from app.schemas.workout import WorkoutCreate, WorkoutRead
+from app.schemas.workout import EstimateAnswer, WorkoutCreate, WorkoutRead
 from app.security.dependencies import get_current_user
 
 router = APIRouter(prefix="/workouts", tags=["workouts"])
@@ -80,6 +80,8 @@ def update_workout(
             detail="Workout not found"
         )
 
+    if workout_data.intensity_rpe or workout_data.workout_type != workout.workout_type:
+        workout.estimate_answer = None  # It was about an estimate that's gone.
     workout.workout_type = workout_data.workout_type
     workout.duration_minutes = workout_data.duration_minutes
     workout.distance_meters = workout_data.distance_meters
@@ -96,6 +98,29 @@ def update_workout(
     db.commit()
     db.refresh(workout)
 
+    return workout
+
+@router.put("/{workout_id}/estimate-answer", response_model=WorkoutRead)
+def answer_estimate(
+    workout_id: RowId,
+    data: EstimateAnswer,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Say whether a workout felt easier or harder than its estimated RPE."""
+    workout = db.query(Workout).filter(
+        Workout.id == workout_id,
+        Workout.user_id == current_user.id
+    ).first()
+    if workout is None:
+        raise HTTPException(404, "Workout not found")
+    if workout.estimated_rpe is None:
+        raise HTTPException(400, "This workout has no estimated RPE")
+
+    workout.estimate_answer = data.answer
+    refresh_estimates(db, current_user.id)
+    db.commit()
+    db.refresh(workout)
     return workout
 
 @router.delete("/{workout_id}")

@@ -184,7 +184,9 @@ export default function WorkoutForm({
           placeholder={
             workout?.estimated_rpe
               ? `Est. ${workout.estimated_rpe}`
-              : "Optional"
+              : user?.fitness_level
+                ? "Auto"
+                : "Optional"
           }
           onChange={(e) => setRpe(e.target.value)}
         />

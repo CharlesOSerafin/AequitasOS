@@ -31,6 +31,9 @@ class AccountRead(BaseModel):
     sex: Optional[str] = None
     weight_kg: Optional[float] = None
     fitness_level: Optional[str] = None
+    max_heart_rate: Optional[float] = None
+    resting_heart_rate: Optional[float] = None
+    garmin_resting_heart_rate: Optional[float] = None
 
     class Config:
         from_attributes = True
@@ -50,6 +53,10 @@ class AccountUpdate(BaseModel):
     sex: Optional[Literal["male", "female"]] = None
     weight_kg: Optional[float] = Field(default=None, ge=25, le=350)
     fitness_level: Optional[Literal["low", "average", "good", "excellent"]] = None
+    # Null goes back to what the app can find or guess. The ranges don't
+    # overlap, so the resting one is always lower.
+    max_heart_rate: Optional[float] = Field(default=None, ge=120, le=230)
+    resting_heart_rate: Optional[float] = Field(default=None, ge=25, le=110)
 
     @field_validator("first_name", "last_name", mode="before")
     @classmethod
@@ -62,6 +69,13 @@ class AccountUpdate(BaseModel):
         if value is not None and value > datetime.now(timezone.utc).year - 5:
             raise ValueError("is too recent")
         return value
+
+class HeartRatesRead(BaseModel):
+    """The heart rates that estimates use now, and where each came from."""
+    max: Optional[float]
+    max_from: Optional[Literal["typed", "recorded", "age"]]
+    resting: Optional[float]
+    resting_from: Optional[Literal["typed", "garmin"]]
 
 class PasswordConfirmation(BaseModel):
     current_password: str = Field(max_length=128)

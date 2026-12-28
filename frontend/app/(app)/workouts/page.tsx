@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useAppData } from "@/components/AppData";
 import EditButton from "@/components/EditButton";
+import EstimateNote from "@/components/EstimateNote";
 import WorkoutForm from "@/components/WorkoutForm";
 import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
 import { describeSets, groupSets } from "@/lib/lifting";
@@ -116,6 +117,8 @@ function WorkoutRow({ workout }: { workout: Workout }) {
             ))}
           </ul>
         )}
+
+        <EstimateNote workout={workout} />
 
         {workout.workout_type === "lifting" && workout.sets.length === 0 && (
           <button

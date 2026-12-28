@@ -10,7 +10,7 @@ from app.api.auth import find_by_email
 from app.api.goals import get_goals
 from app.api.workouts import get_workouts
 from app.db.session import get_db
-from app.effort import refresh_estimates
+from app.effort import PROFILE_FIELDS, heart_rates, refresh_estimates
 from app.models.goal import Goal
 from app.models.user import User
 from app.models.workout import Workout
@@ -18,6 +18,7 @@ from app.schemas.goal import GoalRead
 from app.schemas.user import (
     AccountRead,
     EmailChange,
+    HeartRatesRead,
     PasswordChange,
     PasswordConfirmation,
     AccountUpdate,
@@ -57,10 +58,17 @@ def update_account(
 ):
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(current_user, field, value)
-    if data.model_fields_set & {"birth_year", "sex", "weight_kg", "fitness_level"}:
+    if data.model_fields_set & PROFILE_FIELDS:
         refresh_estimates(db, current_user.id)
     db.commit()
     return current_user
+
+@router.get("/heart-rates", response_model=HeartRatesRead)
+def read_heart_rates(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    return heart_rates(db, current_user)
 
 @router.put("/email", response_model=AccountRead)
 def change_email(

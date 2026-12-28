@@ -2,9 +2,11 @@ import type {
   Concept2Status,
   GarminStatus,
   EffortProfile,
+  EstimateAnswer,
   Goal,
   GoalChanges,
   GoalInput,
+  HeartRates,
   Preferences,
   StravaReview,
   User,
@@ -100,6 +102,10 @@ export function updateAccount(
   return request<User>("PATCH", "/me", "Couldn't save the change", data);
 }
 
+export function getHeartRates() {
+  return request<HeartRates>("GET", "/me/heart-rates", "Couldn't load your heart rates");
+}
+
 export function changeEmail(data: { email: string; current_password: string }) {
   return request<User>("PUT", "/me/email", "Couldn't change your email", data);
 }
@@ -141,6 +147,15 @@ export function updateWorkout(id: number, data: WorkoutInput) {
 
 export function deleteWorkout(id: number) {
   return request("DELETE", `/workouts/${id}`, "Failed to delete workout");
+}
+
+export function answerEstimate(id: number, answer: EstimateAnswer | null) {
+  return request<Workout>(
+    "PUT",
+    `/workouts/${id}/estimate-answer`,
+    "Couldn't save your answer",
+    { answer }
+  );
 }
 
 export function getGoals() {
