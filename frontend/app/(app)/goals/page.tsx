@@ -2,18 +2,22 @@
 
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
+import DistanceField from "@/components/DistanceField";
 import GoalProgress from "@/components/GoalProgress";
 import { toDateString } from "@/lib/training";
+import { unitFor } from "@/lib/units";
 import { AUTO_TRACK_UNITS, WORKOUT_TYPES, type Goal } from "@/lib/types";
 
 function GoalForm() {
-  const { today, addGoal } = useAppData();
+  const { today, preferences, addGoal } = useAppData();
 
   const [type, setType] = useState("distance");
   const [title, setTitle] = useState("");
   const [target, setTarget] = useState("");
+  const [targetMeters, setTargetMeters] = useState<number | null>(null);
   const [current, setCurrent] = useState("");
-  const [unit, setUnit] = useState("");
+  // Null until the user types one.
+  const [typedUnit, setUnit] = useState<string | null>(null);
   const [autoTrack, setAutoTrack] = useState(true);
   const [workoutType, setWorkoutType] = useState("");
   // Empty means today.
@@ -22,6 +26,9 @@ function GoalForm() {
 
   const canAutoTrack = type in AUTO_TRACK_UNITS;
   const isAuto = canAutoTrack && autoTrack;
+  const isDistance = isAuto && type === "distance";
+  const distanceUnit = unitFor(workoutType, preferences);
+  const unit = typedUnit ?? (type === "strength" ? preferences.weight_unit : "");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -30,7 +37,7 @@ function GoalForm() {
     const saved = await addGoal({
       goal_type: type,
       title,
-      target_value: Number(target),
+      target_value: isDistance ? (targetMeters ?? 0) : Number(target),
       ...(isAuto
         ? {
             tracking: "auto",
@@ -50,6 +57,7 @@ function GoalForm() {
     if (saved) {
       setTitle("");
       setTarget("");
+      setTargetMeters(null);
       setCurrent("");
       setStartDate("");
     }
@@ -94,19 +102,29 @@ function GoalForm() {
         </label>
       )}
 
-      <label className="field-label">
-        <span>{isAuto ? `Target (${AUTO_TRACK_UNITS[type]})` : "Target"}</span>
-        <input
-          className="field"
-          type="number"
-          inputMode="decimal"
-          min="0"
-          step="any"
+      {isDistance ? (
+        <DistanceField
+          label={`Target (${distanceUnit})`}
+          unit={distanceUnit}
+          meters={targetMeters}
+          onChange={setTargetMeters}
           required
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
         />
-      </label>
+      ) : (
+        <label className="field-label">
+          <span>{isAuto ? `Target (${AUTO_TRACK_UNITS[type]})` : "Target"}</span>
+          <input
+            className="field"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="any"
+            required
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+          />
+        </label>
+      )}
 
       {isAuto ? (
         <>
@@ -175,11 +193,16 @@ function GoalForm() {
 }
 
 function GoalEditor({ goal, onDone }: { goal: Goal; onDone: () => void }) {
-  const { editGoal } = useAppData();
+  const { preferences, editGoal } = useAppData();
   const isAuto = goal.tracking === "auto";
+  const isDistance = isAuto && goal.goal_type === "distance";
+  const distanceUnit = unitFor(goal.workout_type, preferences);
 
   const [title, setTitle] = useState(goal.title);
   const [target, setTarget] = useState(String(goal.target_value));
+  const [targetMeters, setTargetMeters] = useState<number | null>(
+    goal.target_value
+  );
   const [current, setCurrent] = useState(String(goal.current_value));
   const [unit, setUnit] = useState(goal.unit);
   const [startDate, setStartDate] = useState(goal.start_date ?? "");
@@ -191,7 +214,7 @@ function GoalEditor({ goal, onDone }: { goal: Goal; onDone: () => void }) {
 
     const saved = await editGoal(goal.id, {
       title,
-      target_value: Number(target),
+      target_value: isDistance ? (targetMeters ?? 0) : Number(target),
       ...(isAuto
         ? { start_date: startDate || undefined }
         : { current_value: Number(current), unit }),
@@ -214,19 +237,29 @@ function GoalEditor({ goal, onDone }: { goal: Goal; onDone: () => void }) {
         />
       </label>
 
-      <label className="field-label">
-        <span>{isAuto ? `Target (${goal.unit})` : "Target"}</span>
-        <input
-          className="field"
-          type="number"
-          inputMode="decimal"
-          min="0"
-          step="any"
+      {isDistance ? (
+        <DistanceField
+          label={`Target (${distanceUnit})`}
+          unit={distanceUnit}
+          meters={targetMeters}
+          onChange={setTargetMeters}
           required
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
         />
-      </label>
+      ) : (
+        <label className="field-label">
+          <span>{isAuto ? `Target (${goal.unit})` : "Target"}</span>
+          <input
+            className="field"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="any"
+            required
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+          />
+        </label>
+      )}
 
       {isAuto ? (
         <label className="field-label">

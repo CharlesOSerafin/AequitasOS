@@ -11,9 +11,10 @@ import {
   deleteAccount,
   exportData,
   logoutOtherDevices,
-  updateProfile,
+  updateAccount,
 } from "@/lib/api";
 import { toDateString } from "@/lib/training";
+import type { Preferences } from "@/lib/types";
 
 // Runs one section's API calls and keeps the outcome, so that it can show
 // next to the button that was pressed.
@@ -117,7 +118,7 @@ function ProfileSection() {
           e.preventDefault();
           run(async () => {
             updateUser(
-              await updateProfile({ first_name: firstName, last_name: lastName })
+              await updateAccount({ first_name: firstName, last_name: lastName })
             );
             return "Name saved.";
           });
@@ -146,6 +147,108 @@ function ProfileSection() {
         <div className="space-y-3 sm:col-span-2">
           <button disabled={busy} className="button button-primary">
             {busy ? "Saving…" : "Save name"}
+          </button>
+          <Outcome error={error} done={done} />
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+// Each preference, its choices and what it changes.
+const PREFERENCES: {
+  name: keyof Preferences;
+  label: string;
+  hint: string;
+  options: [value: string, label: string][];
+}[] = [
+  {
+    name: "distance_unit",
+    label: "Distance",
+    hint: "Rows are always in meters.",
+    options: [
+      ["km", "Kilometers"],
+      ["mi", "Miles"],
+    ],
+  },
+  {
+    name: "weight_unit",
+    label: "Weight",
+    hint: "The unit new strength goals start with.",
+    options: [
+      ["kg", "Kilograms"],
+      ["lb", "Pounds"],
+    ],
+  },
+  {
+    name: "rowing_display",
+    label: "Rowing",
+    hint: "Watts use Concept2's formula, so they only fit erg rows.",
+    options: [
+      ["pace", "Pace per 500 m"],
+      ["watts", "Watts"],
+    ],
+  },
+  {
+    name: "running_display",
+    label: "Running",
+    hint: "Biking always shows speed.",
+    options: [
+      ["pace", "Pace"],
+      ["speed", "Speed"],
+    ],
+  },
+  {
+    name: "week_start",
+    label: "Week starts on",
+    hint: "Used by the weekly charts.",
+    options: [
+      ["monday", "Monday"],
+      ["sunday", "Sunday"],
+    ],
+  },
+];
+
+function PreferencesSection() {
+  const { preferences, updateUser } = useAppData();
+  const { busy, error, done, run } = useAction();
+  const [changes, setChanges] = useState<Partial<Preferences>>({});
+
+  return (
+    <Section title="Preferences">
+      <form
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(async () => {
+            updateUser(await updateAccount(changes));
+            setChanges({});
+            return "Preferences saved.";
+          });
+        }}
+      >
+        {PREFERENCES.map(({ name, label, hint, options }) => (
+          <label key={name} className="field-label">
+            <span>{label}</span>
+            <select
+              className="field"
+              value={changes[name] ?? preferences[name]}
+              onChange={(e) =>
+                setChanges({ ...changes, [name]: e.target.value })
+              }
+            >
+              {options.map(([value, text]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </select>
+            <span className="block font-normal text-muted">{hint}</span>
+          </label>
+        ))}
+        <div className="space-y-3 sm:col-span-2">
+          <button disabled={busy} className="button button-primary">
+            {busy ? "Saving…" : "Save preferences"}
           </button>
           <Outcome error={error} done={done} />
         </div>
@@ -405,6 +508,7 @@ export default function SettingsPage() {
       <h1 className="text-2xl font-bold">Settings</h1>
 
       <ProfileSection />
+      <PreferencesSection />
 
       <section id="connected-apps" className="scroll-mt-4 space-y-4">
         <h2 className="text-lg font-bold">Connected apps</h2>

@@ -32,12 +32,14 @@ import {
   updateWorkout,
 } from "@/lib/api";
 import { toDateString } from "@/lib/training";
+import { DEFAULT_PREFERENCES } from "@/lib/units";
 import type {
   Concept2Status,
   GarminStatus,
   Goal,
   GoalChanges,
   GoalInput,
+  Preferences,
   User,
   Workout,
   WorkoutInput,
@@ -45,6 +47,7 @@ import type {
 
 type AppData = {
   user: User | null;
+  preferences: Preferences;
   workouts: Workout[];
   goals: Goal[];
   // The user's current day, "YYYY-MM-DD". Empty until the page has loaded.
@@ -273,6 +276,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const value: AppData = {
     user,
+    preferences: user ?? DEFAULT_PREFERENCES,
     workouts,
     goals,
     today,

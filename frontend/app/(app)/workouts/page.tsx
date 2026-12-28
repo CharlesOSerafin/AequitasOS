@@ -7,6 +7,7 @@ import Figure from "@/components/Figure";
 import WorkoutForm from "@/components/WorkoutForm";
 import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
 import { formatDate } from "@/lib/training";
+import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
 import type { Workout } from "@/lib/types";
 
 const CONCEPT2_LABELS = {
@@ -23,7 +24,8 @@ const GARMIN_LABELS = {
 };
 
 function WorkoutCard({ workout }: { workout: Workout }) {
-  const { today, editWorkout, removeWorkout } = useAppData();
+  const { today, preferences, editWorkout, removeWorkout } = useAppData();
+  const speed = workoutSpeed(workout, preferences);
   const [editing, setEditing] = useState(false);
 
   if (editing) {
@@ -69,10 +71,14 @@ function WorkoutCard({ workout }: { workout: Workout }) {
           {workout.distance_meters ? (
             <Figure
               label="Distance"
-              value={`${workout.distance_meters.toLocaleString()} m`}
+              value={formatDistance(
+                workout.distance_meters,
+                unitFor(workout.workout_type, preferences)
+              )}
             />
           ) : null}
           <Figure label="Time" value={`${workout.duration_minutes} min`} />
+          {speed && <Figure label={speed.label} value={speed.value} />}
           {workout.intensity_rpe ? (
             <Figure label="RPE" value={String(workout.intensity_rpe)} />
           ) : null}

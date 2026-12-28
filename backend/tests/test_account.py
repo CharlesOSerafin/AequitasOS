@@ -46,6 +46,8 @@ def test_account_routes_require_login(client):
 def test_account_never_shows_the_password_hash(client, alice):
     assert set(client.get("/me", headers=alice).json()) == {
         "email", "first_name", "last_name", "created_at",
+        "distance_unit", "weight_unit", "rowing_display", "running_display",
+        "week_start",
     }
 
 
@@ -64,6 +66,36 @@ def test_profile_update_cannot_change_the_email(client, alice):
     client.patch("/me", json={"email": "x@example.com"}, headers=alice)
 
     assert client.get("/me", headers=alice).json()["email"] == "alice@example.com"
+
+
+def test_update_preferences(client, alice, bob):
+    assert client.get("/me", headers=alice).json()["distance_unit"] == "km"
+
+    chosen = {
+        "distance_unit": "mi",
+        "weight_unit": "lb",
+        "rowing_display": "watts",
+        "running_display": "speed",
+        "week_start": "sunday",
+    }
+    assert client.patch("/me", json=chosen, headers=alice).status_code == 200
+
+    saved = client.get("/me", headers=alice).json()
+    assert {name: saved[name] for name in chosen} == chosen
+    assert saved["first_name"] == "Test"
+    assert client.get("/me", headers=bob).json()["distance_unit"] == "km"
+
+
+def test_changing_one_preference_keeps_the_others(client, alice):
+    client.patch("/me", json={"distance_unit": "mi"}, headers=alice)
+    client.patch("/me", json={"week_start": "sunday"}, headers=alice)
+
+    assert client.get("/me", headers=alice).json()["distance_unit"] == "mi"
+
+
+def test_unknown_preferences_are_rejected(client, alice):
+    for bad in ({"distance_unit": "furlongs"}, {"week_start": None}):
+        assert client.patch("/me", json=bad, headers=alice).status_code == 422
 
 
 def test_change_email(client, alice):

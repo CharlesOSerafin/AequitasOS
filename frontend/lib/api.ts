@@ -4,6 +4,7 @@ import type {
   Goal,
   GoalChanges,
   GoalInput,
+  Preferences,
   User,
   Workout,
   WorkoutInput,
@@ -89,8 +90,10 @@ export function getCurrentUser() {
   return request<User>("GET", "/me", "Unauthorized");
 }
 
-export function updateProfile(data: { first_name: string; last_name: string }) {
-  return request<User>("PATCH", "/me", "Couldn't save your name", data);
+export function updateAccount(
+  data: Partial<Preferences & { first_name: string; last_name: string }>
+) {
+  return request<User>("PATCH", "/me", "Couldn't save the change", data);
 }
 
 export function changeEmail(data: { email: string; current_password: string }) {

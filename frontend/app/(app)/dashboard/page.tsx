@@ -5,16 +5,18 @@ import { useAppData } from "@/components/AppData";
 import { TypeChart, WeeklyChart } from "@/components/Charts";
 import Figure from "@/components/Figure";
 import GoalProgress from "@/components/GoalProgress";
+import { formatDistance, fromMeters } from "@/lib/units";
 import { summarizeLoad, weeklyTotals, workoutLoad } from "@/lib/training";
 
 export default function DashboardPage() {
-  const { workouts, goals, today } = useAppData();
+  const { workouts, goals, today, preferences } = useAppData();
+  const unit = preferences.distance_unit;
 
   // Until today is known there is nothing to compare against.
   if (!today) return null;
 
   const load = summarizeLoad(workouts, today);
-  const weeks = weeklyTotals(workouts, today);
+  const weeks = weeklyTotals(workouts, today, preferences.week_start);
 
   const totalMeters = workouts.reduce(
     (sum, workout) => sum + (workout.distance_meters || 0),
@@ -98,12 +100,12 @@ export default function DashboardPage() {
               <div>
                 <h2 className="text-lg font-bold">Weekly training load</h2>
                 <p className="text-sm text-muted">
-                  Weeks start on Monday. The last bar is this week so far.
+                  Weeks start on{" "}
+                  {preferences.week_start === "sunday" ? "Sunday" : "Monday"}. The last bar is this week so far.
                 </p>
               </div>
               <WeeklyChart
-                weeks={weeks}
-                dataKey="load"
+                data={weeks.map(({ week, load }) => ({ week, value: load }))}
                 name="Load"
                 color="var(--chart)"
                 format={(value) => value.toFixed(0)}
@@ -113,14 +115,16 @@ export default function DashboardPage() {
             <section className="card card-wide min-w-0 space-y-4 p-4 sm:p-6">
               <div>
                 <h2 className="text-lg font-bold">Weekly distance</h2>
-                <p className="text-sm text-muted">Kilometers per week.</p>
+                <p className="text-sm text-muted">{unit === "mi" ? "Miles" : "Kilometers"} per week.</p>
               </div>
               <WeeklyChart
-                weeks={weeks}
-                dataKey="distanceKm"
+                data={weeks.map(({ week, distanceMeters }) => ({
+                  week,
+                  value: fromMeters(distanceMeters, unit),
+                }))}
                 name="Distance"
                 color="var(--good)"
-                format={(value) => `${value.toFixed(1)} km`}
+                format={(value) => `${value.toFixed(1)} ${unit}`}
               />
             </section>
           </div>
@@ -152,7 +156,7 @@ export default function DashboardPage() {
             <Figure label="Workouts" value={String(workouts.length)} />
             <Figure
               label="Distance"
-              value={`${(totalMeters / 1000).toFixed(1)} km`}
+              value={formatDistance(totalMeters, unit, 1)}
             />
             <Figure
               label="Time"

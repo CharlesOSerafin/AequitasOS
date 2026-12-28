@@ -1,8 +1,22 @@
+import { useAppData } from "@/components/AppData";
+import { fromMeters, unitFor } from "@/lib/units";
 import { formatDate } from "@/lib/training";
 import type { Goal } from "@/lib/types";
 
 // A goal's title, numbers and progress bar.
 export default function GoalProgress({ goal }: { goal: Goal }) {
+  const { preferences } = useAppData();
+  // Auto-tracked distance is in meters. Other goals keep the unit they have.
+  const distanceUnit =
+    goal.tracking === "auto" && goal.goal_type === "distance"
+      ? unitFor(goal.workout_type, preferences)
+      : null;
+  const show = (value: number, digits: number) =>
+    (distanceUnit ? fromMeters(value, distanceUnit) : value).toLocaleString(
+      undefined,
+      { maximumFractionDigits: digits }
+    );
+
   const percent =
     goal.target_value > 0
       ? Math.min((goal.current_value / goal.target_value) * 100, 100)
@@ -31,9 +45,9 @@ export default function GoalProgress({ goal }: { goal: Goal }) {
       <p className="flex flex-wrap items-baseline justify-between gap-x-4">
         <span className="text-sm text-muted">
           <span className="text-2xl font-bold text-foreground tabular-nums">
-            {Number(goal.current_value.toFixed(1)).toLocaleString()}
+            {show(goal.current_value, 1)}
           </span>{" "}
-          of {goal.target_value.toLocaleString()} {goal.unit}
+          of {show(goal.target_value, 3)} {distanceUnit ?? goal.unit}
         </span>
         <span className="font-semibold tabular-nums">{percent.toFixed(1)}%</span>
       </p>
