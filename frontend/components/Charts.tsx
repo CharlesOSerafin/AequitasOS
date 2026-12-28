@@ -24,12 +24,16 @@ const TOOLTIP = {
   itemStyle: { color: "var(--foreground)" },
 };
 
+// One bar per week, with this week's total on top.
 export function WeeklyChart({
+  title,
   data,
   name,
   color,
   format,
 }: {
+  title: string;
+  // Oldest first, ending with this week.
   data: { week: string; value: number }[];
   name: string;
   // A CSS variable from globals.css.
@@ -37,31 +41,43 @@ export function WeeklyChart({
   format: (value: number) => string;
 }) {
   return (
-    <div className="h-64">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ left: 0, right: 0 }}>
-          <CartesianGrid vertical={false} stroke="var(--line)" />
-          <XAxis
-            dataKey="week"
-            tick={TICK}
-            tickLine={false}
-            stroke="var(--control)"
-          />
-          <YAxis width={44} tick={TICK} tickLine={false} axisLine={false} />
-          <Tooltip
-            {...TOOLTIP}
-            labelFormatter={(week) => `Week of ${week}`}
-            formatter={(value) => [format(Number(value)), name]}
-          />
-          <Bar
-            dataKey="value"
-            fill={color}
-            maxBarSize={24}
-            radius={[4, 4, 0, 0]}
-          />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <section className="card card-wide min-w-0 space-y-3 p-4">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="font-bold">{title}</h2>
+        <p className="text-sm text-muted">
+          This week{" "}
+          <span className="font-bold text-foreground tabular-nums">
+            {format(data.at(-1)?.value ?? 0)}
+          </span>
+        </p>
+      </div>
+      <div className="h-36">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ left: 0, right: 0 }}>
+            <CartesianGrid vertical={false} stroke="var(--line)" />
+            <XAxis
+              dataKey="week"
+              height={20}
+              tick={TICK}
+              tickLine={false}
+              stroke="var(--control)"
+            />
+            <YAxis width={36} tickCount={4} tick={TICK} tickLine={false} axisLine={false} />
+            <Tooltip
+              {...TOOLTIP}
+              labelFormatter={(week) => `Week of ${week}`}
+              formatter={(value) => [format(Number(value)), name]}
+            />
+            <Bar
+              dataKey="value"
+              fill={color}
+              maxBarSize={24}
+              radius={[4, 4, 0, 0]}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </section>
   );
 }
 
@@ -71,7 +87,7 @@ export function TypeChart({
   data: { name: string; count: number }[];
 }) {
   return (
-    <div style={{ height: data.length * 44 + 10 }}>
+    <div style={{ height: data.length * 26 + 10 }}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} layout="vertical" margin={{ right: 40 }}>
           <XAxis type="number" hide />
@@ -87,7 +103,7 @@ export function TypeChart({
           <Bar
             dataKey="count"
             fill="var(--chart)"
-            maxBarSize={24}
+            maxBarSize={14}
             radius={[0, 4, 4, 0]}
           >
             <LabelList dataKey="count" position="right" fill="var(--foreground)" />

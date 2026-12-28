@@ -16,12 +16,16 @@ export default function DistanceField({
   meters,
   onChange,
   required = false,
+  placeholder,
+  className = "",
 }: {
   label: string;
   unit: DistanceUnit;
   meters: number | null;
   onChange: (meters: number | null) => void;
   required?: boolean;
+  placeholder?: string;
+  className?: string;
 }) {
   const [shown, setShown] = useState({ meters, unit, text: toText(meters, unit) });
 
@@ -31,7 +35,7 @@ export default function DistanceField({
   }
 
   return (
-    <label className="field-label">
+    <label className={`field-label ${className}`}>
       <span>{label}</span>
       <input
         className="field"
@@ -40,6 +44,7 @@ export default function DistanceField({
         min="0"
         step="any"
         required={required}
+        placeholder={placeholder}
         value={shown.text}
         onChange={(e) => {
           const text = e.target.value;

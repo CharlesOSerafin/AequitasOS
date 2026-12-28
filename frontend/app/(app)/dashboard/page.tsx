@@ -44,135 +44,130 @@ export default function DashboardPage() {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">Dashboard</h1>
-        <Link href="/workouts" className="button button-primary">
-          Log a workout
-        </Link>
-      </div>
+      <h1 className="sr-only">Dashboard</h1>
 
       {workouts.length === 0 ? (
-        <p className="card card-wide p-4 text-muted sm:p-6">
-          Log your first workout and your training will show up here.
-        </p>
+        <div className="card flex flex-wrap items-center justify-between gap-4 p-4">
+          <p className="text-muted">
+            Log your first workout and your training will show up here.
+          </p>
+          <Link href="/workouts" className="button button-primary">
+            Log a workout
+          </Link>
+        </div>
       ) : (
-        <>
-          <section className="space-y-2">
-            <div className="flex flex-col gap-5 rounded-xl bg-brand p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
-              <div>
-                <p className="eyebrow text-white/80">Last 7 days vs average</p>
-                <p className="mt-1 text-2xl font-bold sm:text-3xl">
-                  {load.status}
-                </p>
-                {load.changePercent !== null && (
-                  <p className="mt-1 text-white/80">
-                    {load.changePercent >= 0 ? "+" : "−"}
-                    {Math.abs(load.changePercent).toFixed(0)}%
-                  </p>
-                )}
-              </div>
-              <dl className="flex gap-8 sm:gap-10 sm:text-right">
-                <Figure
-                  large
-                  label="Load, last 7 days"
-                  value={load.last7.toFixed(0)}
-                />
-                <Figure
-                  large
-                  label="Average week, last 28 days"
-                  value={
-                    load.averageWeek === null
-                      ? "–"
-                      : load.averageWeek.toFixed(0)
-                  }
-                />
-              </dl>
-            </div>
-
-            <p className="text-sm text-muted">
-              Load is minutes × RPE. Workouts without an RPE count as RPE 1.
-              This compares your own numbers and isn&apos;t medical advice.
-            </p>
-          </section>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <section className="card card-wide min-w-0 space-y-4 p-4 sm:p-6">
-              <div>
-                <h2 className="text-lg font-bold">Weekly training load</h2>
-                <p className="text-sm text-muted">
-                  Weeks start on{" "}
-                  {preferences.week_start === "sunday" ? "Sunday" : "Monday"}. The last bar is this week so far.
-                </p>
-              </div>
-              <WeeklyChart
-                data={weeks.map(({ week, load }) => ({ week, value: load }))}
-                name="Load"
-                color="var(--chart)"
-                format={(value) => value.toFixed(0)}
-              />
-            </section>
-
-            <section className="card card-wide min-w-0 space-y-4 p-4 sm:p-6">
-              <div>
-                <h2 className="text-lg font-bold">Weekly distance</h2>
-                <p className="text-sm text-muted">{unit === "mi" ? "Miles" : "Kilometers"} per week.</p>
-              </div>
-              <WeeklyChart
-                data={weeks.map(({ week, distanceMeters }) => ({
-                  week,
-                  value: fromMeters(distanceMeters, unit),
-                }))}
-                name="Distance"
-                color="var(--good)"
-                format={(value) => `${value.toFixed(1)} ${unit}`}
-              />
-            </section>
+        <section className="on-brand grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 rounded-xl bg-brand p-4 text-white sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-10 sm:px-6">
+          <div className="max-sm:col-span-2">
+            <p className="text-xl font-bold sm:text-2xl">{load.status}</p>
+            {load.changePercent !== null && (
+              <p className="text-sm text-white/80">
+                {load.changePercent >= 0 ? "+" : "−"}
+                {Math.abs(load.changePercent).toFixed(0)}% against your average
+              </p>
+            )}
           </div>
-        </>
-      )}
-
-      {goals.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-bold">Goals</h2>
-            <Link href="/goals" className="py-2 font-semibold text-primary">
-              Manage goals
-            </Link>
-          </div>
-          <ul className="grid items-start gap-4 md:grid-cols-2">
-            {goals.map((goal) => (
-              <li key={goal.id} className="card card-wide p-4 sm:p-6">
-                <GoalProgress goal={goal} />
-              </li>
-            ))}
-          </ul>
+          <dl className="flex gap-4 sm:gap-8">
+            <Figure
+              large
+              label="7-day load"
+              value={load.last7.toFixed(0)}
+            />
+            <Figure
+              large
+              label="Average week"
+              value={
+                load.averageWeek === null ? "–" : load.averageWeek.toFixed(0)
+              }
+            />
+          </dl>
+          <Link
+            href="/workouts"
+            className="button border-white bg-white text-[#0e3a5a] max-sm:px-3"
+          >
+            Log workout
+          </Link>
         </section>
       )}
 
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {workouts.length > 0 && (
+          <>
+            <WeeklyChart
+              title="Weekly load"
+              data={weeks.map(({ week, load }) => ({ week, value: load }))}
+              name="Load"
+              color="var(--chart)"
+              format={(value) => value.toFixed(0)}
+            />
+            <WeeklyChart
+              title="Weekly distance"
+              data={weeks.map(({ week, distanceMeters }) => ({
+                week,
+                value: fromMeters(distanceMeters, unit),
+              }))}
+              name="Distance"
+              color="var(--good)"
+              format={(value) => `${value.toFixed(1)} ${unit}`}
+            />
+          </>
+        )}
+
+        {goals.length > 0 && (
+          <section className="card card-wide min-w-0 p-4 md:max-lg:col-span-2">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="font-bold">Goals</h2>
+              <Link
+                href="/goals"
+                className="-my-3 py-3 text-sm font-semibold text-primary"
+              >
+                Manage goals
+              </Link>
+            </div>
+            <ul className="divide-y divide-line">
+              {goals.map((goal) => (
+                <li key={goal.id} className="py-3 last:pb-0">
+                  <GoalProgress goal={goal} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+
       {workouts.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-bold">All time</h2>
-          <dl className="card card-wide grid grid-cols-2 gap-x-4 gap-y-5 p-4 sm:grid-cols-5 sm:p-6">
-            <Figure label="Workouts" value={String(workouts.length)} />
-            <Figure
-              label="Distance"
-              value={formatDistance(totalMeters, unit, 1)}
-            />
-            <Figure
-              label="Time"
-              value={`${(totalMinutes / 60).toFixed(1)} h`}
-            />
-            <Figure
-              label="Average RPE"
-              value={averageRpe ? averageRpe.toFixed(1) : "–"}
-            />
-            <Figure label="Load" value={totalLoad.toFixed(0)} />
-          </dl>
-          <div className="card card-wide space-y-4 p-4 sm:p-6">
+        <section className="card card-wide grid gap-x-10 gap-y-4 p-4 md:grid-cols-2">
+          <div className="space-y-3">
+            <h2 className="font-bold">All time</h2>
+            <dl className="grid grid-cols-3 gap-x-4 gap-y-3">
+              <Figure label="Workouts" value={String(workouts.length)} />
+              <Figure
+                label="Distance"
+                value={formatDistance(totalMeters, unit, 1)}
+              />
+              <Figure
+                label="Time"
+                value={`${(totalMinutes / 60).toFixed(1)} h`}
+              />
+              <Figure
+                label="Average RPE"
+                value={averageRpe ? averageRpe.toFixed(1) : "–"}
+              />
+              <Figure label="Load" value={totalLoad.toFixed(0)} />
+            </dl>
+          </div>
+          <div className="min-w-0 space-y-1">
             <h3 className="font-bold">Workouts by type</h3>
             <TypeChart data={typeCounts} />
           </div>
         </section>
+      )}
+
+      {workouts.length > 0 && (
+        <p className="text-sm text-muted">
+          Load is minutes × RPE. Workouts without an RPE count as RPE 1. The
+          average week covers the last 28 days. This compares your own numbers
+          and isn&apos;t medical advice.
+        </p>
       )}
     </>
   );

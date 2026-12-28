@@ -22,11 +22,14 @@ function dayNumber(day: string): number {
   return Date.UTC(year, month - 1, date) / DAY_MS;
 }
 
+// Leaves out the year when it's this year.
 export function formatDate(day: string): string {
+  const thisYear = day.startsWith(`${new Date().getFullYear()}-`);
+
   return new Date(dayNumber(day) * DAY_MS).toLocaleDateString(undefined, {
     timeZone: "UTC",
     weekday: "short",
-    year: "numeric",
+    year: thisYear ? undefined : "numeric",
     month: "short",
     day: "numeric",
   });

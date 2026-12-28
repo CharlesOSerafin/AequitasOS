@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useAppData } from "@/components/AppData";
-import Figure from "@/components/Figure";
+import EditButton from "@/components/EditButton";
 import WorkoutForm from "@/components/WorkoutForm";
 import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
 import { formatDate } from "@/lib/training";
@@ -23,18 +23,19 @@ const GARMIN_LABELS = {
   matched: "In Garmin",
 };
 
-function WorkoutCard({ workout }: { workout: Workout }) {
+function WorkoutRow({ workout }: { workout: Workout }) {
   const { today, preferences, editWorkout, removeWorkout } = useAppData();
   const speed = workoutSpeed(workout, preferences);
   const [editing, setEditing] = useState(false);
 
   if (editing) {
     return (
-      <li className="card card-wide p-4 sm:p-5">
+      <li className="p-4">
         <WorkoutForm
           workout={workout}
           today={today}
           onCancel={() => setEditing(false)}
+          onDelete={() => removeWorkout(workout.id)}
           onSave={async (data) => {
             const saved = await editWorkout(workout.id, data);
             if (saved) setEditing(false);
@@ -47,14 +48,16 @@ function WorkoutCard({ workout }: { workout: Workout }) {
 
   return (
     <li
-      className="card card-wide overflow-hidden border-l-4"
+      className="flex gap-3 border-l-4 px-3 py-3 sm:px-4"
       style={{ borderLeftColor: typeColor(workout.workout_type) }}
     >
-      <div className="space-y-4 p-4 sm:px-5">
-        <div className="flex items-center gap-3">
-          <WorkoutIcon type={workout.workout_type} />
-          <div className="min-w-0">
-            <h3 className="text-lg leading-tight font-bold break-words capitalize">
+      <WorkoutIcon type={workout.workout_type} />
+
+      <div className="min-w-0 flex-1 space-y-1">
+        {/* The numbers go under the name, or beside it when there's room. */}
+        <div className="flex flex-wrap items-center gap-x-4 @2xl:flex-nowrap">
+          <div className="min-w-0 flex-1">
+            <h3 className="leading-tight font-bold break-words capitalize">
               {workout.workout_type}
             </h3>
             <p className="text-sm text-muted">
@@ -65,38 +68,35 @@ function WorkoutCard({ workout }: { workout: Workout }) {
                 ` · ${GARMIN_LABELS[workout.garmin_status]}`}
             </p>
           </div>
+
+          {/* Fixed widths line the numbers up down the list. */}
+          <p className="order-2 flex w-full shrink-0 flex-wrap items-baseline gap-x-3 font-bold tabular-nums @2xl:order-none @2xl:w-auto @2xl:text-right">
+            {workout.distance_meters ? (
+              <span className="@2xl:w-24">
+                {formatDistance(
+                  workout.distance_meters,
+                  unitFor(workout.workout_type, preferences)
+                )}
+              </span>
+            ) : null}
+            <span className="@2xl:w-16">{workout.duration_minutes} min</span>
+            <span className="text-sm font-semibold empty:hidden @2xl:w-24 @2xl:empty:inline">
+              {speed && <span title={speed.label}>{speed.value}</span>}
+            </span>
+            <span className="text-sm font-semibold empty:hidden @2xl:w-14 @2xl:empty:inline">
+              {workout.intensity_rpe ? `RPE ${workout.intensity_rpe}` : ""}
+            </span>
+          </p>
+
+          <EditButton
+            label={`Edit ${workout.workout_type}, ${formatDate(workout.workout_date)}`}
+            onClick={() => setEditing(true)}
+          />
         </div>
 
-        <dl className="flex flex-wrap gap-x-8 gap-y-3">
-          {workout.distance_meters ? (
-            <Figure
-              label="Distance"
-              value={formatDistance(
-                workout.distance_meters,
-                unitFor(workout.workout_type, preferences)
-              )}
-            />
-          ) : null}
-          <Figure label="Time" value={`${workout.duration_minutes} min`} />
-          {speed && <Figure label={speed.label} value={speed.value} />}
-          {workout.intensity_rpe ? (
-            <Figure label="RPE" value={String(workout.intensity_rpe)} />
-          ) : null}
-        </dl>
-
-        {workout.notes && <p className="break-words">{workout.notes}</p>}
-      </div>
-
-      <div className="flex gap-1 border-t border-line px-2 py-1">
-        <button onClick={() => setEditing(true)} className="button button-quiet">
-          Edit
-        </button>
-        <button
-          onClick={() => removeWorkout(workout.id)}
-          className="button button-quiet button-danger"
-        >
-          Delete
-        </button>
+        {workout.notes && (
+          <p className="text-sm break-words">{workout.notes}</p>
+        )}
       </div>
     </li>
   );
@@ -117,17 +117,17 @@ function ConnectedAppsNote() {
       .map((app) => app.name)
       .join(" and ");
   const failing = names("error");
-  const connected = names("connected");
+
+  // Once an app is connected, only problems are worth a line here.
+  if (!failing && names("connected")) return null;
 
   return (
-    <p className={failing ? "text-danger" : "text-muted"}>
+    <p className={`text-sm ${failing ? "text-danger" : "text-muted"}`}>
       {failing
         ? `${failing} didn't sync. `
-        : connected
-          ? `New ${connected} workouts show up here on their own. `
-          : "Your Concept2 and Garmin workouts can show up here on their own. "}
-      <Link href="/settings#connected-apps" className="underline">
-        {failing || connected ? "Connected apps" : "Connect them in Settings"}
+        : "Your Concept2 and Garmin workouts can show up here on their own. "}
+      <Link href="/settings#connected-apps" className="font-semibold underline">
+        {failing ? "Connected apps" : "Connect them"}
       </Link>
     </p>
   );
@@ -138,34 +138,40 @@ export default function WorkoutsPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold">Workouts</h1>
+      <h1 className="sr-only">Workouts</h1>
 
-      <section className="card card-wide space-y-4 p-4 sm:p-6">
-        <h2 className="text-lg font-bold">Log a workout</h2>
-        <WorkoutForm
-          today={today}
-          onSave={addWorkout}
-          offerConcept2={
-            !!concept2?.sending_allowed && !!concept2.weight_class
-          }
-        />
-      </section>
+      {/* The form comes first on a phone and sits beside the list on a
+          computer. */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-4 lg:order-2">
+          <section className="card card-wide space-y-3 p-4">
+            <h2 className="font-bold">Log a workout</h2>
+            <WorkoutForm
+              today={today}
+              onSave={addWorkout}
+              offerConcept2={
+                !!concept2?.sending_allowed && !!concept2.weight_class
+              }
+            />
+          </section>
 
-      <ConnectedAppsNote />
+          <ConnectedAppsNote />
+        </div>
 
-      <section className="space-y-4">
-        <h2 className="text-lg font-bold">History</h2>
+        <section className="min-w-0 space-y-2">
+          <h2 className="font-bold">History</h2>
 
-        {workouts.length === 0 ? (
-          <p className="text-muted">No workouts logged yet.</p>
-        ) : (
-          <ul className="grid gap-3">
-            {workouts.map((workout) => (
-              <WorkoutCard key={workout.id} workout={workout} />
-            ))}
-          </ul>
-        )}
-      </section>
+          {workouts.length === 0 ? (
+            <p className="text-muted">No workouts logged yet.</p>
+          ) : (
+            <ul className="@container card card-wide divide-y divide-line overflow-hidden">
+              {workouts.map((workout) => (
+                <WorkoutRow key={workout.id} workout={workout} />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
     </>
   );
 }

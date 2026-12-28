@@ -28,7 +28,7 @@ function ConnectForm({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
       <ol className="list-decimal space-y-1 pl-5 sm:col-span-2">
         <li>
           On the computer that runs the app, open{" "}
@@ -85,8 +85,8 @@ export default function GarminCard() {
 
   if (!garmin.connected) {
     return (
-      <details className="card card-wide p-4 sm:p-6">
-        <summary className="cursor-pointer text-lg font-bold">
+      <details className="card card-wide p-4">
+        <summary className="cursor-pointer font-bold">
           Connect Garmin
         </summary>
         <div className="mt-4">
@@ -97,11 +97,11 @@ export default function GarminCard() {
   }
 
   return (
-    <section className="card card-wide space-y-4 p-4 sm:p-6">
+    <section className="card card-wide space-y-3 p-4">
       <div>
-        <h2 className="text-lg font-bold">Garmin</h2>
+        <h3 className="font-bold">Garmin</h3>
         <p className="text-sm text-muted">
-          New workouts show up here while the app is open.
+          New workouts show up in your history while the app is open.
           {garmin.last_synced_at &&
             ` Last checked ${new Date(garmin.last_synced_at).toLocaleString(
               undefined,

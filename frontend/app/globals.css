@@ -99,7 +99,11 @@ body {
 
   /* 16px text keeps iPhones from zooming in when a field is tapped. */
   .field {
-    @apply block w-full min-w-0 min-h-12 rounded-lg border border-control bg-surface px-3 py-2 text-base text-foreground;
+    @apply block w-full min-w-0 min-h-11 rounded-lg border border-control bg-surface px-3 py-2 text-base text-foreground;
+  }
+
+  .field::placeholder {
+    @apply text-sm;
   }
 
   .field-label {
@@ -149,4 +153,9 @@ body {
    home bar, so pages that are all brand color set it on the body too. */
 body:has(.brand-page) {
   background: var(--brand);
+}
+
+/* The step arrows take room from small number fields. */
+input[type="number"] {
+  appearance: textfield;
 }

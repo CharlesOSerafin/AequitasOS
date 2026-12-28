@@ -25,7 +25,7 @@ function ConnectForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
       <ol className="list-decimal space-y-1 pl-5 sm:col-span-2">
         <li>
           Log in to{" "}
@@ -87,8 +87,8 @@ export default function Concept2Card() {
 
   if (!concept2.connected) {
     return (
-      <details className="card card-wide p-4 sm:p-6">
-        <summary className="cursor-pointer text-lg font-bold">
+      <details className="card card-wide p-4">
+        <summary className="cursor-pointer font-bold">
           Connect your Concept2 Logbook
         </summary>
         <div className="mt-4">
@@ -99,9 +99,9 @@ export default function Concept2Card() {
   }
 
   return (
-    <section className="card card-wide space-y-4 p-4 sm:p-6">
+    <section className="card card-wide space-y-3 p-4">
       <div>
-        <h3 className="text-lg font-bold">Concept2 Logbook</h3>
+        <h3 className="font-bold">Concept2 Logbook</h3>
         <p className="text-sm text-muted">
           New rows show up in your workouts while the app is open.
           {concept2.last_synced_at &&

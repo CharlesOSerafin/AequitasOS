@@ -38,7 +38,7 @@ export default function WorkoutIcon({ type }: { type: string }) {
 
   return (
     <span
-      className="flex size-11 shrink-0 items-center justify-center rounded-full text-surface"
+      className="flex size-10 shrink-0 items-center justify-center rounded-full text-surface"
       style={{ background: color }}
     >
       <svg
