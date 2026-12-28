@@ -1,5 +1,6 @@
-# Once a month, open one pull request per list with package updates. CI tests
-# them before you merge.
+# Once a month, open one pull request per list with the smaller package updates.
+# A major version, which can break the app, gets its own pull request. Only
+# merge one when its checks are green.
 version: 2
 updates:
   - package-ecosystem: pip
@@ -9,6 +10,7 @@ updates:
     groups:
       python:
         patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /frontend
     schedule:
@@ -16,3 +18,10 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+        update-types: [minor, patch]
+    # Next's lint tools don't support ESLint 10 or TypeScript 7 yet.
+    ignore:
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
