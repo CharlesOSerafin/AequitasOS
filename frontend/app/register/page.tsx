@@ -34,50 +34,59 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-8">
-      <form onSubmit={handleSubmit} className="w-full max-w-md space-y-4">
-        <h1 className="text-3xl font-bold">Create Aequitas Account</h1>
+    <main className="min-h-screen flex w-full items-center justify-center p-4 sm:p-8">
+      <form onSubmit={handleSubmit} className="card w-full max-w-md space-y-4 p-5 sm:p-8">
+        <h1 className="text-2xl font-bold">Create Aequitas Account</h1>
 
         {error && (
-          <p className="text-red-700 bg-red-50 border border-red-200 rounded p-3">
+          <p className="rounded-lg border border-danger bg-danger-surface p-3 text-danger">
             {error}
           </p>
         )}
 
-        <input
-          className="w-full border p-3 rounded"
-          placeholder="First name"
-          value={firstName}
-          onChange={(e) => setFirstName(e.target.value)}
-        />
+        <label className="field-label">
+          <span>First name (optional)</span>
+          <input
+            className="field"
+            autoComplete="given-name"
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+          />
+        </label>
 
-        <input
-          className="w-full border p-3 rounded"
-          type="email"
-          required
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
+        <label className="field-label">
+          <span>Email</span>
+          <input
+            className="field"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
 
-        <input
-          className="w-full border p-3 rounded"
-          type="password"
-          required
-          minLength={8}
-          placeholder="Password (at least 8 characters)"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+        <label className="field-label">
+          <span>Password (at least 8 characters)</span>
+          <input
+            className="field"
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
 
         <button
           disabled={submitting}
-          className="w-full bg-black text-white p-3 rounded disabled:opacity-50"
+          className="button button-primary w-full"
         >
           {submitting ? "Creating account..." : "Register"}
         </button>
 
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-muted">
           Already have an account?{" "}
           <Link href="/login" className="underline">
             Log in
