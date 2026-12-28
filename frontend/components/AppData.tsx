@@ -73,6 +73,9 @@ type AppData = {
   connectToGarmin: (apiKey: string, startDate: string) => Promise<boolean>;
   syncGarminNow: () => Promise<boolean>;
   disconnectFromGarmin: () => Promise<boolean>;
+  // Whether the app couldn't find out if Concept2 or Garmin is connected.
+  appCheckFailed: boolean;
+  retryAppCheck: () => Promise<void>;
   // Takes in the account as saved by the settings page.
   updateUser: (user: User) => void;
   logout: () => void;
@@ -120,6 +123,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState("");
   const [concept2, setConcept2] = useState<Concept2Status | null>(null);
   const [garmin, setGarmin] = useState<GarminStatus | null>(null);
+  const [appCheckFailed, setAppCheckFailed] = useState(false);
   const lastSync = useRef(0);
 
   // Reload what a sync changed.
@@ -151,59 +155,70 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [reloadAfterSync]
   );
 
-  useEffect(() => {
-    async function load() {
-      const [userResult, workoutResult, goalResult] = await Promise.allSettled([
-        getCurrentUser(),
-        getWorkouts(),
-        getGoals(),
-      ]);
+  const checkApps = useCallback(async () => {
+    const [concept2Result, garminResult] = await Promise.allSettled([
+      getConcept2(),
+      getGarmin(),
+    ]);
+    if (concept2Result.status === "fulfilled") {
+      setConcept2(concept2Result.value);
+    }
+    if (garminResult.status === "fulfilled") {
+      setGarmin(garminResult.value);
+    }
+    setAppCheckFailed(
+      concept2Result.status === "rejected" || garminResult.status === "rejected"
+    );
+  }, []);
 
-      if (userResult.status === "rejected") {
-        // Only a rejected login sends the user back to the login page. A
-        // network or server error leaves them signed in with a message.
-        if (isLoggedOut(userResult.reason)) {
-          router.push("/login");
-        } else {
-          setError("Couldn't reach the server. Is the backend running?");
-          setLoading(false);
-        }
-        return;
-      }
+  const load = useCallback(async () => {
+    const [userResult, workoutResult, goalResult] = await Promise.allSettled([
+      getCurrentUser(),
+      getWorkouts(),
+      getGoals(),
+    ]);
 
-      setUser(userResult.value);
-      setToday(toDateString(new Date()));
-
-      if (workoutResult.status === "fulfilled") {
-        setWorkouts(workoutResult.value);
+    if (userResult.status === "rejected") {
+      // Only a rejected login sends the user back to the login page. A
+      // network or server error leaves them signed in with a message.
+      if (isLoggedOut(userResult.reason)) {
+        router.push("/login");
       } else {
-        setError(errorMessage(workoutResult.reason));
+        setError("Couldn't reach the server. Is the backend running?");
+        setLoading(false);
+        setAppCheckFailed(true);
       }
-
-      if (goalResult.status === "fulfilled") {
-        setGoals(goalResult.value);
-      } else {
-        setError(errorMessage(goalResult.reason));
-      }
-
-      setLoading(false);
-
-      // If one of these fails, its section stays hidden. Everything else
-      // still works.
-      const [concept2Result, garminResult] = await Promise.allSettled([
-        getConcept2(),
-        getGarmin(),
-      ]);
-      if (concept2Result.status === "fulfilled") {
-        setConcept2(concept2Result.value);
-      }
-      if (garminResult.status === "fulfilled") {
-        setGarmin(garminResult.value);
-      }
+      return;
     }
 
-    load();
-  }, [router]);
+    setUser(userResult.value);
+    setToday(toDateString(new Date()));
+
+    if (workoutResult.status === "fulfilled") {
+      setWorkouts(workoutResult.value);
+    } else {
+      setError(errorMessage(workoutResult.reason));
+    }
+
+    if (goalResult.status === "fulfilled") {
+      setGoals(goalResult.value);
+    } else {
+      setError(errorMessage(goalResult.reason));
+    }
+
+    setLoading(false);
+
+    // If this fails, each app's section says so. Everything else still works.
+    await checkApps();
+  }, [router, checkApps]);
+
+  useEffect(() => {
+    async function start() {
+      await load();
+    }
+
+    start();
+  }, [load]);
 
   // Keep "today" right when the page is left open overnight.
   useEffect(() => {
@@ -365,6 +380,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       run(async () => {
         setGarmin(await disconnectGarmin());
       }),
+
+    appCheckFailed,
+
+    retryAppCheck: async () => {
+      // With no user, nothing else on the page loaded either.
+      if (user) return checkApps();
+      setError("");
+      await load();
+    },
 
     updateUser: setUser,
 

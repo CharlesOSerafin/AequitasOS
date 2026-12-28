@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import AppCheck from "@/components/AppCheck";
 import { useAppData } from "@/components/AppData";
 import { toDateString } from "@/lib/training";
 
@@ -80,7 +81,7 @@ export default function GarminCard() {
   const [syncing, setSyncing] = useState(false);
   const [replacingKey, setReplacingKey] = useState(false);
 
-  if (!garmin) return null;
+  if (!garmin) return <AppCheck title="Garmin" />;
 
   if (!garmin.connected) {
     return (
