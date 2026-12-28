@@ -10,6 +10,8 @@ It's also my portfolio project. I'm a college athlete and computer science stude
 
 **Workouts**
 - Log rowing, running, biking, lifting, and recovery sessions with duration, distance, RPE (1 to 10), and notes
+- On a lifting workout, log exercises with sets, reps and weight. A new set copies the one before it, and each exercise shows what you did last time.
+- A lifting workout you haven't saved yet stays on your device if the page reloads. Logging out clears it.
 - Edit and delete past workouts
 - Workout history, newest first
 
@@ -17,6 +19,7 @@ It's also my portfolio project. I'm a college athlete and computer science stude
 - Totals for workouts, distance, training time, average RPE, and training load (duration × RPE)
 - Recent training load compared with your longer-term average
 - Charts for training load, distance volume, and the workout type breakdown
+- Best lifts, with the heaviest set of every exercise and an estimated 1 rep max (Epley's formula, from sets of 12 reps or fewer)
 
 The load and recovery numbers are simple app metrics. They aren't validated sports-science or medical assessments.
 
@@ -35,7 +38,7 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 
 **Garmin**
 - Connect it on the Settings page with a personal API key from [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken). Runs, rides, rowing, strength, yoga and Pilates then show up when you open the app and every few minutes while it's open. Other activities, such as walks, are left out.
-- One session recorded in two places is added once. A Concept2 row that ended while the watch was running is the same session, and Concept2's time and distance win over the watch's. Anything else has to match on type and day, and be close in time and distance.
+- One session recorded in two places is added once. A Concept2 row that ended while the watch was running is the same session, and Concept2's time and distance win over the watch's. Anything else has to match on type and day, and be close in time and distance. Lifting you logged with sets can be up to half off in time. You can add sets to a lifting workout from Garmin, and later syncs leave them alone.
 - The key can only read. Garmin lets it last up to a year, and the app tells you when it stops working. It's stored like the Concept2 token.
 - Strava isn't connected, because its [API policy](https://www.strava.com/legal/api_policy) doesn't allow keeping data for more than seven days or using it for analysis.
 

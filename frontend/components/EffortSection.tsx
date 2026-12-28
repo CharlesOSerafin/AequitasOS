@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
+import { KG_PER_LB } from "@/lib/lifting";
 import type { EffortProfile } from "@/lib/types";
 
-const KG_PER_LB = 0.45359237;
 
 const SEXES = [
   ["male", "Male"],

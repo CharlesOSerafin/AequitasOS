@@ -51,6 +51,13 @@ export type GarminStatus = {
   changed: boolean;
 };
 
+export type LiftingSet = {
+  exercise: string;
+  reps: number;
+  // Null for body weight only.
+  weight_kg: number | null;
+};
+
 export type Workout = {
   id: number;
   workout_type: string;
@@ -66,6 +73,8 @@ export type Workout = {
   // imported: came from Garmin. matched: was already here, and also in Garmin.
   garmin_status?: "imported" | "matched" | null;
   created_at: string;
+  // In the order they were done. Empty for anything but lifting.
+  sets: LiftingSet[];
 };
 
 export type WorkoutInput = {
@@ -76,6 +85,7 @@ export type WorkoutInput = {
   notes?: string;
   workout_date?: string;
   send_to_concept2?: boolean;
+  sets?: LiftingSet[];
 };
 
 export type Goal = {

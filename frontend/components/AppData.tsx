@@ -32,6 +32,7 @@ import {
   updateGoal,
   updateWorkout,
 } from "@/lib/api";
+import { saveDraft } from "@/lib/draft";
 import { toDateString } from "@/lib/training";
 import { DEFAULT_PREFERENCES } from "@/lib/units";
 import type {
@@ -410,6 +411,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     logout: async () => {
       const done = await run(async () => {
         await logoutUser();
+        if (user) saveDraft(user.email, null);
       });
       if (done) router.push("/login");
     },
