@@ -69,3 +69,15 @@ def end_session(db: Session, token: Optional[str], response: Response) -> None:
     response.delete_cookie(
         COOKIE_NAME, httponly=True, samesite="lax", secure=COOKIE_SECURE
     )
+
+
+def end_other_sessions(db: Session, user: User, token: Optional[str]) -> int:
+    """Log the user out everywhere except here. The caller commits."""
+    return (
+        db.query(LoginSession)
+        .filter(
+            LoginSession.user_id == user.id,
+            LoginSession.token_hash != _hash(token or ""),
+        )
+        .delete()
+    )

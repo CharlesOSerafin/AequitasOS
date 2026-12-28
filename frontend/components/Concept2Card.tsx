@@ -100,9 +100,9 @@ export default function Concept2Card() {
   return (
     <section className="card card-wide space-y-4 p-4 sm:p-6">
       <div>
-        <h2 className="text-lg font-bold">Concept2 Logbook</h2>
+        <h3 className="text-lg font-bold">Concept2 Logbook</h3>
         <p className="text-sm text-muted">
-          New rows show up here while the app is open.
+          New rows show up in your workouts while the app is open.
           {concept2.last_synced_at &&
             ` Last checked ${new Date(concept2.last_synced_at).toLocaleString(
               undefined,

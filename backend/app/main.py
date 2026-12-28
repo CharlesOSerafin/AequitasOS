@@ -1,16 +1,15 @@
-from fastapi import Depends, FastAPI # type: ignore
+from fastapi import FastAPI # type: ignore
 from fastapi.exceptions import RequestValidationError # type: ignore
 from fastapi.responses import JSONResponse # type: ignore
 from sqlalchemy import text # type: ignore
 
+from app.api.account import router as account_router
 from app.api.auth import router as auth_router
 from app.api.concept2 import router as concept2_router
 from app.api.goals import router as goals_router
 from app.api.workouts import router as workouts_router
 from app.core.config import ENABLE_API_DOCS
 from app.db.session import engine
-from app.models.user import User
-from app.security.dependencies import get_current_user
 from app.security.origin import is_cross_site_write
 
 app = FastAPI(
@@ -43,6 +42,7 @@ async def invalid_input(request, exc):
     )
 
 app.include_router(auth_router)
+app.include_router(account_router)
 app.include_router(workouts_router)
 app.include_router(goals_router)
 app.include_router(concept2_router)
@@ -56,10 +56,3 @@ def health():
     with engine.connect() as connection:
         connection.execute(text("SELECT 1"))
     return {"status": "ok", "database": "connected"}
-
-@app.get("/me")
-def read_current_user(current_user: User = Depends(get_current_user)): # type: ignore
-    return {
-        "email": current_user.email,
-        "first_name": current_user.first_name,
-    }

@@ -88,6 +88,37 @@ export function getCurrentUser() {
   return request<User>("GET", "/me", "Unauthorized");
 }
 
+export function updateProfile(data: { first_name: string; last_name: string }) {
+  return request<User>("PATCH", "/me", "Couldn't save your name", data);
+}
+
+export function changeEmail(data: { email: string; current_password: string }) {
+  return request<User>("PUT", "/me/email", "Couldn't change your email", data);
+}
+
+export function changePassword(data: {
+  current_password: string;
+  new_password: string;
+}) {
+  return request("PUT", "/me/password", "Couldn't change your password", data);
+}
+
+export function logoutOtherDevices() {
+  return request<{ ended: number }>(
+    "POST",
+    "/me/logout-others",
+    "Couldn't log out your other devices"
+  );
+}
+
+export function exportData() {
+  return request<object>("GET", "/me/export", "Couldn't export your data");
+}
+
+export function deleteAccount(data: { current_password: string }) {
+  return request("POST", "/me/delete", "Couldn't delete your account", data);
+}
+
 export function getWorkouts() {
   return request<Workout[]>("GET", "/workouts/", "Failed to fetch workouts");
 }

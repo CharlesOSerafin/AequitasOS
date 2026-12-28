@@ -23,13 +23,18 @@ const PAGES = [
     label: "Goals",
     icon: "M6 21V4M6 5h12l-3 4 3 4H6",
   },
+  {
+    href: "/settings",
+    label: "Settings",
+    icon: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+  },
 ];
 
 // Header, page links and error message around every signed-in page. The
 // links sit in the header on a computer and along the bottom on a phone.
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, loading, error, clearError, logout } = useAppData();
+  const { user, loading, error, clearError } = useAppData();
   const errorBox = useRef<HTMLDivElement>(null);
 
   // The message sits above the forms, so bring it into view on a phone.
@@ -87,19 +92,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          <div className="ml-auto flex min-w-0 items-center gap-4">
-            {user && (
-              <p className="hidden truncate text-sm text-white/80 md:block">
-                {user.first_name || user.email}
-              </p>
-            )}
-            <button
-              onClick={logout}
-              className="button button-quiet sm:border-white/40 sm:text-white sm:hover:bg-white/15"
-            >
-              Log out
-            </button>
-          </div>
+          {user && (
+            <p className="ml-auto hidden min-w-0 truncate text-sm text-white/80 md:block">
+              {user.first_name || user.email}
+            </p>
+          )}
         </div>
       </header>
 
