@@ -5,7 +5,7 @@ import pytest
 
 from app import plan
 from app.effort import targets
-from app.models.plan import TeamSession
+from app.models.plan import Event, TeamSession
 from app.models.user import User
 from tests.test_effort import PROFILE, estimates, save_profile
 
@@ -403,3 +403,131 @@ def test_reading_a_month(client, ready):
     assert weeks[0] == read(client, ready)
     bad = {"start": str(NEXT), "count": 60, "today": str(TODAY)}
     assert client.get("/plan/weeks", params=bad, headers=ready).status_code == 422
+
+
+# Races and events
+
+def event(day, priority="main", sport="rowing", meters=2000, minutes=7.5):
+    return Event(
+        id=1, title="Race", event_date=MONDAY + day * DAY, sport=sport, priority=priority,
+        distance_meters=meters, target_minutes=minutes,
+    )
+
+
+def phase_of(user, week, events):
+    return plan.week_phase(user, MONDAY + week * plan.WEEK, events)
+
+
+def plan_around(race, week, **changes):
+    user = person(weekly_hours=9, **changes)
+    phase = phase_of(user, week, [race])
+    start = MONDAY + week * plan.WEEK
+    found = plan.propose(
+        user, start, start, phase.kind, phase.share, "rowing", targets(User(), [], MONDAY), phase=phase,
+    )
+    return phase, found
+
+
+def test_a_main_event_changes_the_weeks_around_it():
+    user = person()
+    race = event(5 * 7 + 5)  # The Saturday of the sixth week.
+    kinds = [phase_of(user, n, [race]).kind for n in range(8)]
+    assert kinds == ["easy", "hard", "easy", "taper", "taper", "race", "recover", "medium"]
+    taper = [
+        share for n in range(3, 6)
+        for day, share in phase_of(user, n, [race]).days.items()
+        if 1 <= (race.event_date - day).days <= 14
+    ]
+    assert len(taper) == 14
+    assert 0.4 <= sum(taper) / 14 <= 0.59
+
+
+def test_a_smaller_event_changes_only_its_days():
+    user = person()
+    for priority, lighter in (("secondary", 3), ("fun", 0)):
+        phase = phase_of(user, 1, [event(12, priority)])
+        assert phase.kind == "hard"
+        assert sum(0 < share < 1.15 for share in phase.days.values()) == lighter + (priority == "secondary")
+
+
+@pytest.mark.parametrize("day", range(7))
+@pytest.mark.parametrize("priority", ["main", "secondary", "fun"])
+def test_nothing_is_planned_on_a_race_day_or_hard_next_to_it(day, priority):
+    race = event(5 * 7 + day, priority)
+    for week in (4, 5, 6):
+        _, found = plan_around(race, week)
+        assert race.event_date not in [w.planned_date for w in found.workouts]
+        for workout in hard(found):
+            assert abs((workout.planned_date - race.event_date).days) > 1
+        for workout in lifts(found):
+            before = (race.event_date - workout.planned_date).days
+            assert not 0 < before <= plan.DAYS_WITHOUT_LIFTS[priority]
+            assert before != -1 or priority == "fun"
+
+
+def test_race_practice_is_at_the_pace_of_the_race():
+    _, found = plan_around(event(5 * 7 + 5), 1)
+    practice = next(w for w in found.workouts if w.slot == "race_pace")
+    assert "5 x 1:50" in practice.detail  # A quarter of 7:30, to five seconds.
+    assert practice.speed_low < 2000 / 7.5 < practice.speed_high
+    _, taper = plan_around(event(5 * 7 + 5), 4)
+    assert {w.slot for w in hard(taper)} == {"race_sharp"}
+
+
+EVENT = {
+    "title": " City sprints ", "event_date": str(NEXT + 5 * DAY), "sport": "rowing",
+    "distance_meters": 2000, "target_minutes": 7.5, "priority": "main",
+}
+
+
+def test_an_event_in_the_plan(client, ready):
+    url = f"/plan/weeks/{NEXT}"
+    before = client.put(url, json={"today": str(TODAY)}, headers=ready).json()
+    assert before["kind"] == "easy" and before["events"] == []
+
+    response = client.post("/plan/events", json=EVENT, headers=ready)
+    assert response.status_code == 201
+    added = response.json()
+    assert added["title"] == "City sprints"
+
+    week = client.get(url, params={"today": str(TODAY)}, headers=ready).json()
+    assert week["out_of_date"] and week["event_minutes"] == 37.5
+    assert [e["id"] for e in week["events"]] == [added["id"]]
+    week = client.put(url, json={"today": str(TODAY)}, headers=ready).json()
+    assert week["kind"] == "race" and not week["out_of_date"]
+    assert EVENT["event_date"] not in [w["planned_date"] for w in week["workouts"]]
+
+    changed = client.put(f"/plan/events/{added['id']}", json={**EVENT, "priority": "fun"}, headers=ready)
+    assert changed.json()["priority"] == "fun"
+    assert client.get(url, params={"today": str(TODAY)}, headers=ready).json()["out_of_date"]
+    assert client.get("/me/export", headers=ready).json()["events"][0]["priority"] == "fun"
+    assert client.delete(f"/plan/events/{added['id']}", headers=ready).status_code == 200
+    assert client.get("/plan/events", headers=ready).json() == []
+
+
+@pytest.mark.parametrize("change", [
+    {"title": "  "}, {"sport": "lifting"}, {"distance_meters": 0}, {"target_minutes": -1},
+    {"priority": "huge"}, {"event_date": "1990-01-01"},
+])
+def test_events_are_checked(client, ready, change):
+    assert client.post("/plan/events", json={**EVENT, **change}, headers=ready).status_code == 422
+
+
+def test_a_logged_race_ticks_off_the_event(client, ready):
+    race = {**EVENT, "event_date": str(TODAY)}
+    client.post("/plan/events", json=race, headers=ready)
+    logged = client.post("/workouts/", json={
+        "workout_type": "rowing", "duration_minutes": 7.4, "distance_meters": 2000,
+        "workout_date": str(TODAY),
+    }, headers=ready).json()
+    week = client.get(f"/plan/weeks/{TODAY}", params={"today": str(TODAY)}, headers=ready).json()
+    assert week["events"][0]["workout_id"] == logged["id"]
+
+
+def test_events_are_private(client, ready, bob):
+    added = client.post("/plan/events", json=EVENT, headers=ready).json()
+    url = f"/plan/events/{added['id']}"
+    assert client.get("/plan/events", headers=bob).json() == []
+    assert client.put(url, json=EVENT, headers=bob).status_code == 404
+    assert client.delete(url, headers=bob).status_code == 404
+    assert client.get("/plan/events").status_code == 401

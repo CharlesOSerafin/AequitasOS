@@ -8,6 +8,8 @@ import type {
   GoalInput,
   HeartRates,
   PlanWeek,
+  PlanEvent,
+  PlanEventInput,
   PlannedWorkout,
   Preferences,
   StravaReview,
@@ -251,6 +253,27 @@ export function updateTeamSession(id: number, data: TeamSessionInput) {
 
 export function deleteTeamSession(id: number) {
   return request("DELETE", `/plan/team/${id}`, "Couldn't remove the practice");
+}
+
+export function getEvents() {
+  return request<PlanEvent[]>("GET", "/plan/events", "Couldn't load your events");
+}
+
+export function addEvent(data: PlanEventInput) {
+  return request<PlanEvent>("POST", "/plan/events", "Couldn't add the event", data);
+}
+
+export function updateEvent(id: number, data: PlanEventInput) {
+  return request<PlanEvent>(
+    "PUT",
+    `/plan/events/${id}`,
+    "Couldn't change the event",
+    data
+  );
+}
+
+export function deleteEvent(id: number) {
+  return request("DELETE", `/plan/events/${id}`, "Couldn't remove the event");
 }
 
 export function getConcept2() {
