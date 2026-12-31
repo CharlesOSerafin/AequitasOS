@@ -7,7 +7,7 @@ import { useAppData } from "@/components/AppData";
 import Figure from "@/components/Figure";
 import { KINDS } from "@/components/plan/MonthGrid";
 import PlannedChanges, { AdjustOffer } from "@/components/plan/PlannedChanges";
-import { PlannedSets, targetsOf, Why } from "@/components/plan/PlanRows";
+import { targetsOf, Why } from "@/components/plan/PlanRows";
 import { usePlans, type Plans } from "@/components/plan/usePlans";
 import WeekStrip from "@/components/plan/WeekStrip";
 import WorkoutIcon from "@/components/WorkoutIcon";
@@ -74,7 +74,7 @@ function Suggestion({
   if (workout.distance_meters) {
     log.set("meters", String(workout.distance_meters));
   }
-  if (workout.slot === "own" && workout.sets.length > 0) {
+  if (workout.sets.length > 0) {
     log.set("sets", JSON.stringify(workout.sets));
   }
 
@@ -107,8 +107,8 @@ function Suggestion({
         )}
         {heartRate && <Figure label="Heart rate" value={heartRate} />}
       </dl>
+      <WorkoutSets workout={workout} />
       <p className="text-sm empty:hidden">{workout.detail}</p>
-      <PlannedSets workout={workout} />
       <Why workout={workout} />
       <Link
         href={`/log?${log}`}

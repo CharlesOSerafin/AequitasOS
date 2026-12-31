@@ -382,6 +382,36 @@ test("a lift the user wrote opens filled in", async ({ page }) => {
   await expect(page.getByLabel(/^Weight in kg/)).toHaveCount(3);
 });
 
+test("usual numbers say where they come from and can be typed", async ({
+  page,
+}) => {
+  const sent = await fakeApi(page);
+  await page.goto("/settings/background");
+
+  const rows = page.getByRole("listitem");
+  await expect(rows.filter({ hasText: "Easy rows" })).toContainText(
+    "A guess, from 2 rows"
+  );
+  await expect(rows.filter({ hasText: "Easy rows" })).toContainText("2:30.0 /500m");
+  await expect(rows.filter({ hasText: "2k" })).toContainText("best 7:00");
+  await expect(rows.filter({ hasText: "Back squat" })).toContainText("100 kg × 5");
+  await expect(rows.filter({ hasText: "Hard runs" })).toContainText("None logged yet");
+
+  await page.getByRole("button", { name: "Edit 2k" }).click();
+  await page.getByLabel("Time", { exact: true }).fill("7");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.getByText("minutes and seconds, like 7:05")).toBeVisible();
+  await page.getByLabel("Time", { exact: true }).fill("6:54");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+
+  await expect.poll(() => sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    method: "PUT",
+    path: "/me/usual",
+    body: { key: "test_2000", minutes: 6.9 },
+  });
+});
+
 test("a day turned into rest can be put back", async ({ page }) => {
   await fakeApi(page, {
     thisWeek: {

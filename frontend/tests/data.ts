@@ -171,7 +171,10 @@ export async function fakeApi(page: Page, options: {
       if (path.startsWith("/plan/workouts/")) {
         return route.fulfill({ json: options.changed ?? planned });
       }
-      return route.fulfill({ json: { ...workouts[0], id: 99 } });
+      // Answers with all of the numbers, like the GET below.
+      if (path !== "/me/usual") {
+        return route.fulfill({ json: { ...workouts[0], id: 99 } });
+      }
     }
     if (path === "/plan/weeks") {
       const start = Date.parse(url.searchParams.get("start")!);
@@ -188,6 +191,32 @@ export async function fakeApi(page: Page, options: {
     }
     const answers: Record<string, unknown> = {
       "/me": user,
+      "/me/usual": {
+        paces: [{ key: "easy_row", speed: 200, count: 2 }],
+        tests: [
+          {
+            key: "test_2000",
+            meters: 2000,
+            latest_minutes: 7.1,
+            latest_day: "2026-05-20",
+            best_minutes: 7,
+            best_day: "2026-03-01",
+            typed: false,
+          },
+        ],
+        lifts: [
+          {
+            key: "lift:back squat",
+            exercise: "Back squat",
+            weight_kg: 100,
+            reps: 5,
+            best_weight_kg: 120,
+            best_reps: 3,
+            count: 6,
+          },
+        ],
+        enough: 3,
+      },
       "/workouts/": [...(options.logged ?? []), ...workouts],
       "/goals/": [goal],
       "/plan/events": [event],

@@ -7,11 +7,11 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query # type: ignore
 from sqlalchemy.exc import IntegrityError # type: ignore
-from sqlalchemy.orm import Session # type: ignore
+from sqlalchemy.orm import Session, selectinload # type: ignore
 
 from app import plan
 from app.db.session import get_db
-from app.effort import Target, load_entries, targets
+from app.effort import Target, load_entries
 from app.models.plan import Event, PlannedWorkout, PlanWeek, TeamSession
 from app.models.user import User
 from app.models.workout import Workout
@@ -33,6 +33,7 @@ from app.schemas.plan import (
 )
 from app.schemas.workout import SetRead
 from app.security.dependencies import get_current_user
+from app.usual import personal_targets, usual_lifts, weight_for
 
 router = APIRouter(prefix="/plan", tags=["plan"])
 
@@ -91,7 +92,7 @@ def events_key(events: List[Event]) -> Optional[str]:
 
 
 def get_targets(db: Session, user: User, day: date):
-    return targets(user, list(load_entries(db, user.id).values()), day)
+    return personal_targets(user, list(load_entries(db, user.id).values()), day)
 
 
 def get_logged(db: Session, user: User, start: date, end: date) -> List[Workout]:
@@ -193,14 +194,33 @@ def find_change_warnings(db: Session, user: User, week: date, team, workouts, ra
     return found
 
 
+def find_weights(db: Session, user: User, workouts: List[PlannedWorkout], today: date):
+    """A function from a set of one of the app's lifts to the weight for it."""
+    if not any(w.slot in plan.LIFT_SETS for w in workouts):
+        return lambda slot, one: None
+    logged = db.query(Workout).options(selectinload(Workout.sets)).filter(
+        Workout.user_id == user.id, Workout.workout_type == "lifting"
+    ).all()
+    lifts = usual_lifts(user, logged, today)
+    return lambda slot, one: weight_for(
+        lifts.get(one["exercise"].lower()), one["reps"], user.weight_unit,
+        # Light lifts leave 4 reps in place of 2 or 3.
+        spare=2 if slot.startswith("light") else 0,
+    )
+
+
 def describe(
     workout: PlannedWorkout, workout_id: Optional[int] = None, warning: Optional[str] = None,
+    weights=lambda slot, one: None,
 ) -> PlannedWorkoutRead:
     read = PlannedWorkoutRead.model_validate(workout)
     slot = plan.SLOTS[workout.slot]
     read.title, read.why, read.source = workout.title or slot.title, slot.why, slot.source
     read.detail = workout.detail or slot.detail
-    read.sets = [SetRead(**s) for s in workout.sets or plan.lift_sets(workout.slot)]
+    read.sets = [SetRead(**s) for s in workout.sets or ()] or [
+        SetRead(**{**one, "weight_kg": weights(workout.slot, one)})
+        for one in plan.lift_sets(workout.slot)
+    ]
     read.changed = workout.original is not None
     # The targets don't matter for whether there's a step.
     read.can_ease, read.can_harden = (
@@ -248,6 +268,7 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
     change_warnings = find_change_warnings(
         db, user, week, team, workouts, races, event_minutes, logged
     )
+    weights = find_weights(db, user, workouts, today)
     return PlanRead(
         week_start=week,
         kind=phase.kind if phase else None,
@@ -262,7 +283,7 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         out_of_date=saved is not None and (
             saved.team_minutes, saved.team_load, saved.events_key
         ) != (minutes, sum(map(plan.team_load, team)), events_key(events)),
-        workouts=[describe(w, planned_done.get(w.id), change_warnings.get(w.id)) for w in workouts],
+        workouts=[describe(w, planned_done.get(w.id), change_warnings.get(w.id), weights) for w in workouts],
         warnings=find_warnings(user, team, workouts, races, event_minutes),
         question=None if saved else find_question(db, user, week, today),
     )
@@ -390,7 +411,7 @@ def plan_week(
         }
 
     sport = plan.main_sport(data.focus, recent, team, phase.event)
-    target = targets(user, list(entries.values()), today)
+    target = personal_targets(user, list(entries.values()), today)
     proposal = plan.propose(
         user, week, first_day, kind, share, sport, target,
         focus=data.focus,
@@ -478,7 +499,7 @@ def update_planned(
             minutes = min(minutes, run_limit(entries, workout.planned_date))
         swapped = plan.make(
             slot, workout.planned_date, data.workout_type,
-            targets(current_user, list(entries.values()), workout.planned_date), minutes,
+            personal_targets(current_user, list(entries.values()), workout.planned_date), minutes,
         )
         if slot == workout.slot:
             swapped.detail = workout.detail
@@ -497,7 +518,7 @@ def step_planned(
     """Trade a workout for one a step easier or harder."""
     workout, _ = get_owned_workout(db, planned_id, current_user)
     entries = load_entries(db, current_user.id)
-    target = targets(current_user, list(entries.values()), workout.planned_date)
+    target = personal_targets(current_user, list(entries.values()), workout.planned_date)
     sport = (workout.original or {}).get("workout_type") if workout.slot == "rest" else workout.workout_type
     found = plan.step(
         workout, data.direction, target,

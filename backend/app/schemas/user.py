@@ -104,6 +104,47 @@ class HeartRatesRead(BaseModel):
     resting: Optional[float]
     resting_from: Optional[Literal["typed", "garmin"]]
 
+class UsualPace(BaseModel):
+    key: str
+    # Meters per minute.
+    speed: float
+    # How many workouts it's the average of. Null if the user typed it.
+    count: Optional[int]
+
+class UsualTest(BaseModel):
+    key: str
+    meters: float
+    latest_minutes: float
+    latest_day: date
+    best_minutes: float
+    best_day: date
+    typed: bool
+
+class UsualLift(BaseModel):
+    key: str
+    exercise: str
+    weight_kg: float
+    reps: int
+    best_weight_kg: Optional[float]
+    best_reps: Optional[int]
+    count: Optional[int]
+
+class UsualRead(BaseModel):
+    paces: List[UsualPace]
+    tests: List[UsualTest]
+    lifts: List[UsualLift]
+    # With fewer workouts than this behind it, a number is a guess.
+    enough: int
+
+class UsualInput(BaseModel):
+    """One number, typed by the user. With only the key it's removed again."""
+    key: str = Field(max_length=100)
+    speed: Optional[float] = Field(default=None, ge=30, lt=420)
+    minutes: Optional[float] = Field(default=None, gt=0, le=120)
+    exercise: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    weight_kg: Optional[float] = Field(default=None, gt=0, le=1000)
+    reps: Optional[int] = Field(default=None, ge=1, le=12)
+
 class PasswordConfirmation(BaseModel):
     current_password: str = Field(max_length=128)
 

@@ -33,6 +33,9 @@ class User(Base):
     resting_heart_rate = Column(Float, nullable=True)
     garmin_resting_heart_rate = Column(Float, nullable=True)
 
+    # Usual paces, tests and weights the user typed. See app/usual.py.
+    usual_numbers = Column(JSON(none_as_null=True), nullable=True)
+
     # What the weekly plan starts from. Nothing is planned until the first and
     # the last are set. Hours include team practices.
     weekly_hours = Column(Float, nullable=True)
