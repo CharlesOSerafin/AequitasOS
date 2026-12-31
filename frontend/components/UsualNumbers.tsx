@@ -135,7 +135,9 @@ function liftRows(usual: UsualNumbers, preferences: Preferences): Row[] {
     label: lift.exercise,
     value: `${formatWeight(round(lift.weight_kg), unit)} × ${lift.reps}`,
     detail: [
-      source(lift.count, usual.enough, "time"),
+      lift.count !== null && lift.count >= usual.enough
+        ? `Your best ${lift.count} times lately`
+        : source(lift.count, usual.enough, "time"),
       lift.best_weight_kg &&
         `best ${formatWeight(lift.best_weight_kg, unit)} × ${lift.best_reps}`,
     ]

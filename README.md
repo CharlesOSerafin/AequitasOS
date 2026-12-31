@@ -77,6 +77,7 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Add team practices, once or for several weeks in a row. They go in first and count toward your hours. The app only fills what's left, so it adds nothing when the team fills the week.
 - Pick a focus if you want one. It changes what the workouts are, not how much there is.
 - Hard sessions never go next to another hard day, there are two lifts a week with the team's counted, and one day stays free. A run is at most 10% longer than your longest from the last 30 days.
+- Planned lifts follow what's published for competitive rowers: cleans, squats, bench pulls and trap bar deadlifts, four weeks each of building, strength and power. Weights start from your own lifts, lighter with little history or after time away. The lift on or right before a hard day is a light one. `backend/app/lifting.py` lists the sources, where they disagree, and what's a judgment call.
 - A gap in your log isn't treated as rest. After two weeks with nothing logged, or a week with little, the app asks first.
 - Add a race or event with its date, sport, distance and the time you hope for. A main event gets race practice in the weeks before, a lighter two weeks up to the day, and an easy week after. A smaller one gets three lighter days. One for fun changes only its own day.
 - The Plan page is a calendar by month or week. It shows practices, planned workouts and what you logged, and tapping a day opens its details.

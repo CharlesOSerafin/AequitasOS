@@ -39,7 +39,8 @@ TEST_RPE = 7
 # Meters a minute. Nobody holds this, so it's a mistake in the log.
 TOO_FAST = 420
 
-# The latest times an exercise was done that make up its usual weight.
+# How many of the strongest times lately make up an exercise's usual weight.
+# Light and fast days would pull an average of the latest ones down.
 LIFT_TIMES = 3
 KG_PER_LB = 0.45359237
 
@@ -65,6 +66,8 @@ class Lift(NamedTuple):
     best_weight_kg: Optional[float]
     best_reps: Optional[int]
     count: Optional[int]
+    # The last day it was done.
+    last: Optional[date] = None
 
 
 def typed_numbers(user: User) -> dict:
@@ -142,6 +145,10 @@ def _strength(weight_kg: float, reps: float) -> float:
     return weight_kg * (1 + reps / 30)
 
 
+def _hardest(one):
+    return _strength(one.weight_kg, min(one.reps, LIFTING_MAX_REPS)), one.weight_kg
+
+
 def usual_lifts(user: User, workouts: list[Workout], day: date) -> dict[str, Lift]:
     """What each exercise is usually done with, by its key. The latest one is first."""
     times = defaultdict(list)
@@ -151,9 +158,7 @@ def usual_lifts(user: User, workouts: list[Workout], day: date) -> dict[str, Lif
         top = {}
         for one in workout.sets:
             key = exercise_key(one.exercise)
-            if one.weight_kg and (
-                key not in top or (one.weight_kg, one.reps) > (top[key].weight_kg, top[key].reps)
-            ):
+            if one.weight_kg and (key not in top or _hardest(one) > _hardest(top[key])):
                 top[key] = one
         for key, one in top.items():
             times[key].append((workout.workout_date, one))
@@ -162,15 +167,17 @@ def usual_lifts(user: User, workouts: list[Workout], day: date) -> dict[str, Lif
     for key, done in times.items():
         recent = [
             one for when, one in done if day - when <= RECENT and one.reps <= LIFTING_MAX_REPS
-        ][:LIFT_TIMES]
+        ]
         if not recent:
             continue
-        strength = sum(_strength(one.weight_kg, one.reps) for one in recent) / len(recent)
+        strongest = sorted((_strength(one.weight_kg, one.reps) for one in recent), reverse=True)
+        strongest = strongest[:LIFT_TIMES]
+        strength = sum(strongest) / len(strongest)
         best = max((one for _, one in done), key=lambda one: (one.weight_kg, one.reps))
         reps = recent[0].reps
         lifts[key] = Lift(
             recent[0].exercise, strength / (1 + reps / 30), reps, best.weight_kg, best.reps,
-            len(recent),
+            len(strongest), done[0][0],
         )
     for key, typed in typed_numbers(user).items():
         if key.startswith("lift:"):
@@ -183,14 +190,17 @@ def usual_lifts(user: User, workouts: list[Workout], day: date) -> dict[str, Lif
     return lifts
 
 
-def weight_for(lift: Optional[Lift], reps: int, unit: str, spare: int = 0) -> Optional[float]:
+def weight_for(
+    lift: Optional[Lift], reps: int, unit: str, spare: int = 0, share: float = 1
+) -> Optional[float]:
     """The weight for this many reps, about as hard as usual, to a plate that exists.
 
-    `spare` is how many more reps than usual should be left at the end.
+    `spare` is how many more reps than usual should be left at the end. `share` is
+    how much of the weight to use, for someone who should start lighter.
     """
     if lift is None:
         return None
-    weight = _strength(lift.weight_kg, lift.reps) / (1 + (reps + spare) / 30)
+    weight = _strength(lift.weight_kg, lift.reps) / (1 + (reps + spare) / 30) * share
     plate = 5 * KG_PER_LB if unit == "lb" else 2.5
     return round(max(round(weight / plate), 1) * plate, 3)
 

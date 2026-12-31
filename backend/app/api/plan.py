@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query # type: ignore
 from sqlalchemy.exc import IntegrityError # type: ignore
 from sqlalchemy.orm import Session, selectinload # type: ignore
 
-from app import plan
+from app import lifting, plan
 from app.db.session import get_db
 from app.effort import Target, load_entries
 from app.models.daily import DailyCheck, Pause
@@ -37,7 +37,7 @@ from app.schemas.plan import (
 )
 from app.schemas.workout import SetRead
 from app.security.dependencies import get_current_user
-from app.usual import personal_targets, usual_lifts, weight_for
+from app.usual import personal_targets, usual_lifts
 
 router = APIRouter(prefix="/plan", tags=["plan"])
 
@@ -296,33 +296,32 @@ def find_advice(
     return None
 
 
-def find_weights(db: Session, user: User, workouts: List[PlannedWorkout], today: date):
-    """A function from a set of one of the app's lifts to the weight for it."""
-    if not any(w.slot in plan.LIFT_SETS for w in workouts):
-        return lambda slot, one: None
+def find_lifts(db: Session, user: User, workouts: List[PlannedWorkout], today: date):
+    """What the user usually lifts, if any of the workouts needs to know."""
+    if not any(lifting.is_lift(w.slot) for w in workouts):
+        return {}
     logged = db.query(Workout).options(selectinload(Workout.sets)).filter(
         Workout.user_id == user.id, Workout.workout_type == "lifting"
     ).all()
-    lifts = usual_lifts(user, logged, today)
-    return lambda slot, one: weight_for(
-        lifts.get(one["exercise"].lower()), one["reps"], user.weight_unit,
-        # Light lifts leave 4 reps in place of 2 or 3.
-        spare=2 if slot.startswith("light") else 0,
-    )
+    return usual_lifts(user, logged, today)
 
 
 def describe(
     workout: PlannedWorkout, workout_id: Optional[int] = None, warning: Optional[str] = None,
-    weights=lambda slot, one: None, paused: bool = False,
+    lifts=None, unit: str = "kg", paused: bool = False,
 ) -> PlannedWorkoutRead:
     read = PlannedWorkoutRead.model_validate(workout)
     slot = plan.SLOTS[workout.slot]
     read.title, read.why, read.source = workout.title or slot.title, slot.why, slot.source
     read.detail = workout.detail or slot.detail
-    read.sets = [SetRead(**s) for s in workout.sets or ()] or [
-        SetRead(**{**one, "weight_kg": weights(workout.slot, one)})
-        for one in plan.lift_sets(workout.slot)
-    ]
+    sets = workout.sets or ()
+    if lifting.is_lift(workout.slot):
+        stage = workout.week.lift_stage
+        sets = lifting.sets_for(workout.slot, stage, lifts or {}, unit, workout.planned_date)
+        read.detail, read.why, read.source = lifting.describe(workout.slot, stage, sets)
+        if stage and not workout.slot.startswith("light"):
+            read.title = f"{read.title}, {stage}"
+    read.sets = [SetRead(**s) for s in sets]
     read.changed = workout.original is not None
     # The targets don't matter for whether there's a step.
     read.can_ease, read.can_harden = (
@@ -375,7 +374,7 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
     change_warnings = find_change_warnings(
         db, user, week, team, workouts, races, event_minutes, logged
     )
-    weights = find_weights(db, user, workouts, today)
+    lifts = find_lifts(db, user, workouts, today)
     pauses = get_pauses(db, user)
     paused = paused_sports(pauses)
     is_now = week == plan.monday(today)
@@ -403,7 +402,7 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         ) != (minutes, sum(map(plan.team_load, team)), events_key(events)),
         workouts=[
             describe(
-                w, planned_done.get(w.id), change_warnings.get(w.id), weights,
+                w, planned_done.get(w.id), change_warnings.get(w.id), lifts, user.weight_unit,
                 paused=w.workout_type in paused and w.planned_date >= today and w.id not in planned_done,
             ) for w in workouts
         ],
@@ -560,6 +559,7 @@ def plan_week(
     saved.team_minutes = sum(map(plan.team_minutes, team))
     saved.team_load = sum(map(plan.team_load, team))
     saved.events_key = events_key(events)
+    saved.lift_stage = lifting.stage_of(user, week, kind, phase.event is not None)
     saved.workouts = kept + proposal.workouts
     try:
         db.commit()
