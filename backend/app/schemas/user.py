@@ -22,7 +22,9 @@ class AccountRead(BaseModel):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     created_at: Optional[datetime] = None
-    distance_unit: str
+    rowing_unit: str
+    running_unit: str
+    biking_unit: str
     weight_unit: str
     rowing_display: str
     running_display: str
@@ -48,7 +50,9 @@ class AccountUpdate(BaseModel):
     first_name: Optional[str] = Field(default=None, max_length=100)
     last_name: Optional[str] = Field(default=None, max_length=100)
     # These can be left out, but not set to null.
-    distance_unit: Literal["km", "mi"] = "km"
+    rowing_unit: Literal["m", "km", "mi"] = "m"
+    running_unit: Literal["km", "mi"] = "mi"
+    biking_unit: Literal["km", "mi"] = "mi"
     weight_unit: Literal["kg", "lb"] = "kg"
     rowing_display: Literal["pace", "watts"] = "pace"
     running_display: Literal["pace", "speed"] = "pace"

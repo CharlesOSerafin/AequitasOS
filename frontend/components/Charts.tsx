@@ -31,6 +31,7 @@ export function WeeklyChart({
   data,
   name,
   format,
+  choice,
   children,
 }: {
   title: string;
@@ -38,12 +39,17 @@ export function WeeklyChart({
   data: { week: string; value: number }[];
   name: string;
   format: (value: number) => string;
+  // Beside the title, to pick what's shown.
+  choice?: React.ReactNode;
   // More numbers beside the total.
   children?: React.ReactNode;
 }) {
   return (
     <section className="card card-wide min-w-0 space-y-4 p-4">
-      <h2 className="font-semibold">{title}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold">{title}</h2>
+        {choice}
+      </div>
       <dl className="flex items-end gap-7">
         <Figure large label="This week" value={format(data.at(-1)?.value ?? 0)} />
         {children}

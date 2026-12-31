@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useAppData } from "@/components/AppData";
 import { TypeChart, WeeklyChart } from "@/components/Charts";
@@ -7,12 +8,14 @@ import Figure from "@/components/Figure";
 import GoalsCard from "@/components/GoalsCard";
 import EventsCard from "@/components/plan/EventsCard";
 import { bestLifts } from "@/lib/lifting";
-import { formatDistance, fromMeters } from "@/lib/units";
+import { formatDistance, fromMeters, unitFor } from "@/lib/units";
+import { DISTANCE_TYPES } from "@/lib/types";
 import { effortOf, formatDate, summarizeLoad, weeklyTotals, workoutLoad } from "@/lib/training";
 
 export default function ProgressPage() {
   const { workouts, today, preferences } = useAppData();
-  const unit = preferences.distance_unit;
+  // Null until the user picks one.
+  const [picked, setPicked] = useState<string | null>(null);
 
   // Until today is known there is nothing to compare against.
   if (!today) return null;
@@ -20,9 +23,25 @@ export default function ProgressPage() {
   const load = summarizeLoad(workouts, today);
   const weeks = weeklyTotals(workouts, today, preferences.week_start);
 
-  const totalMeters = workouts.reduce(
-    (sum, workout) => sum + (workout.distance_meters || 0),
-    0
+  // Each sport has its own unit, so their distances stay apart.
+  const distances = DISTANCE_TYPES.map((type) => ({
+    type,
+    name: type[0].toUpperCase() + type.slice(1),
+    meters: workouts.reduce(
+      (sum, w) =>
+        sum + (w.workout_type === type ? (w.distance_meters ?? 0) : 0),
+      0
+    ),
+    count: workouts.filter((w) => w.workout_type === type).length,
+  }))
+    .filter(({ meters }) => meters > 0)
+    .sort((a, b) => b.count - a.count);
+  const sport = picked ?? distances[0]?.type ?? "rowing";
+  const unit = unitFor(sport, preferences);
+  const weeksOfSport = weeklyTotals(
+    workouts.filter((w) => w.workout_type === sport),
+    today,
+    preferences.week_start
   );
   const totalMinutes = workouts.reduce(
     (sum, workout) => sum + workout.duration_minutes,
@@ -72,12 +91,30 @@ export default function ProgressPage() {
           </WeeklyChart>
           <WeeklyChart
             title="Distance"
-            data={weeks.map(({ week, distanceMeters }) => ({
+            data={weeksOfSport.map(({ week, distanceMeters }) => ({
               week,
               value: fromMeters(distanceMeters, unit),
             }))}
             name="Distance"
-            format={(value) => `${value.toFixed(1)} ${unit}`}
+            format={(value) =>
+              `${value.toLocaleString(undefined, { maximumFractionDigits: unit === "m" ? 0 : 1 })} ${unit}`
+            }
+            choice={
+              <div role="group" aria-label="Sport" className="-my-2 flex">
+                {distances.map(({ type, name }) => (
+                  <button
+                    key={type}
+                    aria-pressed={type === sport}
+                    onClick={() => setPicked(type)}
+                    className={`min-h-9 cursor-pointer rounded-full px-3 text-sm font-semibold ${
+                      type === sport ? "bg-track" : "text-muted"
+                    }`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            }
           />
         </div>
       )}
@@ -126,10 +163,16 @@ export default function ProgressPage() {
             <h2 className="font-semibold">All time</h2>
             <dl className="grid grid-cols-3 gap-x-4 gap-y-3">
               <Figure label="Workouts" value={String(workouts.length)} />
-              <Figure
-                label="Distance"
-                value={formatDistance(totalMeters, unit, 1)}
-              />
+              {distances.map(({ type, name, meters }) => {
+                const its = unitFor(type, preferences);
+                return (
+                  <Figure
+                    key={type}
+                    label={name}
+                    value={formatDistance(meters, its, its === "m" ? 0 : 1)}
+                  />
+                );
+              })}
               <Figure
                 label="Time"
                 value={`${(totalMinutes / 60).toFixed(1)} h`}

@@ -86,7 +86,7 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Fixed rules pick the workouts. `backend/app/plan.py` lists them with their sources, and says which parts are judgment calls.
 
 **Settings**
-- Choose kilometers or miles, kilograms or pounds, rowing pace or watts, running pace or speed, and the day your week starts. Distances are always saved in meters, so switching changes no data.
+- Choose a distance unit for each sport (meters for rowing and miles for running and biking to start with), kilograms or pounds, rowing pace or watts, running pace or speed, and the day your week starts. Distances are always saved in meters, so switching changes no data.
 - Change your name, email, or password. A new password logs out your other devices.
 - Log out here, or on every other device at once
 - Download your workouts, goals and plans as a JSON file
@@ -248,7 +248,7 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | POST | `/auth/login` | Log in (form fields `username` = email, `password`). Sets the session cookie. |
 | POST | `/auth/logout` | End the session and clear the cookie |
 | GET | `/me` | Your account |
-| PATCH | `/me` | Change your name or preferences (`distance_unit`, `weight_unit`, `rowing_display`, `running_display`, `week_start`), or your background (`birth_year`, `sex`, `weight_kg`, `fitness_level`, `max_heart_rate`, `resting_heart_rate`), or your training week (`weekly_hours`, `max_weekly_hours`, `easy_row_meters`, `free_days`, `plan_start`) |
+| PATCH | `/me` | Change your name or preferences (`rowing_unit`, `running_unit`, `biking_unit`, `weight_unit`, `rowing_display`, `running_display`, `week_start`), or your background (`birth_year`, `sex`, `weight_kg`, `fitness_level`, `max_heart_rate`, `resting_heart_rate`), or your training week (`weekly_hours`, `max_weekly_hours`, `easy_row_meters`, `free_days`, `plan_start`) |
 | PUT | `/me/email` | Change your email. Needs `current_password`. |
 | PUT | `/me/password` | Set a `new_password` and log out other devices. Needs `current_password`. |
 | GET | `/me/heart-rates` | The resting and maximum heart rate that estimates use, and where each came from |

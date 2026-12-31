@@ -8,7 +8,7 @@ import { ButtonRow, LinkRow, List } from "@/components/settings/Screen";
 // The main list of settings.
 export default function SettingsMenu() {
   const pathname = usePathname();
-  const { user, preferences, concept2, garmin, logout } = useAppData();
+  const { user, concept2, garmin, logout } = useAppData();
 
   const name = [user?.first_name, user?.last_name].filter(Boolean).join(" ");
   const heading = name || user?.email || "Account";
@@ -49,7 +49,7 @@ export default function SettingsMenu() {
         <LinkRow
           href="/settings/preferences"
           title="Units and display"
-          detail={`${preferences.distance_unit}, ${preferences.weight_unit}`}
+          detail={"Distance, weight and pace"}
           // On a computer this shows until another screen is picked.
           current={
             pathname === "/settings" || pathname === "/settings/preferences"

@@ -14,7 +14,9 @@ class User(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     # Only change how numbers are shown. Distances are always saved in meters.
-    distance_unit = Column(String(10), nullable=False, server_default="km")
+    rowing_unit = Column(String(10), nullable=False, server_default="m")
+    running_unit = Column(String(10), nullable=False, server_default="mi")
+    biking_unit = Column(String(10), nullable=False, server_default="mi")
     weight_unit = Column(String(10), nullable=False, server_default="kg")
     rowing_display = Column(String(10), nullable=False, server_default="pace")
     running_display = Column(String(10), nullable=False, server_default="pace")

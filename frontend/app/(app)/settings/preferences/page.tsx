@@ -15,39 +15,58 @@ const PREFERENCES: {
   options: [value: string, label: string][];
 }[] = [
   {
-    name: "distance_unit",
-    label: "Distance",
-    hint: "Rows are always in meters.",
+    name: "rowing_unit",
+    label: "Rowing",
+    hint: "Splits stay per 500 m.",
     options: [
+      ["m", "m"],
       ["km", "km"],
-      ["mi", "miles"],
-    ],
-  },
-  {
-    name: "weight_unit",
-    label: "Weight",
-    hint: "For lifting and body weight.",
-    options: [
-      ["kg", "kg"],
-      ["lb", "lb"],
+      ["mi", "mi"],
     ],
   },
   {
     name: "rowing_display",
-    label: "Rowing",
-    hint: "Pace is per 500 m. Watts only fit erg rows.",
+    label: "Rowing speed",
+    hint: "Watts only fit erg rows.",
     options: [
-      ["pace", "Pace"],
+      ["pace", "Split"],
       ["watts", "Watts"],
     ],
   },
   {
-    name: "running_display",
+    name: "running_unit",
     label: "Running",
-    hint: "Biking always shows speed.",
+    hint: "Distance and pace.",
+    options: [
+      ["km", "km"],
+      ["mi", "mi"],
+    ],
+  },
+  {
+    name: "running_display",
+    label: "Running speed",
+    hint: "Pace, or distance an hour.",
     options: [
       ["pace", "Pace"],
       ["speed", "Speed"],
+    ],
+  },
+  {
+    name: "biking_unit",
+    label: "Biking",
+    hint: "Distance and speed.",
+    options: [
+      ["km", "km"],
+      ["mi", "mi"],
+    ],
+  },
+  {
+    name: "weight_unit",
+    label: "Lifting",
+    hint: "And body weight.",
+    options: [
+      ["kg", "kg"],
+      ["lb", "lb"],
     ],
   },
   {
@@ -102,7 +121,7 @@ export default function PreferencesPage() {
                   {options.map(([value, text]) => (
                     <label
                       key={value}
-                      className={`relative flex min-h-9 min-w-14 cursor-pointer items-center justify-center rounded-md px-3 text-sm outline-offset-2 outline-chart has-focus-visible:outline-2 ${
+                      className={`relative flex min-h-9 min-w-12 cursor-pointer items-center justify-center rounded-md px-3 text-sm outline-offset-2 outline-chart has-focus-visible:outline-2 ${
                         value === chosen ? "bg-surface font-bold" : "text-muted"
                       }`}
                     >
