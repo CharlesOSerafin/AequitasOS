@@ -26,6 +26,8 @@ Sources:
   https://dxpprod.nsca.com/contentassets/202023e9d6c440dab582d9d87c0f3729/cscca_and_nsca_joint_consensus_guidelines_for.1.pdf
 - A taper that cuts 41 to 60% of the volume over 8 to 14 days, and keeps the
   intensity and the number of sessions: https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/
+How to come back after a few days off is a judgment call too. The research on it
+is thin: https://www.up.ac.za/Sport-Exercise-Medicine-and-Lifestyle-Institute/news/post_3042925-medical-guidance-for-athletes-returning-to-sport-after-an-acute-respiratory-illness
 The shares, session lengths, race practice and the numbers assumed for practices without
 details are judgment calls.
 """
@@ -50,6 +52,14 @@ EASING_IN = (("return", 0.5), ("return", 0.7))
 # A gap this long in the log might be a break. The app asks, because workouts
 # can be missing from the log.
 BREAK = timedelta(days=14)
+
+# After fewer days off than that, the first days back are lighter, one for each
+# day off. The load climbs through them, and hard sessions wait until after.
+FEW_DAYS = 3
+# Nothing in the log for this many days could be time off, or could be missing.
+GAP_DAYS = 4
+BACK_DAYS = (3, 7)
+BACK_SHARE = (0.5, 0.9)
 
 # With less than this share of last week done, the app asks if it was missed.
 MOST_OF_A_WEEK = 0.5
@@ -444,6 +454,66 @@ def shortest_row(user: User, target) -> float:
     return max(EASY_MINUTES[0], ceil(user.easy_row_meters / easy_row_speed(target) / 5) * 5)
 
 
+class Comeback(NamedTuple):
+    """The first days of training again after a few off."""
+    start: date
+    days: int
+    # Null after all training was off.
+    sport: Optional[str]
+
+    @property
+    def end(self) -> date:
+        """The first normal day."""
+        return self.start + timedelta(days=self.days)
+
+    def share(self, day: date) -> float:
+        """How much of a usual session to do that day."""
+        if not self.start <= day < self.end:
+            return 1
+        low, high = BACK_SHARE
+        return low + (high - low) * (day - self.start).days / (self.days - 1)
+
+
+def comeback(started: date, ended: date, sport: Optional[str] = None) -> Optional[Comeback]:
+    """The way back from days off, from the first one up to, but not on, the last."""
+    off = (ended - started).days
+    if off < FEW_DAYS:
+        return None
+    return Comeback(ended, min(max(off, BACK_DAYS[0]), BACK_DAYS[1]), sport)
+
+
+def ease_phase(phase: Phase, back: Comeback, sport: str) -> Phase:
+    """A week with its first days back made lighter."""
+    if back.sport not in (None, sport):
+        return phase
+    days = {
+        day: min(share, back.share(day)) if back.start <= day < back.end else share
+        for day, share in phase.days.items()
+    }
+    no_hard = phase.no_hard | {day for day in days if back.start <= day < back.end}
+    return phase._replace(days=days, share=sum(days.values()) / 7, no_hard=no_hard)
+
+
+def ease_back(workout: PlannedWorkout, back: Comeback, target) -> Optional[PlannedWorkout]:
+    """What to do instead on one of the first days back. None if it's fine as it is."""
+    day, sport = workout.planned_date, workout.workout_type
+    if (
+        not back.start <= day < back.end or back.sport not in (None, sport)
+        # What the user set stays.
+        or workout.original is not None or workout.slot == "own"
+    ):
+        return None
+    if sport == "lifting":
+        return version(workout, "easy", target)
+    if sport not in FADE:
+        return None
+    minutes = workout.minutes * back.share(day) // 5 * 5
+    minutes = max(minutes, min(SHORT_MINUTES, workout.minutes))
+    if workout.rpe < HARD_RPE and minutes >= workout.minutes:
+        return None
+    return make("easy", day, sport, target, minutes)
+
+
 def make(
     slot: str, day: date, sport: str, target, minutes: Optional[float] = None
 ) -> PlannedWorkout:
@@ -729,8 +799,9 @@ def propose(
             d not in used and d not in team_days, d not in hard_days,
             d + timedelta(days=1) not in hard_days, min(_spread(d, lift_days), 3), -d.toordinal(),
         ))
-        if {day, day + timedelta(days=1)} & known_hard:
-            # Legs that are fresh for the hard session matter more.
+        if {day, day + timedelta(days=1)} & known_hard or day in no_hard:
+            # Legs that are fresh for the hard session matter more. Days without
+            # hard sessions are for recovering.
             slot = f"light_{name}"
         add(slot, day)
         lift_days.add(day)

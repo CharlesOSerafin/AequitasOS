@@ -299,6 +299,11 @@ export function catchUp(today: string) {
   return request("POST", "/plan/catch-up", CHANGE_FAILED, { today });
 }
 
+// Makes the first days after time off lighter.
+export function easeBackIn(today: string) {
+  return request("POST", "/plan/comeback", CHANGE_FAILED, { today });
+}
+
 // Changes the weight of one exercise as offered, or leaves it.
 export function answerLiftStep(step: LiftStep, accept: boolean, today: string) {
   const { exercise, workout_id } = step;

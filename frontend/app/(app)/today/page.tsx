@@ -320,7 +320,7 @@ function TodayCard({ plan, plans }: { plan: PlanWeek; plans: Plans }) {
       )}
       <DailyCheck plan={plan} workout={workout} plans={plans} />
       {main}
-      {plans.offer === plan.week_start && (
+      {plans.offer === plan.week_start && !plan.comeback && (
         <div className="border-t border-line pt-4">
           <AdjustOffer week={plan.week_start} plans={plans} />
         </div>

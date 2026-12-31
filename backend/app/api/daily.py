@@ -1,4 +1,5 @@
 """What the user says about today, and how the plan answers."""
+from datetime import timedelta
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException # type: ignore
@@ -8,6 +9,7 @@ from app import lifting, plan
 from app.api.plan import (
     check_today,
     describe,
+    find_comeback,
     find_lift_steps,
     get_owned_workout,
     get_pauses,
@@ -108,6 +110,29 @@ def answer_lift_step(
     lifting.take_step(current_user, step, history[0].stage, data.accept, today)
     db.commit()
     return {"message": "Saved"}
+
+
+@router.post("/comeback")
+def ease_back_in(
+    data: PauseEnd,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Make the first days after time off lighter, as offered."""
+    today = check_today(data.today)
+    back, last_logged, changes = find_comeback(db, current_user, today)
+    if back is None:
+        raise HTTPException(400, "There's nothing left to make lighter")
+    if last_logged:
+        # Kept, so that weeks planned later know about it too.
+        db.add(Pause(
+            user_id=current_user.id, reason="away", started=last_logged + timedelta(days=1),
+            ended=today,
+        ))
+    for workout, eased in changes:
+        plan.change(workout, plan.content(eased))
+    db.commit()
+    return {"message": "Workouts changed"}
 
 
 @router.post("/pauses", response_model=List[PauseRead], status_code=201)

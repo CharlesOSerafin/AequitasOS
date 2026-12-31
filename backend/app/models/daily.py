@@ -17,14 +17,15 @@ class DailyCheck(Base):
 
 
 class Pause(Base):
-    """Training stopped for pain or illness, until the user says it's over."""
+    """Training stopped for pain or illness, until the user says it's over. Days
+    off that the user only told about afterwards are saved as one that's over."""
     __tablename__ = "pauses"
 
     id = Column(Integer, primary_key=True)
     user_id = Column(
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    # pain or illness.
+    # pain, illness or away.
     reason = Column(String(10), nullable=False)
     # Null for all training.
     sport = Column(String(50), nullable=True)
