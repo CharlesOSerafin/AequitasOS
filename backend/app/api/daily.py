@@ -4,8 +4,15 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
-from app import plan
-from app.api.plan import check_today, describe, get_owned_workout, get_pauses, read_week
+from app import lifting, plan
+from app.api.plan import (
+    check_today,
+    describe,
+    find_lift_steps,
+    get_owned_workout,
+    get_pauses,
+    read_week,
+)
 from app.db.session import get_db
 from app.effort import load_entries
 from app.models.daily import DailyCheck, Pause
@@ -13,6 +20,7 @@ from app.models.user import User
 from app.schemas.common import RowId
 from app.schemas.plan import (
     CheckInput,
+    LiftStepAnswer,
     PauseEnd,
     PauseInput,
     PauseRead,
@@ -81,6 +89,25 @@ def catch_up(
     missed.planned_date, easy.planned_date = easy.planned_date, missed.planned_date
     db.commit()
     return {"message": "Workout moved"}
+
+
+@router.post("/lift-steps")
+def answer_lift_step(
+    data: LiftStepAnswer,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Change the weight of one exercise as offered, or leave it."""
+    today = check_today(data.today)
+    steps, history = find_lift_steps(db, current_user, today)
+    step = next((
+        s for s in steps if s.exercise == data.exercise and s.workout_id == data.workout_id
+    ), None)
+    if step is None:
+        raise HTTPException(400, "That change was answered already or doesn't fit anymore")
+    lifting.take_step(current_user, step, history[0].stage, data.accept, today)
+    db.commit()
+    return {"message": "Saved"}
 
 
 @router.post("/pauses", response_model=List[PauseRead], status_code=201)

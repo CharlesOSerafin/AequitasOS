@@ -227,6 +227,8 @@ export type UsualNumbers = {
     best_weight_kg: number | null;
     best_reps: number | null;
     count: number | null;
+    // When the user agreed to this weight, instead of typing it.
+    agreed: string | null;
   }[];
   // With fewer workouts behind it, a number is a guess.
   enough: number;
@@ -320,6 +322,17 @@ export type PlanWeek = {
     workout_id: number;
     day: string;
   } | null;
+  lift_steps: LiftStep[];
+};
+
+// A change in weight to offer after the last lift.
+export type LiftStep = {
+  exercise: string;
+  workout_id: number;
+  // up: every rep was done. down: reps were missed twice in a row.
+  direction: "up" | "down";
+  from_kg: number;
+  to_kg: number;
 };
 
 export type Goal = {

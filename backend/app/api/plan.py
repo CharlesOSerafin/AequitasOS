@@ -22,6 +22,7 @@ from app.schemas.plan import (
     CheckRead,
     EventInput,
     EventRead,
+    LiftStep,
     OwnWorkout,
     PauseRead,
     PlannedWorkoutRead,
@@ -42,6 +43,9 @@ from app.usual import personal_targets, usual_lifts
 router = APIRouter(prefix="/plan", tags=["plan"])
 
 DAY = timedelta(days=1)
+
+# How far back to look for the last times a lift was done.
+LIFTS_BACK = 4 * plan.WEEK
 
 # How far ahead a week can be planned.
 WEEKS_AHEAD = 4
@@ -306,6 +310,41 @@ def find_lifts(db: Session, user: User, workouts: List[PlannedWorkout], today: d
     return usual_lifts(user, logged, today)
 
 
+def lift_history(db: Session, user: User, today: date) -> List[lifting.Done]:
+    """The app's lifts that were done lately, the newest first."""
+    weeks = db.query(PlanWeek).filter(
+        PlanWeek.user_id == user.id, PlanWeek.week_start <= today,
+        PlanWeek.week_start > today - LIFTS_BACK,
+    ).all()
+    found = []
+    for week in weeks:
+        if not any(lifting.is_lift(w.slot) for w in week.workouts):
+            continue
+        end = week.week_start + plan.WEEK
+        logged = {w.id: w for w in get_logged(db, user, week.week_start, end)}
+        _, done = plan.match(
+            list(logged.values()), get_team(db, user, week.week_start, end), week.workouts,
+            week.planned_from,
+        )
+        found += [
+            lifting.Done(logged[done[w.id]], w.slot, week.lift_stage)
+            for w in week.workouts if lifting.is_lift(w.slot) and w.id in done
+        ]
+    found = [d for d in found if d.workout.workout_date <= today]
+    return sorted(found, key=lambda d: (d.workout.workout_date, d.workout.id), reverse=True)
+
+
+def find_lift_steps(db: Session, user: User, today: date):
+    """The changes in weight to offer, and the lifts they come from."""
+    history = lift_history(db, user, today)
+    if not history or "lifting" in paused_sports(get_pauses(db, user)):
+        return [], history
+    logged = db.query(Workout).options(selectinload(Workout.sets)).filter(
+        Workout.user_id == user.id, Workout.workout_type == "lifting"
+    ).all()
+    return lifting.find_steps(user, history, usual_lifts(user, logged, today), today), history
+
+
 def describe(
     workout: PlannedWorkout, workout_id: Optional[int] = None, warning: Optional[str] = None,
     lifts=None, unit: str = "kg", paused: bool = False,
@@ -411,6 +450,9 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         pauses=[PauseRead.model_validate(p) for p in pauses],
         check=CheckRead.model_validate(check) if check else None,
         advice=advice,
+        lift_steps=[
+            LiftStep(**step._asdict()) for step in find_lift_steps(db, user, today)[0]
+        ] if is_now else [],
     )
 
 

@@ -7,6 +7,7 @@ import type {
   Goal,
   GoalChanges,
   GoalInput,
+  LiftStep,
   HeartRates,
   PlanWeek,
   PlanEvent,
@@ -296,6 +297,17 @@ export function saveCheck(data: { today: string; feel?: Feel; settled?: boolean 
 // Moves yesterday's missed hard session to the day the plan suggests.
 export function catchUp(today: string) {
   return request("POST", "/plan/catch-up", CHANGE_FAILED, { today });
+}
+
+// Changes the weight of one exercise as offered, or leaves it.
+export function answerLiftStep(step: LiftStep, accept: boolean, today: string) {
+  const { exercise, workout_id } = step;
+  return request("POST", "/plan/lift-steps", CHANGE_FAILED, {
+    today,
+    exercise,
+    workout_id,
+    accept,
+  });
 }
 
 export function addPause(data: {

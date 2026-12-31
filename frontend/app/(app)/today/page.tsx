@@ -7,6 +7,7 @@ import { useAppData } from "@/components/AppData";
 import Figure from "@/components/Figure";
 import { KINDS } from "@/components/plan/MonthGrid";
 import DailyCheck, { Pauses } from "@/components/plan/DailyCheck";
+import LiftSteps from "@/components/plan/LiftSteps";
 import PlannedChanges, { AdjustOffer } from "@/components/plan/PlannedChanges";
 import { targetsOf, Why } from "@/components/plan/PlanRows";
 import { usePlans, type Plans } from "@/components/plan/usePlans";
@@ -466,6 +467,7 @@ export default function TodayPage() {
           <div className="grid items-start gap-2 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <TodayCard plan={plan} plans={plans} />
             <div className="min-w-0 space-y-2 sm:space-y-4">
+              <LiftSteps plan={plan} plans={plans} />
               <WeekCard plan={plan} />
               {tomorrowsPlan && (
                 <TomorrowCard plan={tomorrowsPlan} day={tomorrow} />
