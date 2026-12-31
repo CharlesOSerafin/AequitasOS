@@ -13,7 +13,7 @@ export default function WeekStrip({ plan }: { plan: PlanWeek }) {
   const { workouts, today } = useAppData();
 
   return (
-    <nav aria-label="This week" className="grid grid-cols-7 gap-1">
+    <nav aria-label="This week" className="card card-wide grid grid-cols-7 px-2 py-1">
       {LETTERS.map((letter, n) => {
         const day = addDays(plan.week_start, n);
         const { events, team, planned, logged } = sessionsOn(plan, day, workouts);
@@ -35,23 +35,23 @@ export default function WeekStrip({ plan }: { plan: PlanWeek }) {
               marks.length ? `${done} of ${marks.length} done` : "nothing planned"
             }`}
             aria-current={isToday ? "date" : undefined}
-            className={`flex min-h-16 flex-col items-center gap-0.5 rounded-xl py-1.5 ${
-              isToday
-                ? "bg-primary font-bold text-on-primary"
-                : "hover:bg-track"
-            }`}
+            className="flex min-h-16 flex-col items-center gap-1 rounded-lg py-2 hover:bg-track"
           >
-            <span className={`text-xs ${isToday ? "" : "text-muted"}`}>
-              {letter}
+            <span className="text-xs text-muted">{letter}</span>
+            <span
+              className={`flex size-8 items-center justify-center rounded-full font-semibold tabular-nums ${
+                isToday ? "bg-primary text-on-primary" : ""
+              }`}
+            >
+              {Number(day.slice(8))}
             </span>
-            <span className="tabular-nums">{Number(day.slice(8))}</span>
-            <span className="flex h-2 gap-0.5">
+            <span className="flex h-1.5 gap-0.5">
               {marks.slice(0, 3).map((mark, index) => {
-                const color = isToday ? "currentColor" : typeColor(mark.type);
+                const color = typeColor(mark.type);
                 return (
                   <span
                     key={index}
-                    className="size-2 rounded-full border-2"
+                    className="size-1.5 rounded-full border"
                     style={{
                       borderColor: color,
                       background: mark.done ? color : "transparent",

@@ -25,7 +25,7 @@ function Dot({ type, done }: Mark) {
   const color = typeColor(type);
   return (
     <span
-      className="size-2.5 rounded-full border-2"
+      className="size-2 rounded-full border-[1.5px]"
       style={{ borderColor: color, background: done ? color : "transparent" }}
     />
   );
@@ -77,7 +77,7 @@ export default function MonthGrid({
       {rows.map(({ plan, days }) => (
         <div key={plan.week_start} className="border-t border-line pt-1">
           {plan.kind && (
-            <p className="px-1.5 text-xs font-semibold text-muted">
+            <p className="px-1.5 text-xs text-muted">
               {KINDS[plan.kind]}
             </p>
           )}
@@ -136,7 +136,7 @@ export default function MonthGrid({
               {type}
             </span>
           ))}
-          <span>An outline isn&apos;t done yet.</span>
+          <span>Outline: to do</span>
         </p>
       )}
     </section>

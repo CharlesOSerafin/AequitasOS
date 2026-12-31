@@ -4,22 +4,20 @@
    change in one place. Use bg-surface, text-muted, border-line and so on
    instead of fixed colors like bg-white or text-gray-600.
 
-   The palette is white, black, blue and green. Blue is for actions and
-   where you are, green is for progress. Red only marks errors and deleting. */
+   The palette is white, black, blue and green. Surfaces are plain, and the
+   one blue is for actions, where you are and charts. Green is for progress. Red only marks errors and deleting. */
 :root {
   color-scheme: light dark;
 
-  --background: #f4f5f7;
+  --background: #eef0f3;
   --surface: #ffffff;
   --foreground: #101113;
-  --muted: #56616e;
-  --line: #e1e5ea;
+  --muted: #5c6672;
+  --line: #e4e7eb;
   --control: #868d9a;
-  --brand: #0e3a5a;
   --primary: #1b69c9;
   --on-primary: #ffffff;
-  --track: #e4e8ed;
-  --chart: #257de0;
+  --track: #eef0f3;
   --good: #18805a;
   --type-biking: #0e3a5a;
   --type-recovery: #4f8f2f;
@@ -34,17 +32,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #08090a;
-    --surface: #16181b;
-    --foreground: #f2f3f5;
-    --muted: #a3a9b5;
-    --line: #2b2f35;
+    --background: #000000;
+    --surface: #17181a;
+    --foreground: #f5f6f7;
+    --muted: #a0a5ad;
+    --line: #2a2c2f;
     --control: #717884;
-    --brand: #0c2b44;
-    --primary: #338ced;
+    --primary: #4a9df2;
     --on-primary: #08090a;
-    --track: #2f343b;
-    --chart: #338ced;
+    --track: #292b2e;
     --good: #2fa878;
     --type-biking: #8fc4fb;
     --type-recovery: #9ad27a;
@@ -52,7 +48,7 @@
     --danger-surface: #2c1618;
     --success: #6fd6ab;
     --success-surface: #10291f;
-    --fade-top: #08090a;
+    --fade-top: #000000;
     --fade-middle: #0c2b44;
     --fade-bottom: #17579b;
   }
@@ -65,38 +61,41 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-control: var(--control);
-  --color-brand: var(--brand);
   --color-good: var(--good);
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
   --color-track: var(--track);
-  --color-chart: var(--chart);
   --color-danger: var(--danger);
   --color-danger-surface: var(--danger-surface);
   --color-success: var(--success);
   --color-success-surface: var(--success-surface);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* The device's own font, which is San Francisco on an iPhone and a Mac. */
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto,
+    sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
 @layer components {
   .card {
-    @apply rounded-xl border border-line bg-surface;
+    @apply rounded-xl bg-surface;
   }
 
   /* Inside the app, cards run edge to edge on a phone. */
   main .card-wide {
-    @apply max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0;
+    @apply max-sm:-mx-4 max-sm:rounded-none;
   }
 
   .eyebrow {
     @apply text-xs font-semibold tracking-wide uppercase;
+  }
+
+  /* A few words that lead somewhere or show something. */
+  .link {
+    @apply -my-3 inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary;
   }
 
   .pill {
@@ -105,7 +104,12 @@ body {
 
   /* 16px text keeps iPhones from zooming in when a field is tapped. */
   .field {
-    @apply block w-full min-w-0 min-h-11 rounded-lg border border-control bg-surface px-3 py-2 text-base text-foreground;
+    @apply block w-full min-w-0 min-h-11 rounded-lg bg-track px-3 py-2 text-base text-foreground;
+  }
+
+  /* For a field that isn't on a card. */
+  .field-plain {
+    @apply bg-surface;
   }
 
   /* iPhones make date fields wider than their column and ignore box-sizing,
@@ -116,24 +120,24 @@ body {
   }
 
   .field::placeholder {
-    @apply text-sm;
+    @apply text-sm text-muted;
   }
 
   .field-label {
-    @apply block min-w-0 space-y-1 text-sm font-medium text-foreground;
+    @apply block min-w-0 space-y-1 text-xs text-muted;
   }
 
   .button {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-control bg-surface px-4 py-2 font-semibold text-foreground disabled:cursor-default disabled:opacity-50;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-track px-5 py-2 text-sm font-semibold text-foreground disabled:cursor-default disabled:opacity-50;
   }
 
   .button-primary {
-    @apply border-primary bg-primary text-on-primary;
+    @apply bg-primary text-on-primary;
   }
 
   /* The full-width ones on the pages before logging in. */
   .button-round {
-    @apply min-h-13 rounded-full border-foreground bg-transparent;
+    @apply min-h-13 border border-foreground bg-transparent text-base;
   }
 
   .button-strong {
@@ -144,31 +148,15 @@ body {
     @apply text-danger;
   }
 
-  /* No outline, for the actions at the bottom of a card. */
+  /* No fill, for the actions at the bottom of a card. */
   .button-quiet {
-    @apply border-transparent bg-transparent px-3 text-sm hover:bg-track;
+    @apply bg-transparent px-3 hover:bg-track;
   }
 }
 
 :focus-visible {
-  outline: 2px solid var(--chart);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
-}
-
-/* Blue is hard to see on the brand color. */
-.on-brand :focus-visible {
-  outline-color: #ffffff;
-}
-
-.on-brand .card :focus-visible {
-  outline-color: var(--chart);
-}
-
-/* The header is only brand colored from the sm width up. */
-@media (min-width: 40rem) {
-  .on-brand-wide :focus-visible {
-    outline-color: #ffffff;
-  }
 }
 
 /* The pages before logging in fade to blue at the bottom. The iPhone app

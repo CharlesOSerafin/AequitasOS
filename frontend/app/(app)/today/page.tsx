@@ -1,14 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { CheckCircle } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useAppData } from "@/components/AppData";
 import Figure from "@/components/Figure";
 import { KINDS } from "@/components/plan/MonthGrid";
-import { PlannedEditor, targetText } from "@/components/plan/PlanRows";
+import { PlannedEditor, targetsOf, Why } from "@/components/plan/PlanRows";
 import { usePlans } from "@/components/plan/usePlans";
 import WeekStrip from "@/components/plan/WeekStrip";
-import { typeColor } from "@/components/WorkoutIcon";
+import WorkoutIcon from "@/components/WorkoutIcon";
 import { dropPlanned, planWeek, updatePlanned } from "@/lib/api";
 import {
   formatHours,
@@ -18,34 +19,32 @@ import {
   weekProgress,
   type Session,
 } from "@/lib/today";
-import { addDays, formatDate, mondayOf, summarizeLoad } from "@/lib/training";
+import { addDays, formatDate, mondayOf } from "@/lib/training";
 import { formatDistance, unitFor } from "@/lib/units";
 import type { PlannedWorkout, PlanWeek } from "@/lib/types";
-
-const WHITE_BUTTON = "button border-white bg-white text-[#0e3a5a]";
-const CLEAR_BUTTON = "button border-white/50 bg-transparent text-white";
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>;
 
 function SessionList({ sessions }: { sessions: Session[] }) {
   return (
-    <ul className="space-y-1.5">
+    <ul className="space-y-3">
       {sessions.map((session) => (
-        <li key={session.key} className="flex items-baseline gap-2.5">
-          <span
-            className="size-2.5 shrink-0 rounded-full"
-            style={{ background: typeColor(session.type) }}
-          />
-          <span className="min-w-0 flex-1 font-semibold break-words">
-            {session.name}
-          </span>
-          <span className="shrink-0 text-sm text-muted tabular-nums">
-            {session.done ? (
-              <span className="font-semibold text-success">Done</span>
-            ) : (
-              session.detail
-            )}
-          </span>
+        <li key={session.key} className="flex items-center gap-3">
+          <WorkoutIcon type={session.type} />
+          <div className="min-w-0 flex-1">
+            <p className="leading-tight font-semibold break-words">
+              {session.name}
+            </p>
+            <p className="text-sm text-muted empty:hidden">{session.detail}</p>
+          </div>
+          {session.done && (
+            <CheckCircle
+              size={24}
+              weight="fill"
+              className="shrink-0 text-good"
+              aria-label="Done"
+            />
+          )}
         </li>
       ))}
     </ul>
@@ -55,18 +54,16 @@ function SessionList({ sessions }: { sessions: Session[] }) {
 // One workout with everything needed to go and do it.
 function Suggestion({
   workout,
-  kind,
   week,
   run,
 }: {
   workout: PlannedWorkout;
-  kind: string;
   week: string;
   run: Run;
 }) {
   const { preferences } = useAppData();
   const [changing, setChanging] = useState(false);
-  const target = targetText(workout, preferences);
+  const { hardParts, speed, heartRate } = targetsOf(workout, preferences);
   const log = new URLSearchParams({
     type: workout.workout_type,
     minutes: String(workout.minutes),
@@ -77,11 +74,8 @@ function Suggestion({
 
   return (
     <>
-      <div>
-        <p className="text-sm text-white/80">Suggested: {kind}</p>
-        <h2 className="text-2xl font-bold">{plannedName(workout)}</h2>
-      </div>
-      <dl className="flex flex-wrap gap-x-8 gap-y-2">
+      <h2 className="text-2xl font-bold">{plannedName(workout)}</h2>
+      <dl className="grid grid-cols-3 gap-x-4 gap-y-3 sm:max-w-md">
         {workout.distance_meters && (
           <Figure
             label="Distance"
@@ -92,37 +86,45 @@ function Suggestion({
           />
         )}
         <Figure label="Time" value={`${workout.minutes} min`} />
-        <Figure label="Effort" value={`RPE ${workout.rpe}`} />
+        <Figure label="RPE" value={String(workout.rpe)} />
+        {speed && (
+          <div className="col-span-2">
+            <Figure
+              label={`${hardParts ? "Hard parts, " : ""}${speed.label.toLowerCase()}`.replace(
+                /^./,
+                (first) => first.toUpperCase()
+              )}
+              value={speed.value}
+              unit={speed.unit}
+            />
+          </div>
+        )}
+        {heartRate && <Figure label="Heart rate" value={heartRate} />}
       </dl>
-      {target && (
-        <p className="tabular-nums">
-          <span className="font-semibold">{target[0]}</span>
-          {target[1]}
-        </p>
-      )}
-      <p>{workout.detail}</p>
-      <p className="text-sm text-white/80">Why: {workout.why}</p>
-      <div className="flex gap-3">
-        <Link href={`/log?${log}`} className={`${WHITE_BUTTON} flex-1`}>
+      <p className="text-sm">{workout.detail}</p>
+      <Why workout={workout} />
+      <div className="flex gap-2">
+        <Link
+          href={`/log?${log}`}
+          className="button button-primary flex-1 sm:flex-none sm:px-10"
+        >
           Log it
         </Link>
         <button
           onClick={() => setChanging(!changing)}
           aria-expanded={changing}
-          className={`${CLEAR_BUTTON} flex-1`}
+          className="button flex-1 sm:flex-none sm:px-10"
         >
           Change it
         </button>
       </div>
       {changing && (
-        <div className="card p-3 text-foreground">
-          <PlannedEditor
-            workout={workout}
-            week={week}
-            onChange={(data) => run(() => updatePlanned(workout.id, data))}
-            onDrop={() => run(() => dropPlanned(workout.id))}
-          />
-        </div>
+        <PlannedEditor
+          workout={workout}
+          week={week}
+          onChange={(data) => run(() => updatePlanned(workout.id, data))}
+          onDrop={() => run(() => dropPlanned(workout.id))}
+        />
       )}
     </>
   );
@@ -140,7 +142,7 @@ function Message({
   return (
     <>
       <h2 className="text-2xl font-bold">{title}</h2>
-      {text && <p>{text}</p>}
+      {text && <p className="text-sm text-muted">{text}</p>}
       {children}
     </>
   );
@@ -165,7 +167,6 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
         <Suggestion
           key={workout.id}
           workout={workout}
-          kind={kind}
           week={plan.week_start}
           run={run}
         />
@@ -175,20 +176,16 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
       return sessions.every((s) => s.done) ? (
         <Message
           title="Done for today"
-          text="Everything you had for today is logged."
         />
       ) : (
         <Message
           title={
             plan.events.some((e) => e.event_date === today)
               ? "Event day"
-              : `Today is ${kind}`
-          }
-          text={
-            plan.planned ? "The app isn't adding anything to this." : undefined
+              : kind
           }
         >
-          <Link href="/log" className={WHITE_BUTTON}>
+          <Link href="/log" className="button button-primary">
             Log it
           </Link>
         </Message>
@@ -198,9 +195,9 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
       return (
         <Message
           title="Set up your week"
-          text="Say how much you train and which days are free, and a workout for each day shows up here."
+          text="Your hours and free days are all it takes."
         >
-          <Link href="/plan" className={WHITE_BUTTON}>
+          <Link href="/plan" className="button button-primary">
             Set it up
           </Link>
         </Message>
@@ -210,9 +207,8 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
       return (
         <Message
           title={`Your plan starts ${formatDate(user.plan_start)}`}
-          text="Until then, log whatever you do."
         >
-          <Link href="/log" className={WHITE_BUTTON}>
+          <Link href="/log" className="button button-primary">
             Log a workout
           </Link>
         </Message>
@@ -221,15 +217,11 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
     if (!plan.planned) {
       return (
         <Message
-          title="This week isn't planned yet"
-          text={
-            plan.question
-              ? "The app has a question about your last few days first."
-              : "It's planned around your practices, with nothing added on your days off."
-          }
+          title="Week not planned"
+          text={plan.question ? "There's one question to answer first." : undefined}
         >
           {plan.question ? (
-            <Link href={`/plan?day=${today}`} className={WHITE_BUTTON}>
+            <Link href={`/plan?day=${today}`} className="button button-primary">
               Answer and plan
             </Link>
           ) : (
@@ -242,7 +234,7 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
                 );
                 setPlanning(false);
               }}
-              className={WHITE_BUTTON}
+              className="button button-primary"
             >
               {planning ? "Planning…" : "Plan this week"}
             </button>
@@ -251,26 +243,24 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
       );
     }
     return (
-      <Message
-        title={logged ? "Done for today" : "Today is a rest day"}
-        text={
-          logged
-            ? "Nothing was planned, and what you did is logged."
-            : "Nothing is planned. Rest is when the training pays off, so there's no need to fill it."
-        }
-      />
+      <Message title={logged ? "Done for today" : "Rest day"} />
     );
   }
 
   return (
     <section
       aria-label="Today"
-      className="on-brand space-y-3 rounded-xl bg-brand p-4 text-white sm:p-6"
+      className="card card-wide space-y-4 p-4 sm:p-6"
     >
+      {workout && (
+        <p className="text-sm font-semibold text-muted">
+          Suggested <span aria-hidden="true">·</span> {kind}
+        </p>
+      )}
       {content()}
       {others.length > 0 && (
-        <div className="card space-y-2 p-3 text-foreground">
-          {workout && <h3 className="text-sm text-muted">Also today</h3>}
+        <div className="space-y-3 border-t border-line pt-4">
+          {workout && <h3 className="text-sm font-semibold text-muted">Also today</h3>}
           <SessionList sessions={others} />
         </div>
       )}
@@ -281,22 +271,25 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
 function WeekCard({ plan }: { plan: PlanWeek }) {
   const { workouts, today } = useAppData();
   const { doneMinutes, totalMinutes, counts } = weekProgress(plan, workouts);
-  const load = summarizeLoad(workouts, today);
   const percent = totalMinutes
     ? Math.min((doneMinutes / totalMinutes) * 100, 100)
     : 0;
 
   return (
-    <section className="card card-wide space-y-2 p-4">
+    <section className="card card-wide space-y-3 p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-bold">This week</h2>
+        <h2 className="font-semibold">This week</h2>
         {plan.kind && (
           <span className="text-sm text-muted">{KINDS[plan.kind]}</span>
         )}
       </div>
-      <p className="tabular-nums">
-        <span className="text-xl font-bold">{formatHours(doneMinutes)}</span>
-        {totalMinutes ? ` of ${formatHours(totalMinutes)} done` : " done"}
+      <p className="flex items-baseline gap-2 tabular-nums">
+        <span className="text-3xl font-semibold">
+          {formatHours(doneMinutes)}
+        </span>
+        {totalMinutes && (
+          <span className="text-muted">of {formatHours(totalMinutes)}</span>
+        )}
       </p>
       {totalMinutes && (
         <div
@@ -305,7 +298,7 @@ function WeekCard({ plan }: { plan: PlanWeek }) {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(percent)}
-          className="h-2 overflow-hidden rounded-full bg-track"
+          className="h-1.5 overflow-hidden rounded-full bg-track"
         >
           <div
             className="h-full rounded-full bg-good"
@@ -314,28 +307,22 @@ function WeekCard({ plan }: { plan: PlanWeek }) {
         </div>
       )}
       {counts.length > 0 && (
-        <p className="text-sm text-muted">{counts.join(", ")}</p>
+        <dl className="flex flex-wrap gap-x-7 gap-y-2">
+          {counts.map(({ type, done, total }) => (
+            <Figure
+              key={type}
+              label={type[0].toUpperCase() + type.slice(1)}
+              value={`${done}/${total}`}
+            />
+          ))}
+        </dl>
       )}
       {plan.out_of_date && (
-        <p className="text-sm font-semibold">
-          Your practices or events changed after this week was planned.{" "}
-          <Link href={`/plan?day=${today}`} className="text-primary">
-            Plan it again
+        <p className="flex items-center justify-between gap-3 text-sm">
+          Your practices changed.
+          <Link href={`/plan?day=${today}`} className="link">
+            Plan again
           </Link>
-        </p>
-      )}
-      {load.changePercent !== null && (
-        <p className="text-sm">
-          The last 7 days were{" "}
-          {load.changePercent < -20
-            ? "lighter than"
-            : load.changePercent > 30
-              ? "heavier than"
-              : "close to"}{" "}
-          <Link href="/progress" className="font-semibold text-primary">
-            your usual
-          </Link>
-          .
         </p>
       )}
     </section>
@@ -345,25 +332,22 @@ function WeekCard({ plan }: { plan: PlanWeek }) {
 function TomorrowCard({ plan, day }: { plan: PlanWeek; day: string }) {
   const { preferences } = useAppData();
   const sessions = sessionsFor(plan, day, preferences);
+  const newWeek = plan.kind && !plan.planned && day === plan.week_start;
 
   return (
-    <section className="card card-wide space-y-2 p-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-bold">Tomorrow</h2>
-        <Link
-          href={`/plan?day=${day}`}
-          className="-my-3 py-3 text-sm font-semibold text-primary"
-        >
-          Open in plan
+    <section className="card card-wide space-y-3 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-semibold">Tomorrow</h2>
+        <Link href={`/plan?day=${day}`} className="link">
+          {newWeek ? "Plan next week" : "See plan"}
         </Link>
       </div>
       {sessions.length > 0 ? (
         <SessionList sessions={sessions} />
       ) : (
-        <p className="text-muted">{plan.planned ? "Rest" : "Nothing planned"}</p>
-      )}
-      {plan.kind && !plan.planned && day === plan.week_start && (
-        <p className="text-sm">Next week isn&apos;t planned yet.</p>
+        <p className="text-sm text-muted">
+          {plan.planned ? "Rest day" : "Nothing planned"}
+        </p>
       )}
     </section>
   );
@@ -388,7 +372,7 @@ export default function TodayPage() {
       {error && (
         <p
           role="alert"
-          className="rounded-xl border border-danger bg-danger-surface p-4 text-danger"
+          className="rounded-xl bg-danger-surface p-4 text-danger"
         >
           {error}
         </p>
@@ -399,9 +383,9 @@ export default function TodayPage() {
       ) : (
         <>
           <WeekStrip plan={plan} />
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="grid items-start gap-2 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <TodayCard plan={plan} run={run} />
-            <div className="min-w-0 space-y-4">
+            <div className="min-w-0 space-y-2 sm:space-y-4">
               <WeekCard plan={plan} />
               {tomorrowsPlan && (
                 <TomorrowCard plan={tomorrowsPlan} day={tomorrow} />

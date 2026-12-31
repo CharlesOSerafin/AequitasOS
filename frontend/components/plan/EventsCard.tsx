@@ -54,7 +54,7 @@ export default function EventsCard() {
         {!adding && (
           <button
             onClick={() => setAdding(true)}
-            className="-my-2 min-h-11 cursor-pointer text-sm font-semibold text-primary"
+            className="link"
           >
             Add event
           </button>
@@ -111,7 +111,7 @@ export default function EventsCard() {
                     event.target_minutes &&
                       `goal ${formatTime(event.target_minutes)}`,
                     event.predicted_minutes &&
-                      `your best workouts point to about ${formatTime(event.predicted_minutes)}`,
+                      `predicted ${formatTime(event.predicted_minutes)}`,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -124,7 +124,7 @@ export default function EventsCard() {
         events &&
         !adding && (
           <p className="text-sm text-muted">
-            Add one and the weeks before it are planned toward it.
+            No events yet
           </p>
         )
       )}

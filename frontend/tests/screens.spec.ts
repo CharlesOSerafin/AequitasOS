@@ -5,10 +5,10 @@ const SCREENS = [
   { path: "/", shows: "Athletic Training, Performance and Recovery" },
   { path: "/login", shows: "Welcome back" },
   { path: "/register", shows: "Create your account" },
-  { path: "/today", shows: "Suggested: an easy day" },
+  { path: "/today", shows: "Easy day" },
   { path: "/plan", shows: "June 2026" },
   { path: "/log", shows: "Log a workout" },
-  { path: "/progress", shows: "Weekly load" },
+  { path: "/progress", shows: "Training load" },
   { path: "/settings", shows: "Units and display" },
   { path: "/settings/background", shows: "Your training week" },
 ];
@@ -79,10 +79,12 @@ test("Today shows the workout, the week and tomorrow", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "Easy row" })).toBeVisible();
   await expect(page.getByText("10,000 m")).toBeVisible();
-  await expect(page.getByText("2:32.3 to 2:27.8 /500m")).toBeVisible();
+  await expect(page.getByText("2:27–2:32 /500m")).toBeVisible();
   // 45 rowed and 45 lifted, of 45 + 50 planned, a 90 practice and the lift.
-  await expect(page.getByText("1 h 30 min of 3 h 50 min done")).toBeVisible();
-  await expect(page.getByText("1 of 3 rows, 1 of 1 lift")).toBeVisible();
+  await expect(page.getByText("of 3h 50m")).toBeVisible();
+  await expect(page.getByText("1h 30m")).toBeVisible();
+  await expect(page.getByText("1/3")).toBeVisible();
+  await expect(page.getByText("1/1")).toBeVisible();
   await expect(page.getByText("Morning practice")).toBeVisible();
 });
 

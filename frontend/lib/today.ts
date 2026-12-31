@@ -23,6 +23,7 @@ export type Session = {
   key: string;
   type: string;
   name: string;
+  // Short, like "50 min".
   detail: string;
   // From 1 to 10. Null if it isn't known.
   rpe: number | null;
@@ -32,6 +33,7 @@ export type Session = {
 export function plannedName(workout: PlannedWorkout): string {
   if (workout.workout_type === "lifting") return workout.title;
   if (workout.slot === "easy") return `Easy ${nounFor(workout.workout_type)}`;
+  if (workout.slot === "long") return `Long ${nounFor(workout.workout_type)}`;
   return `${workout.title}, ${workout.workout_type}`;
 }
 
@@ -82,21 +84,20 @@ export function sessionsFor(
   ];
 }
 
-// "an easy day" and so on, by the hardest thing in it.
+// "Easy day" and so on, by the hardest thing in it.
 export function kindOfDay(sessions: Session[]): string {
-  if (sessions.length === 0) return "a rest day";
-  if (sessions.every((s) => s.type === "lifting")) return "a lifting day";
+  if (sessions.length === 0) return "Rest day";
+  if (sessions.every((s) => s.type === "lifting")) return "Lifting day";
   const hardest = Math.max(...sessions.map((s) => s.rpe ?? 5));
-  if (hardest >= 6) return "a hard day";
-  return hardest > 4 ? "a medium day" : "an easy day";
+  if (hardest >= 6) return "Hard day";
+  return hardest > 4 ? "Medium day" : "Easy day";
 }
 
 export type WeekProgress = {
   doneMinutes: number;
   // Null until the week is planned or something is set in it.
   totalMinutes: number | null;
-  // "1 of 4 rows" for every type.
-  counts: string[];
+  counts: { type: string; done: number; total: number }[];
 };
 
 export function weekProgress(plan: PlanWeek, workouts: Workout[]): WeekProgress {
@@ -137,18 +138,15 @@ export function weekProgress(plan: PlanWeek, workouts: Workout[]): WeekProgress 
   return {
     doneMinutes: logged.reduce((sum, w) => sum + w.duration_minutes, 0),
     totalMinutes: total ? total + extra : null,
-    counts: [...types].map(
-      ([type, { done, total }]) =>
-        `${done} of ${total} ${nounFor(type)}${total === 1 || !(type in NOUNS) ? "" : "s"}`
-    ),
+    counts: [...types].map(([type, count]) => ({ type, ...count })),
   };
 }
 
-// Minutes as "5 h 55 min".
+// Minutes as "5h 55m".
 export function formatHours(minutes: number): string {
   const rounded = Math.round(minutes);
   const hours = Math.floor(rounded / 60);
   const rest = rounded % 60;
-  if (!hours) return `${rest} min`;
-  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+  if (!hours) return `${rest}m`;
+  return rest ? `${hours}h ${rest}m` : `${hours}h`;
 }

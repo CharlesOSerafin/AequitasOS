@@ -1,21 +1,7 @@
-import Link from "next/link";
+"use client";
 
-function Chevron({ className }: { className: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className={`size-5 shrink-0 ${className}`}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M9 5l7 7-7 7" />
-    </svg>
-  );
-}
+import { CaretLeft, CaretRight } from "@phosphor-icons/react";
+import Link from "next/link";
 
 // One screen of the settings, with its title and a way back to `parent`.
 // On a computer the main list stays beside it, so only deeper screens need
@@ -40,7 +26,7 @@ export function Screen({
             parent.href === "/settings" ? "lg:hidden" : ""
           }`}
         >
-          <Chevron className="rotate-180" />
+          <CaretLeft size={20} />
           {parent.label}
         </Link>
         <h1 className="text-lg font-bold">{title}</h1>
@@ -97,7 +83,7 @@ export function LinkRow({
         >
           {detail}
         </span>
-        <Chevron className="text-muted" />
+        <CaretRight size={16} className="shrink-0 text-muted" />
       </Link>
     </li>
   );

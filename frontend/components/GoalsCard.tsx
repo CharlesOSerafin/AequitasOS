@@ -349,7 +349,7 @@ export default function GoalsCard() {
         {!adding && (
           <button
             onClick={() => setAdding(true)}
-            className="-my-2 min-h-11 cursor-pointer text-sm font-semibold text-primary"
+            className="link"
           >
             Add goal
           </button>
@@ -365,7 +365,7 @@ export default function GoalsCard() {
       ) : (
         !adding && (
           <p className="text-sm text-muted">
-            Pick a distance, time or load, and your workouts count toward it.
+            No goals yet
           </p>
         )
       )}

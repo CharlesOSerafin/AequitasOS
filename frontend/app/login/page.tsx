@@ -41,13 +41,13 @@ function LoginForm() {
         <h1 className="text-xl font-bold">Welcome back</h1>
 
         {justRegistered && !error && (
-          <p className="rounded-lg border border-success bg-success-surface p-3 text-success">
+          <p className="rounded-lg bg-success-surface p-3 text-success">
             Account created. Log in to get started.
           </p>
         )}
 
         {error && (
-          <p className="rounded-lg border border-danger bg-danger-surface p-3 text-danger">
+          <p className="rounded-lg bg-danger-surface p-3 text-danger">
             {error}
           </p>
         )}

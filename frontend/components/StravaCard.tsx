@@ -65,7 +65,7 @@ function Items({
   const { preferences } = useAppData();
 
   return (
-    <ul className="max-h-96 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+    <ul className="max-h-96 divide-y divide-line overflow-y-auto rounded-lg bg-track">
       {items.map((item) => {
         const text = (
           <span className="min-w-0 flex-1 text-sm">

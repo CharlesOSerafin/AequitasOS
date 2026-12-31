@@ -35,7 +35,7 @@ export default function SettingsMenu() {
       >
         <span
           aria-hidden="true"
-          className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand text-xl font-bold text-white"
+          className="flex size-12 shrink-0 items-center justify-center rounded-full bg-track text-xl font-semibold"
         >
           {heading[0].toUpperCase()}
         </span>

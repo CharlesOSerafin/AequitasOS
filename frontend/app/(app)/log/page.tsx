@@ -6,35 +6,55 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAppData } from "@/components/AppData";
 import EditButton from "@/components/EditButton";
 import EstimateNote from "@/components/EstimateNote";
+import Figure from "@/components/Figure";
 import WorkoutForm from "@/components/WorkoutForm";
-import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
+import WorkoutIcon from "@/components/WorkoutIcon";
 import { describeSets, groupSets } from "@/lib/lifting";
 import { searchWorkouts } from "@/lib/search";
-import { formatDate } from "@/lib/training";
+import { effortOf, formatDate } from "@/lib/training";
 import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
 import { DISTANCE_TYPES, WORKOUT_TYPES, type Workout } from "@/lib/types";
 
-const CONCEPT2_LABELS = {
-  imported: "From Concept2",
-  matched: "In Concept2",
-  queued: "Waiting to go to Concept2",
-  sent: "Sent to Concept2",
-  refused: "Concept2 didn't accept this row",
-};
+// Where a workout came from or went to, in as few words as it takes.
+function sourcesOf(workout: Workout): string[] {
+  const names: string[] = [];
+  if (workout.concept2_status) {
+    names.push(
+      workout.concept2_status === "queued"
+        ? "Waiting for Concept2"
+        : workout.concept2_status === "refused"
+          ? "Not accepted by Concept2"
+          : "Concept2"
+    );
+  }
+  if (workout.garmin_status) names.push("Garmin");
+  if (workout.strava_status) names.push("Strava");
+  return names;
+}
 
-const GARMIN_LABELS = {
-  imported: "From Garmin",
-  matched: "In Garmin",
-};
+// "2:30.0 /500m" as a number and its unit.
+function split(text: string) {
+  const [value, unit] = text.split(" ");
+  return { value, unit };
+}
 
-const STRAVA_LABELS = {
-  imported: "From Strava",
-  matched: "In Strava",
-};
-
-function WorkoutRow({ workout }: { workout: Workout }) {
+function WorkoutRow({
+  workout,
+  askFeel,
+}: {
+  workout: Workout;
+  // Whether to ask how it felt.
+  askFeel: boolean;
+}) {
   const { today, preferences, editWorkout, removeWorkout } = useAppData();
   const speed = workoutSpeed(workout, preferences);
+  const effort = effortOf(workout);
+  const distance =
+    workout.distance_meters &&
+    formatDistance(
+      workout.distance_meters,
+      unitFor(workout.workout_type, preferences)
+    );
   const [editing, setEditing] = useState(false);
 
   if (editing) {
@@ -56,59 +76,38 @@ function WorkoutRow({ workout }: { workout: Workout }) {
   }
 
   return (
-    <li
-      className="flex gap-3 border-l-4 px-3 py-3 sm:px-4"
-      style={{ borderLeftColor: typeColor(workout.workout_type) }}
-    >
-      <WorkoutIcon type={workout.workout_type} />
-
-      <div className="min-w-0 flex-1 space-y-1">
-        {/* The numbers go under the name, or beside it when there's room. */}
-        <div className="flex flex-wrap items-center gap-x-4 @2xl:flex-nowrap">
-          <div className="min-w-0 flex-1">
-            <h3 className="leading-tight font-bold break-words capitalize">
-              {workout.workout_type}
-            </h3>
-            <p className="text-sm text-muted">
-              {formatDate(workout.workout_date)}
-              {workout.concept2_status &&
-                ` · ${CONCEPT2_LABELS[workout.concept2_status]}`}
-              {workout.garmin_status &&
-                ` · ${GARMIN_LABELS[workout.garmin_status]}`}
-              {workout.strava_status &&
-                ` · ${STRAVA_LABELS[workout.strava_status]}`}
-            </p>
-          </div>
-
-          {/* Fixed widths line the numbers up down the list. */}
-          <p className="order-2 flex w-full shrink-0 flex-wrap items-baseline gap-x-3 font-bold tabular-nums @2xl:order-none @2xl:w-auto @2xl:text-right">
-            {workout.distance_meters ? (
-              <span className="@2xl:w-24">
-                {formatDistance(
-                  workout.distance_meters,
-                  unitFor(workout.workout_type, preferences)
-                )}
-              </span>
-            ) : null}
-            <span className="@2xl:w-16">{workout.duration_minutes} min</span>
-            <span className="text-sm font-semibold empty:hidden @2xl:w-24 @2xl:empty:inline">
-              {speed && <span title={speed.label}>{speed.value}</span>}
-            </span>
-            <span className="text-sm font-semibold empty:hidden @2xl:w-24 @2xl:empty:inline">
-              {workout.intensity_rpe
-                ? `RPE ${workout.intensity_rpe}`
-                : workout.estimated_rpe
-                  ? `Est. RPE ${workout.estimated_rpe}`
-                  : ""}
-            </span>
+    <li className="space-y-3 p-4">
+      <div className="flex items-center gap-3">
+        <WorkoutIcon type={workout.workout_type} />
+        <div className="min-w-0 flex-1">
+          <h3 className="leading-tight font-semibold break-words capitalize">
+            {workout.workout_type}
+          </h3>
+          <p className="text-sm text-muted">
+            {[formatDate(workout.workout_date), ...sourcesOf(workout)].join(
+              " · "
+            )}
           </p>
-
-          <EditButton
-            label={`Edit ${workout.workout_type}, ${formatDate(workout.workout_date)}`}
-            onClick={() => setEditing(true)}
-          />
         </div>
+        <EditButton
+          label={`Edit ${workout.workout_type}, ${formatDate(workout.workout_date)}`}
+          onClick={() => setEditing(true)}
+        />
+      </div>
 
+      <dl className="flex flex-wrap gap-x-6 gap-y-2">
+        {distance && <Figure label="Distance" {...split(distance)} />}
+        {speed && <Figure label={speed.label} {...split(speed.value)} />}
+        <Figure label="Time" value={String(workout.duration_minutes)} unit="min" />
+        {effort && (
+          <Figure
+            label={workout.intensity_rpe ? "RPE" : "Est. RPE"}
+            value={String(effort)}
+          />
+        )}
+      </dl>
+
+      <div className="space-y-2 empty:hidden">
         {workout.sets.length > 0 && (
           <ul className="text-sm">
             {groupSets(workout.sets).map(({ exercise, sets }, index) => (
@@ -120,12 +119,12 @@ function WorkoutRow({ workout }: { workout: Workout }) {
           </ul>
         )}
 
-        <EstimateNote workout={workout} />
+        {askFeel && <EstimateNote workout={workout} />}
 
         {workout.workout_type === "lifting" && workout.sets.length === 0 && (
           <button
             onClick={() => setEditing(true)}
-            className="-my-2 min-h-11 cursor-pointer text-sm font-semibold text-primary"
+            className="link"
           >
             Add sets
           </button>
@@ -172,12 +171,14 @@ function ConnectedAppsNote() {
   if (!failing && names("connected")) return null;
 
   return (
-    <p className={`text-sm ${failing ? "text-danger" : "text-muted"}`}>
+    <p
+      className={`text-sm max-sm:py-2 ${failing ? "text-danger" : "text-muted"}`}
+    >
       {failing
         ? `${failing} didn't sync. `
-        : "Your Concept2 and Garmin workouts can show up here on their own. "}
+        : ""}
       <Link href="/settings/connected-apps" className="font-semibold underline">
-        {failing ? "Connected apps" : "Connect them"}
+        {failing ? "Fix it" : "Connect Concept2 or Garmin"}
       </Link>
     </p>
   );
@@ -202,7 +203,7 @@ function History() {
 
   return (
     <section className="min-w-0 space-y-2">
-      <h2 className="font-bold">
+      <h2 className="pt-3 text-lg font-bold sm:pt-0">
         {!searching
           ? "Recent workouts"
           : `${found.length} ${found.length === 1 ? "workout" : "workouts"} found`}
@@ -211,7 +212,7 @@ function History() {
       {workouts.length > RECENT && (
         <div className="flex gap-2">
           <input
-            className="field flex-1"
+            className="field field-plain flex-1"
             type="search"
             aria-label="Search workouts"
             placeholder="2k, back squat, June"
@@ -222,7 +223,7 @@ function History() {
             }}
           />
           <select
-            className="field max-w-36"
+            className="field field-plain max-w-36"
             aria-label="Type"
             value={type}
             onChange={(e) => {
@@ -243,13 +244,17 @@ function History() {
       {shown.length === 0 ? (
         <p className="text-muted">
           {workouts.length === 0
-            ? "No workouts logged yet."
-            : "Nothing matches. Try a distance, an exercise, a month or a word from your notes."}
+            ? "No workouts yet"
+            : "Nothing matches"}
         </p>
       ) : (
-        <ul className="@container card card-wide divide-y divide-line overflow-hidden">
+        <ul className="card card-wide divide-y divide-line overflow-hidden">
           {shown.map((workout) => (
-            <WorkoutRow key={workout.id} workout={workout} />
+            <WorkoutRow
+              key={workout.id}
+              workout={workout}
+              askFeel={workout.id === workouts[0].id}
+            />
           ))}
         </ul>
       )}

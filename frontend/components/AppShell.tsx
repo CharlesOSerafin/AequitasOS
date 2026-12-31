@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  CalendarBlank,
+  ChartBar,
+  House,
+  PlusCircle,
+} from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -7,28 +13,11 @@ import { useAppData } from "@/components/AppData";
 import Logo from "@/components/Logo";
 import { NAME } from "@/lib/brand";
 
-// `icon` is the path of a 24 by 24 line icon.
 const PAGES = [
-  {
-    href: "/today",
-    label: "Today",
-    icon: "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
-  },
-  {
-    href: "/plan",
-    label: "Plan",
-    icon: "M5 5.5h14V20H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4",
-  },
-  {
-    href: "/log",
-    label: "Log",
-    icon: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 8v8M8 12h8",
-  },
-  {
-    href: "/progress",
-    label: "Progress",
-    icon: "M4 20h16M7 16v-4M12 16V5M17 16V9",
-  },
+  { href: "/today", label: "Today", Icon: House },
+  { href: "/plan", label: "Plan", Icon: CalendarBlank },
+  { href: "/log", label: "Log", Icon: PlusCircle },
+  { href: "/progress", label: "Progress", Icon: ChartBar },
 ];
 
 // Says that the server is away and how old the page is.
@@ -40,7 +29,7 @@ function OfflineCard() {
   return (
     <section
       role="alert"
-      className="card flex flex-wrap items-center justify-between gap-3 p-4"
+      className="card card-wide flex flex-wrap items-center justify-between gap-3 p-4"
     >
       <div className="min-w-0 flex-1 basis-60">
         <h2 className="font-bold">Can&apos;t reach your Mac</h2>
@@ -94,9 +83,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           their name there. Settings screens have a header of their own. The
           iPhone app fills the strip beside the notch with the page color, so
           this sits on that color too. */}
-      <header className="on-brand-wide sm:bg-brand sm:text-white">
+      <header className="sm:border-b sm:border-line sm:bg-surface">
         <div
-          className={`mx-auto flex max-w-6xl items-center gap-8 px-4 sm:px-8 sm:py-3 ${
+          className={`mx-auto flex max-w-5xl items-center gap-8 px-4 sm:px-8 sm:py-2 ${
             inSettings ? "max-sm:contents" : ""
           }`}
         >
@@ -132,24 +121,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   key={page.href}
                   href={page.href}
                   aria-current={current ? "page" : undefined}
-                  className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs sm:min-h-10 sm:rounded-full sm:px-4 sm:text-base ${
+                  className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs font-medium sm:min-h-11 sm:px-3 sm:text-base ${
                     current
-                      ? "font-bold text-primary sm:bg-white sm:font-semibold sm:text-[#0e3a5a]"
-                      : "text-muted sm:text-white sm:hover:bg-white/15"
+                      ? "text-primary sm:font-semibold"
+                      : "text-muted sm:hover:text-foreground"
                   }`}
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="size-6 sm:hidden"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={current ? 2.5 : 1.8}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d={page.icon} />
-                  </svg>
+                  <page.Icon
+                    size={26}
+                    weight={current ? "fill" : "regular"}
+                    className="sm:hidden"
+                  />
                   {page.label}
                 </Link>
               );
@@ -166,10 +148,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             }`}
           >
             <span
-              className={`flex size-9 items-center justify-center rounded-full font-bold ${
+              className={`flex size-9 items-center justify-center rounded-full text-sm font-semibold ${
                 inSettings
-                  ? "bg-white text-[#0e3a5a]"
-                  : "bg-brand text-white sm:bg-white/15"
+                  ? "bg-primary text-on-primary"
+                  : "bg-surface sm:bg-track"
               }`}
             >
               {(user?.first_name || user?.email || "?")[0].toUpperCase()}
@@ -179,7 +161,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <main
-        className={`mx-auto max-w-6xl space-y-4 px-4 pb-24 sm:pt-5 sm:px-8 sm:pb-12 ${
+        className={`mx-auto max-w-5xl space-y-2 px-4 pb-24 sm:space-y-4 sm:pt-5 sm:px-8 sm:pb-12 ${
           inSettings ? "pt-3" : "pt-1"
         }`}
       >
@@ -187,7 +169,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <div
             ref={errorBox}
             role="alert"
-            className="flex items-start justify-between gap-4 rounded-xl border border-danger bg-danger-surface p-4 text-danger"
+            className="flex items-start justify-between gap-4 rounded-xl bg-danger-surface p-4 text-danger"
           >
             <p>{error}</p>
             <button onClick={clearError} className="cursor-pointer underline">

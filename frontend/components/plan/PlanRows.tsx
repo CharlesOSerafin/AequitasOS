@@ -5,7 +5,8 @@ import { useAppData } from "@/components/AppData";
 import EditButton from "@/components/EditButton";
 import EventForm from "@/components/plan/EventForm";
 import TeamSessionForm from "@/components/plan/TeamSessionForm";
-import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
+import WorkoutIcon from "@/components/WorkoutIcon";
+import { plannedName } from "@/lib/today";
 import { addDays, effortOf, formatDate } from "@/lib/training";
 import { formatDistance, formatTime, unitFor, workoutSpeed } from "@/lib/units";
 import type {
@@ -20,14 +21,10 @@ import type {
 
 const SPORTS = ["rowing", "running", "biking"];
 
-// The pace, speed or power and the heart rate that the target RPE stands for,
-// after what they're for. Null if there's nothing to go by.
-export function targetText(
-  workout: PlannedWorkout,
-  preferences: Preferences
-): [string, string] | null {
-  const parts = [];
-  const speeds = [workout.speed_low, workout.speed_high].map(
+// The pace, speed or power and the heart rate to aim for. In a session with
+// hard parts, that's what they are for.
+export function targetsOf(workout: PlannedWorkout, preferences: Preferences) {
+  const [slow, fast] = [workout.speed_low, workout.speed_high].map(
     (speed) =>
       speed &&
       workoutSpeed(
@@ -37,21 +34,54 @@ export function targetText(
           distance_meters: speed,
         },
         preferences
-      )?.value
+      )
   );
-  if (speeds[0] && speeds[1]) {
-    // The unit once is enough.
-    parts.push(`${speeds[0].split(" ")[0]} to ${speeds[1]}`);
-  }
-  if (workout.heart_rate_low && workout.heart_rate_high) {
-    parts.push(`${workout.heart_rate_low} to ${workout.heart_rate_high} bpm`);
-  }
-  if (parts.length === 0) return null;
-  const intervals =
-    workout.slot.includes("intervals") ||
-    workout.slot.startsWith("race") ||
-    workout.slot === "steady_hard";
-  return [intervals ? "Hard parts: " : "Aim for: ", parts.join(", ")];
+  // Tenths of a second are too fine for a range.
+  const [low, high] = [slow, fast].map((s) =>
+    s ? s.value.split(" ")[0].replace(/(:\d\d)\.\d$/, "$1") : ""
+  );
+
+  return {
+    hardParts:
+      workout.slot.includes("intervals") ||
+      workout.slot.startsWith("race") ||
+      workout.slot === "steady_hard",
+    speed:
+      slow && fast
+        ? {
+            label: slow.label,
+            // A pace counts down as it gets faster.
+            value: slow.label === "Pace" ? `${high}–${low}` : `${low}–${high}`,
+            unit: slow.value.split(" ")[1],
+          }
+        : null,
+    heartRate:
+      workout.heart_rate_low && workout.heart_rate_high
+        ? `${workout.heart_rate_low}–${workout.heart_rate_high}`
+        : null,
+  };
+}
+
+// The reason for a workout, for whoever wants it.
+export function Why({ workout }: { workout: PlannedWorkout }) {
+  return (
+    <details className="text-sm text-muted">
+      <summary className="-my-2 inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-semibold text-primary [&::-webkit-details-marker]:hidden">
+        Why this?
+      </summary>
+      <p className="pt-1">
+        {workout.why}{" "}
+        <a
+          href={workout.source}
+          target="_blank"
+          rel="noreferrer"
+          className="underline"
+        >
+          Source
+        </a>
+      </p>
+    </details>
+  );
 }
 
 // "Done", with how hard it was when that's known.
@@ -63,9 +93,8 @@ function Done({ workoutId }: { workoutId: number | null }) {
 
   return (
     <p className="text-sm font-semibold text-success">
-      Done, {workout.duration_minutes} min
-      {effort ? ` at RPE ${effort}` : ""}
-      {workout.intensity_rpe || !effort ? "" : " (estimated)"}
+      Done · {workout.duration_minutes} min
+      {effort ? ` · RPE ${effort}` : ""}
     </p>
   );
 }
@@ -78,10 +107,7 @@ function Row({
   children: React.ReactNode;
 }) {
   return (
-    <li
-      className="flex gap-3 border-l-4 px-3 py-3 sm:px-4"
-      style={{ borderLeftColor: typeColor(type) }}
-    >
+    <li className="flex gap-3 px-4 py-3">
       <WorkoutIcon type={type} />
       {children}
     </li>
@@ -95,7 +121,7 @@ export function LoggedRow({ workout }: { workout: Workout }) {
   return (
     <Row type={workout.workout_type}>
       <div className="min-w-0 flex-1 space-y-0.5">
-        <h4 className="leading-tight font-bold break-words capitalize">
+        <h4 className="leading-tight font-semibold break-words capitalize">
           {workout.workout_type}
         </h4>
         <p className="text-sm text-muted">
@@ -155,7 +181,7 @@ export function EventRow({
   return (
     <Row type={event.sport}>
       <div className="min-w-0 flex-1 space-y-0.5">
-        <h4 className="leading-tight font-bold break-words">{event.title}</h4>
+        <h4 className="leading-tight font-semibold break-words">{event.title}</h4>
         <p className="text-sm text-muted">
           {[
             `${event.sport}, ${PRIORITIES[event.priority]}`,
@@ -171,8 +197,7 @@ export function EventRow({
         </p>
         {event.predicted_minutes && !event.workout_id && (
           <p className="text-sm">
-            Your best workouts point to about{" "}
-            {formatTime(event.predicted_minutes)}.
+            Predicted {formatTime(event.predicted_minutes)}
           </p>
         )}
         <Done workoutId={event.workout_id} />
@@ -220,7 +245,7 @@ export function TeamRow({
   return (
     <Row type={off ? "recovery" : session.workout_type}>
       <div className="min-w-0 flex-1 space-y-0.5">
-        <h4 className="leading-tight font-bold break-words">
+        <h4 className="leading-tight font-semibold break-words">
           {session.title || name}
         </h4>
         <p className="text-sm text-muted">
@@ -313,37 +338,28 @@ export function PlannedRow({
 }: PlannedActions) {
   const { preferences } = useAppData();
   const [editing, setEditing] = useState(false);
-  const target = targetText(workout, preferences);
-  const cardio = workout.workout_type !== "lifting";
+  const { hardParts, speed, heartRate } = targetsOf(workout, preferences);
 
   return (
     <Row type={workout.workout_type}>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h4 className="leading-tight font-bold break-words">
-              {workout.title}
-              {cardio && (
-                <span className="font-normal text-muted">
-                  {" "}
-                  {workout.workout_type}
-                </span>
-              )}
+            <h4 className="leading-tight font-semibold break-words">
+              {plannedName(workout)}
             </h4>
-            <p className="flex flex-wrap items-baseline gap-x-3 font-bold tabular-nums">
-              {workout.distance_meters && (
-                <span>
-                  {formatDistance(
+            <p className="text-sm text-muted tabular-nums">
+              {[
+                workout.distance_meters &&
+                  formatDistance(
                     workout.distance_meters,
                     unitFor(workout.workout_type, preferences)
-                  )}
-                </span>
-              )}
-              <span>
-                {workout.distance_meters ? "about " : ""}
-                {workout.minutes} min
-              </span>
-              <span>RPE {workout.rpe}</span>
+                  ),
+                `${workout.minutes} min`,
+                `RPE ${workout.rpe}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
           </div>
           <EditButton
@@ -355,24 +371,19 @@ export function PlannedRow({
         <Done workoutId={workout.workout_id} />
         {!workout.workout_id && (
           <>
-            <p className="text-sm">{workout.detail}</p>
-            {target && (
-              <p className="text-sm tabular-nums">
-                <span className="font-semibold">{target[0]}</span>
-                {target[1]}
+            {(speed || heartRate) && (
+              <p className="text-sm font-semibold tabular-nums">
+                {hardParts && "Hard parts "}
+                {[
+                  speed && `${speed.value} ${speed.unit}`,
+                  heartRate && `${heartRate} bpm`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
             )}
-            <p className="text-sm text-muted">
-              {workout.why}{" "}
-              <a
-                href={workout.source}
-                target="_blank"
-                rel="noreferrer"
-                className="underline"
-              >
-                Source
-              </a>
-            </p>
+            <p className="text-sm">{workout.detail}</p>
+            <Why workout={workout} />
           </>
         )}
 

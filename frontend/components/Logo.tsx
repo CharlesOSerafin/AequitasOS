@@ -1,4 +1,5 @@
-const BLADE =
+// Joins its shaft at 97, 427.
+export const BLADE =
   "M97 372C380 318 680 262 948 235Q966 234 969 250L1028 628Q1030 646 1012 647C760 664 480 678 234 676Q216 676 211 660C190 590 155 535 97 484Z";
 const PLACE = "translate(622 590) scale(.34) translate(-97 -427)";
 

@@ -153,7 +153,7 @@ test("search finds old workouts", async ({ page }) => {
   await search.fill("9k may");
   await expect(page.getByText("5 workouts found")).toBeVisible();
   await search.fill("2k");
-  await expect(page.getByText("Nothing matches.")).toBeVisible();
+  await expect(page.getByText("Nothing matches")).toBeVisible();
   await search.fill("");
   await page.getByLabel("Type", { exact: true }).last().selectOption("lifting");
   await expect(page.getByText("6 workouts found")).toBeVisible();

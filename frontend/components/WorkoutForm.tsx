@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useAppData } from "@/components/AppData";
 import DeleteButton from "@/components/DeleteButton";
 import DistanceField from "@/components/DistanceField";
+import EstimateNote from "@/components/EstimateNote";
 import SetsEditor, { fromDrafts, toDrafts } from "@/components/SetsEditor";
 import { findDoubt, type Doubt } from "@/lib/check";
 import { loadDraft, saveDraft } from "@/lib/draft";
@@ -330,8 +331,14 @@ export default function WorkoutForm({
         </label>
       )}
 
+      {workout && (
+        <div className="col-span-6 empty:hidden">
+          <EstimateNote workout={workout} />
+        </div>
+      )}
+
       {doubt && (
-        <div role="alert" className="col-span-6 space-y-2 rounded-lg bg-track p-3">
+        <div role="alert" className="col-span-6 space-y-3 border-t border-line pt-3">
           <p className="font-semibold">{doubt.text}</p>
           <div className="flex flex-wrap gap-3">
             {doubt.meters && (
@@ -362,9 +369,11 @@ export default function WorkoutForm({
       )}
 
       <div className="flex flex-wrap gap-3 col-span-6">
-        <button disabled={saving} className="button button-primary flex-1">
-          {saving ? "Saving…" : workout ? "Save" : "Save workout"}
-        </button>
+        {!doubt && (
+          <button disabled={saving} className="button button-primary flex-1">
+            {saving ? "Saving…" : workout ? "Save" : "Save workout"}
+          </button>
+        )}
         {onCancel && (
           <button type="button" onClick={onCancel} className="button">
             Cancel

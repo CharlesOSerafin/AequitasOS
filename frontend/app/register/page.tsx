@@ -42,7 +42,7 @@ export default function RegisterPage() {
         </div>
 
         {error && (
-          <p className="rounded-lg border border-danger bg-danger-surface p-3 text-danger">
+          <p className="rounded-lg bg-danger-surface p-3 text-danger">
             {error}
           </p>
         )}

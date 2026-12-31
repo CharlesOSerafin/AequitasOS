@@ -51,79 +51,52 @@ export default function ProgressPage() {
       <h1 className="sr-only">Progress</h1>
 
       {workouts.length === 0 ? (
-        <div className="card flex flex-wrap items-center justify-between gap-4 p-4">
-          <p className="text-muted">
-            Log your first workout and your training will show up here.
-          </p>
+        <section className="card card-wide flex items-center justify-between gap-4 p-4">
+          <p className="text-muted">No workouts yet</p>
           <Link href="/log" className="button button-primary">
             Log a workout
           </Link>
-        </div>
-      ) : (
-        <section className="on-brand grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 rounded-xl bg-brand p-4 text-white sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-10 sm:px-6">
-          <div className="max-sm:col-span-2">
-            <p className="text-xl font-bold sm:text-2xl">{load.status}</p>
-            {load.changePercent !== null && (
-              <p className="text-sm text-white/80">
-                {load.changePercent >= 0 ? "+" : "−"}
-                {Math.abs(load.changePercent).toFixed(0)}% against your average
-              </p>
-            )}
-          </div>
-          <dl className="flex gap-4 sm:gap-8">
-            <Figure
-              large
-              label="7-day load"
-              value={load.last7.toFixed(0)}
-            />
-            <Figure
-              large
-              label="Average week"
-              value={
-                load.averageWeek === null ? "–" : load.averageWeek.toFixed(0)
-              }
-            />
-          </dl>
         </section>
-      )}
-
-      {workouts.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2">
+      ) : (
+        <div className="grid gap-2 sm:gap-4 md:grid-cols-2">
           <WeeklyChart
-            title="Weekly load"
+            title="Training load"
             data={weeks.map(({ week, load }) => ({ week, value: load }))}
             name="Load"
-            color="var(--chart)"
             format={(value) => value.toFixed(0)}
-          />
+          >
+            <Figure label="Last 7 days" value={load.last7.toFixed(0)} />
+            {load.averageWeek !== null && (
+              <Figure label="Usual week" value={load.averageWeek.toFixed(0)} />
+            )}
+          </WeeklyChart>
           <WeeklyChart
-            title="Weekly distance"
+            title="Distance"
             data={weeks.map(({ week, distanceMeters }) => ({
               week,
               value: fromMeters(distanceMeters, unit),
             }))}
             name="Distance"
-            color="var(--good)"
             format={(value) => `${value.toFixed(1)} ${unit}`}
           />
         </div>
       )}
 
-      <div className="grid items-start gap-4 md:grid-cols-2">
+      <div className="grid items-start gap-2 sm:gap-4 md:grid-cols-2">
         <GoalsCard />
         <EventsCard />
       </div>
 
       {lifts.length > 0 && (
         <section className="card card-wide space-y-2 p-4">
-          <h2 className="font-bold">Best lifts</h2>
+          <h2 className="font-semibold">Best lifts</h2>
           <table className="w-full">
-            <thead className="text-left text-sm text-muted">
+            <thead className="text-left text-xs text-muted">
               <tr>
                 <th className="pb-1 font-medium">Exercise</th>
                 <th className="pb-1 pl-3 font-medium">Heaviest</th>
                 <th className="pb-1 pl-3 text-right font-medium">
-                  Est. 1 rep max
+                  Est. 1RM
                 </th>
               </tr>
             </thead>
@@ -131,29 +104,26 @@ export default function ProgressPage() {
               {lifts.map(({ exercise, best, day, oneRepMax }) => (
                 <tr key={exercise} className="align-top">
                   <td className="py-2 font-semibold wrap-anywhere">{exercise}</td>
-                  <td className="py-2 pl-3 font-bold tabular-nums">
+                  <td className="py-2 pl-3 font-semibold tabular-nums">
                     {best}
                     <span className="block text-sm font-normal text-muted">
                       {formatDate(day)}
                     </span>
                   </td>
-                  <td className="py-2 pl-3 text-right font-bold tabular-nums">
+                  <td className="py-2 pl-3 text-right font-semibold tabular-nums">
                     {oneRepMax ?? "–"}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="text-sm text-muted">
-            The 1 rep max is estimated from your sets of 12 reps or fewer.
-          </p>
         </section>
       )}
 
       {workouts.length > 0 && (
         <section className="card card-wide grid gap-x-10 gap-y-4 p-4 md:grid-cols-2">
           <div className="space-y-3">
-            <h2 className="font-bold">All time</h2>
+            <h2 className="font-semibold">All time</h2>
             <dl className="grid grid-cols-3 gap-x-4 gap-y-3">
               <Figure label="Workouts" value={String(workouts.length)} />
               <Figure
@@ -172,17 +142,15 @@ export default function ProgressPage() {
             </dl>
           </div>
           <div className="min-w-0 space-y-1">
-            <h3 className="font-bold">Workouts by type</h3>
+            <h3 className="font-semibold">Workouts by type</h3>
             <TypeChart data={typeCounts} />
           </div>
         </section>
       )}
 
       {workouts.length > 0 && (
-        <p className="text-sm text-muted">
-          Load is minutes × RPE, typed or estimated. Workouts with neither count
-          as RPE 1. The average week covers the last 28 days. This compares your
-          own numbers and isn&apos;t medical advice.
+        <p className="pt-2 text-xs text-muted">
+          Load is minutes × RPE. Not medical advice.
         </p>
       )}
     </>
