@@ -35,9 +35,18 @@ export class ApiError extends Error {
   }
 }
 
+export const UNREACHABLE =
+  "Can't reach your Mac. Check that it's awake and that you're on the same Wi-Fi.";
+
+// Whether the server never got to answer. The frontend's own server says 500
+// when it can't pass a request on.
+export function isUnreachable(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 0 || err.status >= 500);
+}
+
 // Turns a FastAPI error response into a readable message.
 async function fail(res: Response, fallback: string): Promise<never> {
-  let message = fallback;
+  let message = res.status >= 500 ? UNREACHABLE : fallback;
 
   try {
     const body = await res.json();
@@ -69,11 +78,16 @@ async function request<T>(
   // Form data sets its own content type. Everything else is sent as JSON.
   const isForm = body instanceof URLSearchParams;
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers: body && !isForm ? { "Content-Type": "application/json" } : {},
-    body: isForm ? body : body && JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: body && !isForm ? { "Content-Type": "application/json" } : {},
+      body: isForm ? body : body && JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(UNREACHABLE, 0);
+  }
 
   if (!res.ok) await fail(res, fallback);
 
@@ -143,19 +157,27 @@ export function deleteAccount(data: { current_password: string }) {
 }
 
 export function getWorkouts() {
-  return request<Workout[]>("GET", "/workouts/", "Failed to fetch workouts");
+  return request<Workout[]>("GET", "/workouts/", "Couldn't load your workouts");
 }
 
 export function createWorkout(data: WorkoutInput) {
-  return request<Workout>("POST", "/workouts/", "Failed to create workout", data);
+  return request<Workout>("POST", "/workouts/", "Couldn't save the workout", data);
 }
 
 export function updateWorkout(id: number, data: WorkoutInput) {
-  return request<Workout>("PUT", `/workouts/${id}`, "Failed to update workout", data);
+  return request<Workout>("PUT", `/workouts/${id}`, "Couldn't save the workout", data);
 }
 
 export function deleteWorkout(id: number) {
-  return request("DELETE", `/workouts/${id}`, "Failed to delete workout");
+  return request("DELETE", `/workouts/${id}`, "Couldn't delete the workout");
+}
+
+// The same for when the page is closing, so nobody waits for the answer.
+export function deleteWorkoutOnExit(id: number) {
+  fetch(`${API_BASE_URL}/workouts/${id}`, {
+    method: "DELETE",
+    keepalive: true,
+  }).catch(() => {});
 }
 
 export function answerEstimate(id: number, answer: EstimateAnswer | null) {
@@ -168,19 +190,19 @@ export function answerEstimate(id: number, answer: EstimateAnswer | null) {
 }
 
 export function getGoals() {
-  return request<Goal[]>("GET", "/goals/", "Failed to fetch goals");
+  return request<Goal[]>("GET", "/goals/", "Couldn't load your goals");
 }
 
 export function createGoal(data: GoalInput) {
-  return request<Goal>("POST", "/goals/", "Failed to create goal", data);
+  return request<Goal>("POST", "/goals/", "Couldn't save the goal", data);
 }
 
 export function updateGoal(id: number, data: GoalChanges) {
-  return request<Goal>("PATCH", `/goals/${id}`, "Failed to update goal", data);
+  return request<Goal>("PATCH", `/goals/${id}`, "Couldn't save the goal", data);
 }
 
 export function deleteGoal(id: number) {
-  return request("DELETE", `/goals/${id}`, "Failed to delete goal");
+  return request("DELETE", `/goals/${id}`, "Couldn't delete the goal");
 }
 
 // `week` is any day of the week, and `today` is the user's own day.

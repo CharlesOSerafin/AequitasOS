@@ -12,9 +12,7 @@ export default function SettingsMenu() {
 
   const name = [user?.first_name, user?.last_name].filter(Boolean).join(" ");
   const heading = name || user?.email || "Account";
-  // On a computer the account shows until another screen is picked.
-  const accountOpen =
-    pathname === "/settings" || pathname.startsWith("/settings/account");
+  const accountOpen = pathname.startsWith("/settings/account");
 
   const connected = [
     { name: "Concept2", status: concept2 },
@@ -35,7 +33,7 @@ export default function SettingsMenu() {
       >
         <span
           aria-hidden="true"
-          className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand text-xl font-bold text-white"
+          className="flex size-12 shrink-0 items-center justify-center rounded-full bg-track text-xl font-semibold"
         >
           {heading[0].toUpperCase()}
         </span>
@@ -52,7 +50,10 @@ export default function SettingsMenu() {
           href="/settings/preferences"
           title="Units and display"
           detail={`${preferences.distance_unit}, ${preferences.weight_unit}`}
-          current={pathname === "/settings/preferences"}
+          // On a computer this shows until another screen is picked.
+          current={
+            pathname === "/settings" || pathname === "/settings/preferences"
+          }
         />
         <LinkRow
           href="/settings/background"

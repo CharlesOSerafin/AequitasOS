@@ -10,7 +10,7 @@ const SOURCES: Record<EstimateSource, string> = {
   heart_rate: "from heart rate",
   pace_heart_rate: "from pace and heart rate",
   sets: "from your sets",
-  usual: "is the usual one for this type",
+  usual: "from the usual",
 };
 
 const ANSWERS: [EstimateAnswer, string][] = [
@@ -19,7 +19,7 @@ const ANSWERS: [EstimateAnswer, string][] = [
   ["harder", "Harder"],
 ];
 
-// Under a workout from the last week: what its estimated RPE rests on, and one
+// For a workout from the last week: what its estimated RPE rests on, and one
 // tap to say how it really felt. Skipping it is fine.
 export default function EstimateNote({ workout }: { workout: Workout }) {
   const { today, saveAnswer } = useAppData();
@@ -34,9 +34,9 @@ export default function EstimateNote({ workout }: { workout: Workout }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
-      <span>Estimate {SOURCES[workout.estimated_from]}. It felt:</span>
-      <div role="group" aria-label="How it felt" className="-ml-2 flex">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
+      <span>RPE {SOURCES[workout.estimated_from]}</span>
+      <div role="group" aria-label="How it felt" className="flex w-full gap-2">
         {ANSWERS.map(([answer, label]) => {
           const chosen = workout.estimate_answer === answer;
           return (
@@ -49,8 +49,8 @@ export default function EstimateNote({ workout }: { workout: Workout }) {
                 await saveAnswer(workout.id, chosen ? null : answer);
                 setSaving(false);
               }}
-              className={`min-h-11 cursor-pointer px-2 font-semibold ${
-                chosen ? "text-primary underline underline-offset-4" : ""
+              className={`button flex-1 px-2 ${
+                chosen ? "button-primary" : ""
               }`}
             >
               {label}

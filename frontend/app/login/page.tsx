@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import AuthLayout from "@/components/AuthLayout";
-import { ApiError, loginUser } from "@/lib/api";
+import { ApiError, UNREACHABLE, loginUser } from "@/lib/api";
 import { useRouter, useSearchParams } from "next/navigation";
 
 function LoginForm() {
@@ -22,14 +22,14 @@ function LoginForm() {
 
     try {
       await loginUser(email, password);
-      router.push("/dashboard");
+      router.push("/today");
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 400
           ? "That email and password don't match an account."
           : err instanceof ApiError && err.status === 429
             ? err.message
-            : "Couldn't reach the server. Is the backend running?"
+            : UNREACHABLE
       );
       setSubmitting(false);
     }
@@ -38,19 +38,16 @@ function LoginForm() {
   return (
     <AuthLayout current="login">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <h1 className="text-2xl font-bold">Welcome back</h1>
-          <p className="text-muted">Log in to see your training.</p>
-        </div>
+        <h1 className="text-xl font-bold">Welcome back</h1>
 
         {justRegistered && !error && (
-          <p className="rounded-lg border border-success bg-success-surface p-3 text-success">
+          <p className="rounded-lg bg-success-surface p-3 text-success">
             Account created. Log in to get started.
           </p>
         )}
 
         {error && (
-          <p className="rounded-lg border border-danger bg-danger-surface p-3 text-danger">
+          <p className="rounded-lg bg-danger-surface p-3 text-danger">
             {error}
           </p>
         )}
@@ -81,7 +78,7 @@ function LoginForm() {
 
         <button
           disabled={submitting}
-          className="button button-primary w-full"
+          className="button button-round button-strong w-full"
         >
           {submitting ? "Logging in…" : "Log in"}
         </button>

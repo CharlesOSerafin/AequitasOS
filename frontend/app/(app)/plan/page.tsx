@@ -1,25 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { errorMessage, isLoggedOut, useAppData } from "@/components/AppData";
+import { Suspense, useState } from "react";
+import { CaretLeft, CaretRight } from "@phosphor-icons/react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useAppData } from "@/components/AppData";
+import Figure from "@/components/Figure";
 import DaySessions from "@/components/plan/DaySessions";
-import EventsCard from "@/components/plan/EventsCard";
 import MonthGrid, { KINDS } from "@/components/plan/MonthGrid";
 import ScheduleForm from "@/components/plan/ScheduleForm";
 import TeamSessionForm from "@/components/plan/TeamSessionForm";
 import TrainingWeekForm from "@/components/plan/TrainingWeekForm";
+import { usePlans } from "@/components/plan/usePlans";
 import {
-  addEvent,
   addSchedule,
   addTeamSession,
   clearPlan,
-  getEvents,
-  getPlans,
   planWeek,
 } from "@/lib/api";
+import { formatHours } from "@/lib/today";
 import { addDays, formatDate, mondayOf } from "@/lib/training";
-import type { PlanEvent, PlanWeek } from "@/lib/types";
+import type { PlanWeek } from "@/lib/types";
 
 const FOCUSES = [
   ["", "No focus"],
@@ -31,10 +32,6 @@ const FOCUSES = [
 
 // The same as WEEKS_AHEAD in the API.
 const WEEKS_AHEAD = 4;
-
-function hours(minutes: number): string {
-  return `${(minutes / 60).toLocaleString(undefined, { maximumFractionDigits: 1 })} h`;
-}
 
 function PlanForm({
   plan,
@@ -118,8 +115,8 @@ function PlanForm({
       </div>
       <p className="text-sm text-muted">
         {plan.planned
-          ? "Planning again replaces the workouts from today on, with any changes you made to them."
-          : "A focus changes what the workouts are, not how much you train. Add your practices first."}
+          ? "Replaces the workouts from today on."
+          : "Add your practices first."}
       </p>
     </form>
   );
@@ -161,7 +158,7 @@ function WeekSummary({
   return (
     <section className="card card-wide min-w-0 space-y-3 p-4">
       <div>
-        <h3 className="text-xl font-bold">
+        <h3 className="text-lg font-semibold">
           {plan.kind ? KINDS[plan.kind] : "Before your plan starts"}
         </h3>
         {plan.kind && plan.share && (
@@ -170,12 +167,19 @@ function WeekSummary({
           </p>
         )}
       </div>
-      <p className="tabular-nums">
-        {hours(plan.team_minutes + plan.event_minutes)} already set
-        {plan.planned && ` and ${hours(planned)} from the app`}
-        {user?.max_weekly_hours ? `, with ${user.max_weekly_hours} h at most` : ""}
-        .
-      </p>
+      <dl className="flex flex-wrap gap-x-7 gap-y-2">
+        <Figure
+          label="Practices"
+          value={formatHours(plan.team_minutes + plan.event_minutes)}
+        />
+        {plan.planned && <Figure label="Added" value={formatHours(planned)} />}
+        {user?.max_weekly_hours && (
+          <Figure
+            label="Limit"
+            value={formatHours(user.max_weekly_hours * 60)}
+          />
+        )}
+      </dl>
       {plan.note && <p>{plan.note}</p>}
       {plan.out_of_date && !over && (
         <p className="font-semibold">
@@ -211,61 +215,26 @@ function WeekSummary({
   );
 }
 
-export default function PlanPage() {
-  const router = useRouter();
-  const { user, workouts, today } = useAppData();
+function PlanPage() {
+  const params = useSearchParams();
+  const { user, today } = useAppData();
   const [view, setView] = useState<"month" | "week">("month");
   // Null for today, also after midnight.
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(() => {
+    const asked = params.get("day") ?? "";
+    return /^\d{4}-\d{2}-\d{2}$/.test(asked) && !isNaN(Date.parse(asked))
+      ? asked
+      : null;
+  });
   const [adding, setAdding] = useState<"one" | "many">("one");
-  const [weeks, setWeeks] = useState<PlanWeek[]>([]);
-  const [events, setEvents] = useState<PlanEvent[]>([]);
-  const [error, setError] = useState("");
 
   const day = picked ?? today;
   const week = day && mondayOf(day);
   const monthly = view === "month";
   const start = monthly && day ? mondayOf(shiftMonth(day, 0)) : week;
   const count = monthly && day ? weeksBetween(start, endOfMonth(day)) : 1;
+  const { weeks, error, run } = usePlans(start, count);
   const ready = Boolean(user?.weekly_hours && user.plan_start);
-
-  // Logged workouts tick off the plan, so look again when they change.
-  useEffect(() => {
-    if (!start) return;
-    let current = true;
-    Promise.all([getPlans(start, count, today), getEvents()])
-      .then(([foundWeeks, foundEvents]) => {
-        if (!current) return;
-        setWeeks(foundWeeks);
-        setEvents(foundEvents);
-      })
-      .catch((err) => {
-        if (!current) return;
-        if (isLoggedOut(err)) router.push("/login");
-        else setError(errorMessage(err));
-      });
-    return () => {
-      current = false;
-    };
-  }, [start, count, today, user, workouts, router]);
-
-  async function run(action: () => Promise<unknown>): Promise<boolean> {
-    setError("");
-    try {
-      await action();
-      const [foundWeeks, foundEvents] = await Promise.all([
-        getPlans(start, count, today),
-        getEvents(),
-      ]);
-      setWeeks(foundWeeks);
-      setEvents(foundEvents);
-      return true;
-    } catch (err) {
-      if (isLoggedOut(err)) router.push("/login");
-      else setError(errorMessage(err));
-      return false;
-    }
-  }
 
   if (!day) return null;
 
@@ -296,50 +265,51 @@ export default function PlanPage() {
     <>
       <h1 className="sr-only">Plan</h1>
 
-      <div className="flex items-center gap-2">
-        <div role="group" aria-label="View" className="flex flex-1 gap-1">
+      <div className="flex items-center gap-1 max-sm:pb-1">
+        <button
+          onClick={() => move(-1)}
+          aria-label={monthly ? "Month before" : "Week before"}
+          className="button button-quiet -ml-3"
+        >
+          <CaretLeft size={20} />
+        </button>
+        <h2 className="min-w-0 truncate font-semibold">{title}</h2>
+        <button
+          onClick={() => move(1)}
+          aria-label={monthly ? "Month after" : "Week after"}
+          className="button button-quiet"
+        >
+          <CaretRight size={20} />
+        </button>
+        {day !== today && (
+          <button onClick={() => setPicked(null)} className="link px-2">
+            Today
+          </button>
+        )}
+        <div
+          role="group"
+          aria-label="View"
+          className="ml-auto flex shrink-0 rounded-full bg-surface p-1"
+        >
           {(["month", "week"] as const).map((name) => (
             <button
               key={name}
               onClick={() => setView(name)}
               aria-pressed={view === name}
-              className={`button flex-1 capitalize sm:flex-none ${view === name ? "button-primary" : ""}`}
+              className={`min-h-9 cursor-pointer rounded-full px-3 text-sm font-semibold capitalize ${
+                view === name ? "bg-track" : "text-muted"
+              }`}
             >
               {name}
             </button>
           ))}
         </div>
-        <button
-          onClick={() => setPicked(null)}
-          disabled={day === today}
-          className="button"
-        >
-          Today
-        </button>
-      </div>
-
-      <div className="flex items-center justify-between gap-2">
-        <button
-          onClick={() => move(-1)}
-          aria-label={monthly ? "Month before" : "Week before"}
-          className="button button-quiet text-xl"
-        >
-          ‹
-        </button>
-        <h2 className="text-center text-lg font-bold">{title}</h2>
-        <button
-          onClick={() => move(1)}
-          aria-label={monthly ? "Month after" : "Week after"}
-          className="button button-quiet text-xl"
-        >
-          ›
-        </button>
       </div>
 
       {error && (
         <p
           role="alert"
-          className="rounded-xl border border-danger bg-danger-surface p-4 text-danger"
+          className="rounded-xl bg-danger-surface p-4 text-danger"
         >
           {error}
         </p>
@@ -348,8 +318,8 @@ export default function PlanPage() {
       {!plan ? (
         !error && <p className="text-muted">Loading…</p>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <div className="min-w-0 space-y-4">
+        <div className="grid items-start gap-2 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="min-w-0 space-y-3 sm:space-y-4">
             {monthly ? (
               <>
                 <MonthGrid
@@ -378,20 +348,13 @@ export default function PlanPage() {
             )}
           </div>
 
-          <div className="min-w-0 space-y-4">
+          <div className="min-w-0 space-y-3 sm:space-y-4">
             {!ready && <TrainingWeekForm />}
             {ready && (
               <div className={monthly ? "" : "max-lg:hidden"}>
                 <WeekSummary plan={plan} run={run} />
               </div>
             )}
-
-            <EventsCard
-              events={events}
-              day={day}
-              onSelect={setPicked}
-              onAdd={(data) => run(() => addEvent(data))}
-            />
 
             <section className="card card-wide space-y-3 p-4">
               <div className="flex items-center justify-between gap-3">
@@ -400,7 +363,7 @@ export default function PlanPage() {
                 </h3>
                 <button
                   onClick={() => setAdding(adding === "one" ? "many" : "one")}
-                  className="-my-2 min-h-11 cursor-pointer text-sm font-semibold text-primary"
+                  className="link"
                 >
                   {adding === "one" ? "Paste a schedule" : "Add just one"}
                 </button>
@@ -414,10 +377,8 @@ export default function PlanPage() {
                       run(() => addTeamSession({ ...data, weeks: times }))
                     }
                   />
-                  <p className="text-sm text-muted">
-                    Without a length, a practice counts as 90 minutes and a lift
-                    as 45. If you&apos;re not sure how hard it is, the app keeps
-                    its own hard sessions away from it.
+                  <p className="text-xs text-muted">
+                    Without a length, a practice counts as 90 min and a lift as 45.
                   </p>
                 </>
               ) : (
@@ -433,15 +394,26 @@ export default function PlanPage() {
               )}
             </section>
 
-            <p className="text-sm text-muted">
-              The app&apos;s workouts are suggestions from fixed rules, not
-              medical advice. Your coach and athletic trainer come first. Stop
-              if you feel sharp pain, chest pain or faint, and rest while you
-              have a fever.
+            <Link href="/progress" className="link">
+              Races and events
+            </Link>
+
+            <p className="text-xs text-muted">
+              Suggestions, not medical advice. Your coach and athletic trainer
+              come first. Stop if you feel sharp pain, chest pain or faint, and
+              rest while you have a fever.
             </p>
           </div>
         </div>
       )}
     </>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense>
+      <PlanPage />
+    </Suspense>
   );
 }

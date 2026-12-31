@@ -321,6 +321,12 @@ def test_logged_workouts_tick_off_the_plan():
     team_done, planned_done = plan.match(done, [practice], planned)
     assert team_done == {1: 10}
     assert planned_done == {1: 11, 2: 12, 4: 13}
+    # Planned on Wednesday, so Monday's second row was already counted.
+    _, planned_done = plan.match(done[:2], [practice], planned[1:], MONDAY + 2 * DAY)
+    assert planned_done == {}
+    # One from Monday itself can still be done on Wednesday.
+    _, planned_done = plan.match([logged(15, 2)], [], planned[:1], MONDAY + 2 * DAY)
+    assert planned_done == {1: 15}
 
 
 def test_a_gap_in_the_log_is_asked_about(client, ready):

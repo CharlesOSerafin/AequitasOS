@@ -1,46 +1,75 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import {
+  CalendarBlank,
+  ChartBar,
+  GearSix,
+  House,
+  PlusCircle,
+} from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAppData } from "@/components/AppData";
 import Logo from "@/components/Logo";
+import { NAME } from "@/lib/brand";
 
-// `icon` is the path of a 24 by 24 line icon.
 const PAGES = [
-  {
-    href: "/dashboard",
-    label: "Dashboard",
-    icon: "M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z",
-  },
-  {
-    href: "/workouts",
-    label: "Workouts",
-    icon: "M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l2.5 2M9.5 2h5",
-  },
-  {
-    href: "/plan",
-    label: "Plan",
-    icon: "M5 5.5h14V20H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4",
-  },
-  {
-    href: "/goals",
-    label: "Goals",
-    icon: "M6 21V4M6 5h12l-3 4 3 4H6",
-  },
-  {
-    href: "/settings",
-    label: "Settings",
-    icon: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
-  },
+  { href: "/today", label: "Today", Icon: House },
+  { href: "/plan", label: "Plan", Icon: CalendarBlank },
+  { href: "/log", label: "Log", Icon: PlusCircle },
+  { href: "/progress", label: "Progress", Icon: ChartBar },
 ];
+
+// Says that the server is away and how old the page is.
+function OfflineCard() {
+  const { offline, retry } = useAppData();
+  const [trying, setTrying] = useState(false);
+  const since = offline?.since && new Date(offline.since);
+
+  return (
+    <section
+      role="alert"
+      className="card card-wide flex flex-wrap items-center justify-between gap-3 p-4"
+    >
+      <div className="min-w-0 flex-1 basis-60">
+        <h2 className="font-bold">Can&apos;t reach your Mac</h2>
+        <p className="text-sm text-muted">
+          {since
+            ? `This is from ${since.toLocaleString(undefined, {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+              })}. New workouts can't be saved until it's back.`
+            : "Check that it's awake and that you're on the same Wi-Fi. This page keeps looking for it."}
+        </p>
+      </div>
+      <button
+        disabled={trying}
+        onClick={async () => {
+          setTrying(true);
+          await retry();
+          setTrying(false);
+        }}
+        className="button"
+      >
+        {trying ? "Trying…" : "Try again"}
+      </button>
+    </section>
+  );
+}
 
 // Header, page links and error message around every signed-in page. The
 // links sit in the header on a computer and along the bottom on a phone.
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, loading, error, clearError } = useAppData();
-  const onDashboard = pathname === "/dashboard";
+  const { user, loading, error, clearError, offline, notice } = useAppData();
+  const onToday = pathname === "/today";
+  const inSettings = pathname.startsWith("/settings");
+  const onProfile = pathname.startsWith("/settings/account");
+  const title = PAGES.find((page) => pathname.startsWith(page.href))?.label;
   const errorBox = useRef<HTMLDivElement>(null);
 
   // The message sits above the forms, so bring it into view on a phone.
@@ -52,24 +81,60 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     // Pages only scroll up and down. Everything should fit, and clipping keeps
     // one thing that doesn't from moving the whole page.
     <div className="min-h-screen overflow-x-clip">
-      {/* On a phone the logo only shows on the dashboard, which leaves more
-          room on the other pages. The iPhone app fills the strip beside the
-          notch with the page color, so the logo sits on that color too. */}
-      <header className="on-brand-wide sm:bg-brand sm:text-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-8 sm:px-8 sm:py-3">
+      {/* Profile on the left, the logo in the middle and settings on the
+          right. On a phone the logo only shows on Today, and the other pages
+          have their name there. Settings screens have a header of their own.
+          The iPhone app fills the strip beside the notch with the page color,
+          so this sits on that color too. */}
+      <header className="sm:border-b sm:border-line sm:bg-surface">
+        <div
+          className={`relative mx-auto flex min-h-13 max-w-5xl items-center justify-between px-4 sm:min-h-15 sm:px-8 ${
+            inSettings ? "max-sm:contents" : ""
+          }`}
+        >
           <Link
-            href="/dashboard"
-            className={`min-h-11 items-center gap-2.5 text-lg font-bold max-sm:px-4 sm:flex sm:min-h-0 ${
-              onDashboard ? "flex" : "hidden"
+            href="/settings/account"
+            aria-label="Profile"
+            title="Profile"
+            aria-current={onProfile ? "page" : undefined}
+            className={`-ml-1 flex size-11 shrink-0 items-center justify-center ${
+              inSettings ? "max-sm:hidden" : ""
             }`}
           >
-            <Logo className="size-8 sm:size-9" />
-            AequitasOS
+            <span
+              className={`flex size-9 items-center justify-center rounded-full text-sm font-semibold ${
+                onProfile
+                  ? "bg-primary text-on-primary"
+                  : "bg-surface sm:bg-track"
+              }`}
+            >
+              {(user?.first_name || user?.email || "?")[0].toUpperCase()}
+            </span>
           </Link>
+
+          <Link
+            href="/today"
+            className={`absolute left-1/2 min-h-11 -translate-x-1/2 items-center gap-2.5 text-xl font-bold sm:flex ${
+              onToday ? "flex" : "hidden"
+            }`}
+          >
+            <Logo className="size-9" />
+            {NAME}
+          </Link>
+          {!onToday && !inSettings && (
+            // Each page has its own heading for screen readers.
+            <p
+              aria-hidden="true"
+              className="absolute left-1/2 -translate-x-1/2 text-lg font-bold sm:hidden"
+            >
+              {title}
+            </p>
+          )}
 
           <nav
             aria-label="Main"
-            className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:static sm:gap-1 sm:border-0 sm:bg-transparent sm:pb-0"
+            // On a computer there are two links on each side of the logo.
+            className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:static sm:border-0 sm:bg-transparent sm:pb-0"
           >
             {PAGES.map((page) => {
               const current =
@@ -80,48 +145,50 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   key={page.href}
                   href={page.href}
                   aria-current={current ? "page" : undefined}
-                  className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs sm:min-h-10 sm:rounded-full sm:px-4 sm:text-base ${
+                  className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs font-medium sm:min-h-11 sm:w-20 sm:flex-none sm:text-base sm:nth-3:ml-32 lg:w-28 ${
                     current
-                      ? "font-bold text-primary sm:bg-white sm:font-semibold sm:text-[#0e3a5a]"
-                      : "text-muted sm:text-white sm:hover:bg-white/15"
+                      ? "text-primary sm:font-semibold"
+                      : "text-muted sm:hover:text-foreground"
                   }`}
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="size-6 sm:hidden"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={current ? 2.5 : 1.8}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d={page.icon} />
-                  </svg>
+                  <page.Icon
+                    size={26}
+                    weight={current ? "fill" : "regular"}
+                    className="sm:hidden"
+                  />
                   {page.label}
                 </Link>
               );
             })}
           </nav>
 
-          {user && (
-            <p className="ml-auto hidden min-w-0 truncate text-sm text-white/80 md:block">
-              {user.first_name || user.email}
-            </p>
-          )}
+          <Link
+            href="/settings"
+            aria-label="Settings"
+            title="Settings"
+            aria-current={inSettings && !onProfile ? "page" : undefined}
+            className={`-mr-2 flex size-11 shrink-0 items-center justify-center ${
+              inSettings ? "max-sm:hidden" : ""
+            } ${inSettings && !onProfile ? "text-primary" : ""}`}
+          >
+            <GearSix
+              size={26}
+              weight={inSettings && !onProfile ? "fill" : "regular"}
+            />
+          </Link>
         </div>
       </header>
 
       <main
-        className={`mx-auto max-w-6xl space-y-4 px-4 pb-24 sm:pt-5 sm:px-8 sm:pb-12 ${
-          onDashboard ? "pt-1" : "pt-3"
+        className={`mx-auto max-w-5xl space-y-2 px-4 pb-24 sm:space-y-4 sm:pt-5 sm:px-8 sm:pb-12 ${
+          inSettings ? "pt-3" : "pt-1"
         }`}
       >
         {error && (
           <div
             ref={errorBox}
             role="alert"
-            className="flex items-start justify-between gap-4 rounded-xl border border-danger bg-danger-surface p-4 text-danger"
+            className="flex items-start justify-between gap-4 rounded-xl bg-danger-surface p-4 text-danger"
           >
             <p>{error}</p>
             <button onClick={clearError} className="cursor-pointer underline">
@@ -130,8 +197,38 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {loading ? <p className="text-muted">Loading your training…</p> : children}
+        {offline && <OfflineCard />}
+
+        {loading ? (
+          <p className="text-muted">Loading your training…</p>
+        ) : (
+          // With nothing loaded there's nothing to show.
+          (user || !offline) && children
+        )}
       </main>
+
+      {/* Above the tabs on a phone. */}
+      <div
+        role="status"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4 sm:bottom-6"
+      >
+        {notice && (
+          <p
+            key={notice.id}
+            className="pointer-events-auto flex min-h-11 items-center gap-4 rounded-lg bg-foreground px-4 font-semibold text-background shadow-lg"
+          >
+            {notice.text}
+            {notice.undo && (
+              <button
+                onClick={notice.undo}
+                className="-mr-2 min-h-11 cursor-pointer px-2 underline"
+              >
+                Undo
+              </button>
+            )}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

@@ -37,12 +37,12 @@ export default function RegisterPage() {
     <AuthLayout current="register">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <h1 className="text-2xl font-bold">Create your account</h1>
+          <h1 className="text-xl font-bold">Create your account</h1>
           <p className="text-muted">Your workouts and goals are private to your account.</p>
         </div>
 
         {error && (
-          <p className="rounded-lg border border-danger bg-danger-surface p-3 text-danger">
+          <p className="rounded-lg bg-danger-surface p-3 text-danger">
             {error}
           </p>
         )}
@@ -84,7 +84,7 @@ export default function RegisterPage() {
 
         <button
           disabled={submitting}
-          className="button button-primary w-full"
+          className="button button-round button-strong w-full"
         >
           {submitting ? "Creating account…" : "Create account"}
         </button>

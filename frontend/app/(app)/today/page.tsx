@@ -1,0 +1,399 @@
+"use client";
+
+import { useState } from "react";
+import { CheckCircle } from "@phosphor-icons/react";
+import Link from "next/link";
+import { useAppData } from "@/components/AppData";
+import Figure from "@/components/Figure";
+import { KINDS } from "@/components/plan/MonthGrid";
+import { PlannedEditor, targetsOf, Why } from "@/components/plan/PlanRows";
+import { usePlans } from "@/components/plan/usePlans";
+import WeekStrip from "@/components/plan/WeekStrip";
+import WorkoutIcon from "@/components/WorkoutIcon";
+import { dropPlanned, planWeek, updatePlanned } from "@/lib/api";
+import {
+  formatHours,
+  kindOfDay,
+  plannedName,
+  sessionsFor,
+  weekProgress,
+  type Session,
+} from "@/lib/today";
+import { addDays, formatDate, mondayOf } from "@/lib/training";
+import { formatDistance, unitFor } from "@/lib/units";
+import type { PlannedWorkout, PlanWeek } from "@/lib/types";
+
+type Run = (action: () => Promise<unknown>) => Promise<boolean>;
+
+function SessionList({ sessions }: { sessions: Session[] }) {
+  return (
+    <ul className="space-y-3">
+      {sessions.map((session) => (
+        <li key={session.key} className="flex items-center gap-3">
+          <WorkoutIcon type={session.type} />
+          <div className="min-w-0 flex-1">
+            <p className="leading-tight font-semibold break-words">
+              {session.name}
+            </p>
+            <p className="text-sm text-muted empty:hidden">{session.detail}</p>
+          </div>
+          {session.done && (
+            <CheckCircle
+              size={24}
+              weight="fill"
+              className="shrink-0 text-good"
+              aria-label="Done"
+            />
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// One workout with everything needed to go and do it.
+function Suggestion({
+  workout,
+  week,
+  run,
+}: {
+  workout: PlannedWorkout;
+  week: string;
+  run: Run;
+}) {
+  const { preferences } = useAppData();
+  const [changing, setChanging] = useState(false);
+  const { hardParts, speed, heartRate } = targetsOf(workout, preferences);
+  const log = new URLSearchParams({
+    type: workout.workout_type,
+    minutes: String(workout.minutes),
+  });
+  if (workout.distance_meters) {
+    log.set("meters", String(workout.distance_meters));
+  }
+
+  return (
+    <>
+      <h2 className="text-2xl font-bold">{plannedName(workout)}</h2>
+      <dl className="grid grid-cols-3 gap-x-4 gap-y-3 sm:max-w-md">
+        {workout.distance_meters && (
+          <Figure
+            label="Distance"
+            value={formatDistance(
+              workout.distance_meters,
+              unitFor(workout.workout_type, preferences)
+            )}
+          />
+        )}
+        <Figure label="Time" value={`${workout.minutes} min`} />
+        <Figure label="RPE" value={String(workout.rpe)} />
+        {speed && (
+          <div className="col-span-2">
+            <Figure
+              label={`${hardParts ? "Hard parts, " : ""}${speed.label.toLowerCase()}`.replace(
+                /^./,
+                (first) => first.toUpperCase()
+              )}
+              value={speed.value}
+              unit={speed.unit}
+            />
+          </div>
+        )}
+        {heartRate && <Figure label="Heart rate" value={heartRate} />}
+      </dl>
+      <p className="text-sm">{workout.detail}</p>
+      <Why workout={workout} />
+      <div className="flex gap-2">
+        <Link
+          href={`/log?${log}`}
+          className="button button-primary flex-1 sm:flex-none sm:px-10"
+        >
+          Log it
+        </Link>
+        <button
+          onClick={() => setChanging(!changing)}
+          aria-expanded={changing}
+          className="button flex-1 sm:flex-none sm:px-10"
+        >
+          Change it
+        </button>
+      </div>
+      {changing && (
+        <PlannedEditor
+          workout={workout}
+          week={week}
+          onChange={(data) => run(() => updatePlanned(workout.id, data))}
+          onDrop={() => run(() => dropPlanned(workout.id))}
+        />
+      )}
+    </>
+  );
+}
+
+function Message({
+  title,
+  text,
+  children,
+}: {
+  title: string;
+  text?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <>
+      <h2 className="text-2xl font-bold">{title}</h2>
+      {text && <p className="text-sm text-muted">{text}</p>}
+      {children}
+    </>
+  );
+}
+
+function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
+  const { user, workouts, today, preferences } = useAppData();
+  const [planning, setPlanning] = useState(false);
+
+  const sessions = sessionsFor(plan, today, preferences);
+  const kind = kindOfDay(sessions);
+  // The biggest one that's still to do. The others are listed below it.
+  const workout = plan.workouts
+    .filter((w) => w.planned_date === today && w.workout_id === null)
+    .sort((a, b) => b.minutes * b.rpe - a.minutes * a.rpe)[0];
+  const others = sessions.filter((s) => s.key !== `planned ${workout?.id}`);
+  const logged = workouts.some((w) => w.workout_date === today);
+
+  function content() {
+    if (workout) {
+      return (
+        <Suggestion
+          key={workout.id}
+          workout={workout}
+          week={plan.week_start}
+          run={run}
+        />
+      );
+    }
+    if (sessions.length > 0) {
+      return sessions.every((s) => s.done) ? (
+        <Message
+          title="Done for today"
+        />
+      ) : (
+        <Message
+          title={
+            plan.events.some((e) => e.event_date === today)
+              ? "Event day"
+              : kind
+          }
+        >
+          <Link href="/log" className="button button-primary">
+            Log it
+          </Link>
+        </Message>
+      );
+    }
+    if (!user?.weekly_hours || !user.plan_start) {
+      return (
+        <Message
+          title="Set up your week"
+          text="Your hours and free days are all it takes."
+        >
+          <Link href="/plan" className="button button-primary">
+            Set it up
+          </Link>
+        </Message>
+      );
+    }
+    if (!plan.kind) {
+      return (
+        <Message
+          title={`Your plan starts ${formatDate(user.plan_start)}`}
+        >
+          <Link href="/log" className="button button-primary">
+            Log a workout
+          </Link>
+        </Message>
+      );
+    }
+    if (!plan.planned) {
+      return (
+        <Message
+          title="Week not planned"
+          text={plan.question ? "There's one question to answer first." : undefined}
+        >
+          {plan.question ? (
+            <Link href={`/plan?day=${today}`} className="button button-primary">
+              Answer and plan
+            </Link>
+          ) : (
+            <button
+              disabled={planning}
+              onClick={async () => {
+                setPlanning(true);
+                await run(() =>
+                  planWeek(plan.week_start, { today, focus: null, answer: false })
+                );
+                setPlanning(false);
+              }}
+              className="button button-primary"
+            >
+              {planning ? "Planning…" : "Plan this week"}
+            </button>
+          )}
+        </Message>
+      );
+    }
+    return (
+      <Message title={logged ? "Done for today" : "Rest day"} />
+    );
+  }
+
+  return (
+    <section
+      aria-label="Today"
+      className="card card-wide space-y-4 p-4 sm:p-6"
+    >
+      {workout && (
+        <p className="text-sm font-semibold text-muted">
+          Suggested <span aria-hidden="true">·</span> {kind}
+        </p>
+      )}
+      {content()}
+      {others.length > 0 && (
+        <div className="space-y-3 border-t border-line pt-4">
+          {workout && <h3 className="text-sm font-semibold text-muted">Also today</h3>}
+          <SessionList sessions={others} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function WeekCard({ plan }: { plan: PlanWeek }) {
+  const { workouts, today } = useAppData();
+  const { doneMinutes, totalMinutes, counts } = weekProgress(plan, workouts);
+  const percent = totalMinutes
+    ? Math.min((doneMinutes / totalMinutes) * 100, 100)
+    : 0;
+
+  return (
+    <section className="card card-wide space-y-3 p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-semibold">This week</h2>
+        {plan.kind && (
+          <span className="text-sm text-muted">{KINDS[plan.kind]}</span>
+        )}
+      </div>
+      <p className="flex items-baseline gap-2 tabular-nums">
+        <span className="text-3xl font-semibold">
+          {formatHours(doneMinutes)}
+        </span>
+        {totalMinutes && (
+          <span className="text-muted">of {formatHours(totalMinutes)}</span>
+        )}
+      </p>
+      {totalMinutes && (
+        <div
+          role="progressbar"
+          aria-label="Training time this week"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(percent)}
+          className="h-1.5 overflow-hidden rounded-full bg-track"
+        >
+          <div
+            className="h-full rounded-full bg-good"
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+      )}
+      {counts.length > 0 && (
+        <dl className="flex flex-wrap gap-x-7 gap-y-2">
+          {counts.map(({ type, done, total }) => (
+            <Figure
+              key={type}
+              label={type[0].toUpperCase() + type.slice(1)}
+              value={`${done}/${total}`}
+            />
+          ))}
+        </dl>
+      )}
+      {plan.out_of_date && (
+        <p className="flex items-center justify-between gap-3 text-sm">
+          Your practices changed.
+          <Link href={`/plan?day=${today}`} className="link">
+            Plan again
+          </Link>
+        </p>
+      )}
+    </section>
+  );
+}
+
+function TomorrowCard({ plan, day }: { plan: PlanWeek; day: string }) {
+  const { preferences } = useAppData();
+  const sessions = sessionsFor(plan, day, preferences);
+  const newWeek = plan.kind && !plan.planned && day === plan.week_start;
+
+  return (
+    <section className="card card-wide space-y-3 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-semibold">Tomorrow</h2>
+        <Link href={`/plan?day=${day}`} className="link">
+          {newWeek ? "Plan next week" : "See plan"}
+        </Link>
+      </div>
+      {sessions.length > 0 ? (
+        <SessionList sessions={sessions} />
+      ) : (
+        <p className="text-sm text-muted">
+          {plan.planned ? "Rest day" : "Nothing planned"}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export default function TodayPage() {
+  const { today } = useAppData();
+  const week = today && mondayOf(today);
+  // Two weeks, because tomorrow can be in the next one.
+  const { weeks, error, run } = usePlans(week, 2);
+  const plan = weeks.find((w) => w.week_start === week);
+
+  if (!today) return null;
+
+  const tomorrow = addDays(today, 1);
+  const tomorrowsPlan = weeks.find((w) => w.week_start === mondayOf(tomorrow));
+
+  return (
+    <>
+      <h1 className="sr-only">Today, {formatDate(today)}</h1>
+
+      {error && (
+        <p
+          role="alert"
+          className="rounded-xl bg-danger-surface p-4 text-danger"
+        >
+          {error}
+        </p>
+      )}
+
+      {!plan ? (
+        !error && <p className="text-muted">Loading…</p>
+      ) : (
+        <>
+          <WeekStrip plan={plan} />
+          <div className="grid items-start gap-2 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            <TodayCard plan={plan} run={run} />
+            <div className="min-w-0 space-y-2 sm:space-y-4">
+              <WeekCard plan={plan} />
+              {tomorrowsPlan && (
+                <TomorrowCard plan={tomorrowsPlan} day={tomorrow} />
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}

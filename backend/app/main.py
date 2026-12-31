@@ -16,7 +16,7 @@ from app.db.session import engine
 from app.security.origin import is_cross_site_write
 
 app = FastAPI(
-    title="Aequitas API",
+    title="Argo API",
     docs_url="/docs" if ENABLE_API_DOCS else None,
     redoc_url="/redoc" if ENABLE_API_DOCS else None,
     openapi_url="/openapi.json" if ENABLE_API_DOCS else None,
@@ -55,7 +55,7 @@ app.include_router(strava_router)
 
 @app.get("/")
 def root():
-    return {"message": "Aequitas API running"}
+    return {"message": "Argo API running"}
 
 @app.get("/health")
 def health():

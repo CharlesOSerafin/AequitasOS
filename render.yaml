@@ -1,4 +1,4 @@
-# Render Blueprint for the AequitasOS API.
+# Render Blueprint for the Argo API.
 # In Render: New > Blueprint, pick this repo. See DEPLOY.md for the full steps.
 services:
   - type: web

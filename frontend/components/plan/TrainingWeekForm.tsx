@@ -109,7 +109,7 @@ export default function TrainingWeekForm() {
             {DAYS.map((name, day) => (
               <label
                 key={name}
-                className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-control text-sm font-semibold has-checked:border-primary has-checked:bg-primary has-checked:text-on-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-chart"
+                className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-track text-sm font-semibold has-checked:bg-primary has-checked:text-on-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
               >
                 <input
                   type="checkbox"

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
+import DeleteButton from "@/components/DeleteButton";
 import DistanceField from "@/components/DistanceField";
 import EditButton from "@/components/EditButton";
 import GoalProgress from "@/components/GoalProgress";
@@ -9,7 +10,7 @@ import { toDateString } from "@/lib/training";
 import { unitFor } from "@/lib/units";
 import { AUTO_TRACK_UNITS, WORKOUT_TYPES, type Goal } from "@/lib/types";
 
-function GoalForm() {
+function GoalForm({ onDone }: { onDone: () => void }) {
   const { today, preferences, addGoal } = useAppData();
 
   const [type, setType] = useState("distance");
@@ -55,13 +56,7 @@ function GoalForm() {
 
     setSaving(false);
 
-    if (saved) {
-      setTitle("");
-      setTarget("");
-      setTargetMeters(null);
-      setCurrent("");
-      setStartDate("");
-    }
+    if (saved) onDone();
   }
 
   return (
@@ -185,12 +180,14 @@ function GoalForm() {
         </>
       )}
 
-      <button
-        disabled={saving}
-        className="button button-primary col-span-2"
-      >
-        {saving ? "Saving…" : "Save goal"}
-      </button>
+      <div className="col-span-2 flex gap-3">
+        <button disabled={saving} className="button button-primary flex-1">
+          {saving ? "Saving…" : "Save goal"}
+        </button>
+        <button type="button" onClick={onDone} className="button">
+          Cancel
+        </button>
+      </div>
     </form>
   );
 }
@@ -303,20 +300,17 @@ function GoalEditor({ goal, onDone }: { goal: Goal; onDone: () => void }) {
         </>
       )}
 
-      <div className="col-span-2 flex gap-3">
+      <div className="col-span-2 flex flex-wrap gap-3">
         <button disabled={saving} className="button button-primary flex-1">
           {saving ? "Saving…" : "Save"}
         </button>
         <button type="button" onClick={onDone} className="button">
           Cancel
         </button>
-        <button
-          type="button"
-          onClick={() => removeGoal(goal.id)}
-          className="button button-quiet button-danger"
-        >
-          Delete
-        </button>
+        <DeleteButton
+          question={`Delete "${goal.title}"? You can't undo this.`}
+          onDelete={() => removeGoal(goal.id)}
+        />
       </div>
     </form>
   );
@@ -326,7 +320,7 @@ function GoalRow({ goal }: { goal: Goal }) {
   const [editing, setEditing] = useState(false);
 
   return (
-    <li className="p-4">
+    <li className="py-3 last:pb-0">
       {editing ? (
         <GoalEditor goal={goal} onDone={() => setEditing(false)} />
       ) : (
@@ -344,29 +338,37 @@ function GoalRow({ goal }: { goal: Goal }) {
   );
 }
 
-export default function GoalsPage() {
+export default function GoalsCard() {
   const { goals } = useAppData();
+  const [adding, setAdding] = useState(false);
 
   return (
-    <>
-      <h1 className="sr-only">Goals</h1>
-
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        {goals.length === 0 ? (
-          <p className="text-muted">No goals yet. Add your first one.</p>
-        ) : (
-          <ul className="card card-wide min-w-0 divide-y divide-line">
-            {goals.map((goal) => (
-              <GoalRow key={goal.id} goal={goal} />
-            ))}
-          </ul>
+    <section className="card card-wide min-w-0 space-y-2 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-bold">Goals</h2>
+        {!adding && (
+          <button
+            onClick={() => setAdding(true)}
+            className="link"
+          >
+            Add goal
+          </button>
         )}
-
-        <section className="card card-wide min-w-0 space-y-3 p-4">
-          <h2 className="font-bold">Add a goal</h2>
-          <GoalForm />
-        </section>
       </div>
-    </>
+      {adding && <GoalForm onDone={() => setAdding(false)} />}
+      {goals.length > 0 ? (
+        <ul className="divide-y divide-line">
+          {goals.map((goal) => (
+            <GoalRow key={goal.id} goal={goal} />
+          ))}
+        </ul>
+      ) : (
+        !adding && (
+          <p className="text-sm text-muted">
+            No goals yet
+          </p>
+        )
+      )}
+    </section>
   );
 }

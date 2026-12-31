@@ -7,6 +7,7 @@ import AccountScreen from "@/components/settings/AccountScreen";
 import { Outcome, PasswordField, useAction } from "@/components/settings/forms";
 import { deleteAccount } from "@/lib/api";
 import { saveDraft } from "@/lib/draft";
+import { clearLast } from "@/lib/lastLoaded";
 
 export default function DeletePage() {
   const router = useRouter();
@@ -32,6 +33,7 @@ export default function DeletePage() {
             run(async () => {
               await deleteAccount({ current_password: password });
               if (user) saveDraft(user.email, null);
+              clearLast();
               router.push("/");
               return "";
             });

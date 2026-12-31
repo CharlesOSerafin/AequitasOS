@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -18,6 +19,7 @@ import {
   createWorkout,
   deleteGoal,
   deleteWorkout,
+  deleteWorkoutOnExit,
   disconnectConcept2,
   disconnectGarmin,
   getConcept2,
@@ -25,6 +27,7 @@ import {
   getGarmin,
   getGoals,
   getWorkouts,
+  isUnreachable,
   logoutUser,
   syncConcept2,
   syncGarmin,
@@ -33,7 +36,9 @@ import {
   updateGoal,
   updateWorkout,
 } from "@/lib/api";
+import { isSaved } from "@/lib/check";
 import { saveDraft } from "@/lib/draft";
+import { clearLast, readLast, writeLast } from "@/lib/lastLoaded";
 import { toDateString } from "@/lib/training";
 import { DEFAULT_PREFERENCES } from "@/lib/units";
 import type {
@@ -51,6 +56,9 @@ import type {
   WorkoutInput,
 } from "@/lib/types";
 
+// A short message that something worked. It goes away on its own.
+export type Notice = { id: number; text: string; undo?: () => void };
+
 type AppData = {
   user: User | null;
   preferences: Preferences;
@@ -61,10 +69,17 @@ type AppData = {
   loading: boolean;
   error: string;
   clearError: () => void;
+  notice: Notice | null;
+  notify: (text: string) => void;
+  // Set while the server can't be reached. `since` is when what's on screen
+  // was loaded, or null if there's nothing to show.
+  offline: { since: string | null } | null;
+  retry: () => Promise<void>;
   // Each action resolves to true if it worked. If not, `error` says why.
   addWorkout: (data: WorkoutInput) => Promise<boolean>;
   editWorkout: (id: number, data: WorkoutInput) => Promise<boolean>;
-  removeWorkout: (id: number) => Promise<boolean>;
+  // Takes it off the screen, and deletes it once the time to undo is over.
+  removeWorkout: (id: number) => void;
   // Says how a workout felt next to its estimated RPE. Null takes it back.
   saveAnswer: (id: number, answer: EstimateAnswer | null) => Promise<boolean>;
   addGoal: (data: GoalInput) => Promise<boolean>;
@@ -96,6 +111,10 @@ type AppData = {
 
 // How often to look for new workouts elsewhere while the app is open.
 const SYNC_EVERY_MS = 5 * 60 * 1000;
+
+const RETRY_EVERY_MS = 30 * 1000;
+const NOTICE_MS = 4 * 1000;
+const UNDO_MS = 8 * 1000;
 
 const AppDataContext = createContext<AppData | null>(null);
 
@@ -138,6 +157,28 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [garmin, setGarmin] = useState<GarminStatus | null>(null);
   const [appCheckFailed, setAppCheckFailed] = useState(false);
   const lastSync = useRef(0);
+  const [offline, setOffline] = useState<AppData["offline"]>(null);
+  // Whether everything on screen came from the server.
+  const [fresh, setFresh] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // Deleted here, but not on the server yet.
+  const [leaving, setLeaving] = useState<number[]>([]);
+  const deletions = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  // The newest workout before a save that got no answer.
+  const unsure = useRef<number | null>(null);
+
+  const show = useCallback((text: string, undo?: () => void) => {
+    setNotice({ id: Date.now() + Math.random(), text, undo });
+  }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(
+      () => setNotice(null),
+      notice.undo ? UNDO_MS : NOTICE_MS
+    );
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   // Reload what a sync changed.
   const reloadAfterSync = useCallback(async (status: { changed: boolean }) => {
@@ -195,15 +236,29 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       // Only a rejected login sends the user back to the login page. A
       // network or server error leaves them signed in with a message.
       if (isLoggedOut(userResult.reason)) {
+        clearLast();
         router.push("/login");
       } else {
-        setError("Couldn't reach the server. Is the backend running?");
+        // Show what was loaded last time, if there is any.
+        const last = readLast();
+        if (last) {
+          setUser(last.user);
+          setWorkouts(last.workouts);
+          setGoals(last.goals);
+        }
+        setFresh(false);
+        setOffline({ since: last?.at ?? null });
+        setToday(toDateString(new Date()));
         setLoading(false);
         setAppCheckFailed(true);
       }
       return;
     }
 
+    setOffline(null);
+    setFresh(
+      workoutResult.status === "fulfilled" && goalResult.status === "fulfilled"
+    );
     setUser(userResult.value);
     setToday(toDateString(new Date()));
 
@@ -232,6 +287,37 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
     start();
   }, [load]);
+
+  useEffect(() => {
+    if (user && fresh) writeLast({ user, workouts, goals });
+  }, [user, workouts, goals, fresh]);
+
+  // Look again on its own while the server is away.
+  useEffect(() => {
+    if (!offline) return;
+    const timer = setInterval(load, RETRY_EVERY_MS);
+    window.addEventListener("focus", load);
+    window.addEventListener("online", load);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", load);
+      window.removeEventListener("online", load);
+    };
+  }, [offline, load]);
+
+  // Closing the app is no way to undo, so finish what was deleted.
+  useEffect(() => {
+    const waiting = deletions.current;
+    const finish = () => {
+      for (const [id, timer] of waiting) {
+        clearTimeout(timer);
+        deleteWorkoutOnExit(id);
+      }
+      waiting.clear();
+    };
+    window.addEventListener("pagehide", finish);
+    return () => window.removeEventListener("pagehide", finish);
+  }, []);
 
   // Keep "today" right when the page is left open overnight.
   useEffect(() => {
@@ -285,6 +371,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       return true;
     } catch (err) {
       if (isLoggedOut(err)) {
+        clearLast();
         router.push("/login");
       } else {
         setError(errorMessage(err));
@@ -308,20 +395,58 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  async function finishDelete(id: number): Promise<boolean> {
+    clearTimeout(deletions.current.get(id));
+    deletions.current.delete(id);
+    const done = await run(async () => {
+      await deleteWorkout(id);
+      setWorkouts((current) => current.filter((w) => w.id !== id));
+      await refresh();
+    });
+    // If it didn't work, this brings the workout back.
+    setLeaving((current) => current.filter((n) => n !== id));
+    return done;
+  }
+
+  const shownWorkouts = useMemo(
+    () => workouts.filter((w) => !leaving.includes(w.id)),
+    [workouts, leaving]
+  );
+
   const value: AppData = {
     user,
     preferences: user ?? DEFAULT_PREFERENCES,
-    workouts,
+    workouts: shownWorkouts,
     goals,
     today,
     loading,
     error,
     clearError: () => setError(""),
+    notice,
+    notify: show,
+    offline,
+    retry: load,
 
     addWorkout: (data) =>
       run(async () => {
-        const created = await createWorkout(data);
-        setWorkouts((current) => sortWorkouts([created, ...current]));
+        if (unsure.current !== null) {
+          // The last try may have been saved without the answer getting here.
+          const found = await getWorkouts();
+          setWorkouts(found);
+          const saved = isSaved(data, found, unsure.current);
+          unsure.current = null;
+          if (saved) return show("Workout saved");
+        }
+        try {
+          const created = await createWorkout(data);
+          setWorkouts((current) => sortWorkouts([created, ...current]));
+        } catch (err) {
+          if (isUnreachable(err)) {
+            unsure.current = Math.max(0, ...workouts.map((w) => w.id));
+          }
+          throw err;
+        }
+        show("Workout saved");
         await refresh();
       }),
 
@@ -331,15 +456,23 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         setWorkouts((current) =>
           sortWorkouts(current.map((w) => (w.id === id ? updated : w)))
         );
+        show("Changes saved");
         await refresh();
       }),
 
-    removeWorkout: (id) =>
-      run(async () => {
-        await deleteWorkout(id);
-        setWorkouts((current) => current.filter((w) => w.id !== id));
-        await refresh();
-      }),
+    removeWorkout: (id) => {
+      setLeaving((current) => [...current, id]);
+      deletions.current.set(
+        id,
+        setTimeout(() => finishDelete(id), UNDO_MS)
+      );
+      show("Workout deleted", () => {
+        clearTimeout(deletions.current.get(id));
+        deletions.current.delete(id);
+        setLeaving((current) => current.filter((n) => n !== id));
+        setNotice(null);
+      });
+    },
 
     saveAnswer: (id, answer) =>
       run(async () => {
@@ -354,18 +487,21 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       run(async () => {
         const created = await createGoal(data);
         setGoals((current) => [created, ...current]);
+        show("Goal saved");
       }),
 
     editGoal: (id, data) =>
       run(async () => {
         const updated = await updateGoal(id, data);
         setGoals((current) => current.map((g) => (g.id === id ? updated : g)));
+        show("Changes saved");
       }),
 
     removeGoal: (id) =>
       run(async () => {
         await deleteGoal(id);
         setGoals((current) => current.filter((g) => g.id !== id));
+        show("Goal deleted");
       }),
 
     concept2,
@@ -430,10 +566,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
     logout: async () => {
       const done = await run(async () => {
+        await Promise.all([...deletions.current.keys()].map(finishDelete));
         await logoutUser();
+        clearLast();
         if (user) saveDraft(user.email, null);
       });
-      if (done) router.push("/login");
+      if (done) router.push("/");
     },
   };
 

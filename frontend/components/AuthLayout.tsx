@@ -1,10 +1,11 @@
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import { NAME, TAGLINE } from "@/lib/brand";
 
-const TABS = [
-  { name: "login", href: "/login", label: "Log in" },
-  { name: "register", href: "/register", label: "Create account" },
-];
+const OTHER = {
+  login: { text: "New here?", href: "/register", label: "Sign up" },
+  register: { text: "Have an account?", href: "/login", label: "Log in" },
+};
 
 // The page around the login and register forms.
 export default function AuthLayout({
@@ -14,37 +15,28 @@ export default function AuthLayout({
   current: "login" | "register";
   children: React.ReactNode;
 }) {
-  return (
-    <main className="brand-page on-brand mx-auto flex min-h-screen w-full max-w-5xl flex-col items-center justify-center gap-8 px-4 py-8 text-white md:flex-row md:justify-between md:gap-16 md:px-8">
-      <div className="flex max-w-md flex-col items-center gap-4 text-center md:items-start md:text-left">
-        <Logo className="size-20 md:size-24" />
-        <p className="text-3xl font-bold md:text-5xl">Aequitas</p>
-        <p className="hidden text-lg text-white/80 md:block">
-          Record what you did and see how this week compares with your usual.
-        </p>
-      </div>
+  const other = OTHER[current];
 
-      <div className="card w-full max-w-md space-y-6 p-5 text-foreground sm:p-8">
-        <nav
-          aria-label="Account"
-          className="flex rounded-lg bg-track p-1 text-center"
-        >
-          {TABS.map((tab) => (
-            <Link
-              key={tab.name}
-              href={tab.href}
-              aria-current={tab.name === current ? "page" : undefined}
-              className={`flex min-h-11 flex-1 items-center justify-center rounded-md px-2 ${
-                tab.name === current
-                  ? "bg-surface font-bold"
-                  : "text-muted hover:text-foreground"
-              }`}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </nav>
+  return (
+    <main className="fade-page flex min-h-dvh flex-col items-center px-6 pt-10 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:justify-center">
+      <div className="flex w-full max-w-sm flex-1 flex-col gap-8 sm:flex-none">
+        <Link href="/" className="flex flex-col items-center gap-3 text-center">
+          <Logo className="size-16" />
+          <span className="text-2xl font-bold">{NAME}</span>
+          <span className="-mt-2 text-sm text-muted">{TAGLINE}</span>
+        </Link>
+
         {children}
+
+        <p className="text-center">
+          {other.text}{" "}
+          <Link
+            href={other.href}
+            className="inline-flex min-h-11 items-center font-semibold underline"
+          >
+            {other.label}
+          </Link>
+        </p>
       </div>
     </main>
   );

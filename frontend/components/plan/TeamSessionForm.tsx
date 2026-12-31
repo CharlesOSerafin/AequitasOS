@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import DeleteButton from "@/components/DeleteButton";
 import type { TeamSession, TeamSessionInput } from "@/lib/types";
 
 const TYPES = [
@@ -170,7 +171,7 @@ export default function TeamSessionForm({
         </label>
       )}
 
-      <div className="order-last col-span-2 flex gap-3">
+      <div className="order-last col-span-2 flex flex-wrap gap-3">
         <button
           disabled={saving}
           className={`button flex-1 ${session ? "button-primary" : ""}`}
@@ -183,13 +184,7 @@ export default function TeamSessionForm({
           </button>
         )}
         {onDelete && (
-          <button
-            type="button"
-            onClick={onDelete}
-            className="button button-quiet button-danger"
-          >
-            Delete
-          </button>
+          <DeleteButton question="Delete this practice?" onDelete={onDelete} />
         )}
       </div>
     </form>

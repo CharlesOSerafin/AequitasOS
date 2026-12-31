@@ -1,20 +1,26 @@
-// A small label over a big number. Use it inside a <dl>.
+// A small label over a number. Use it inside a <dl>.
 export default function Figure({
   label,
   value,
+  unit,
   large = false,
 }: {
   label: string;
   value: string;
+  // Shown smaller after the number.
+  unit?: string;
   large?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-col justify-between">
-      <dt className="text-sm opacity-75">{label}</dt>
+    <div className="min-w-0">
+      <dt className="text-xs text-muted">{label}</dt>
       <dd
-        className={`font-bold tabular-nums ${large ? "text-2xl sm:text-3xl" : "text-xl"}`}
+        className={`font-semibold tabular-nums ${large ? "text-3xl" : "text-lg"}`}
       >
         {value}
+        {unit && (
+          <span className={large ? "text-lg" : "text-sm"}> {unit}</span>
+        )}
       </dd>
     </div>
   );
