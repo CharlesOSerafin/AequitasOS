@@ -322,6 +322,13 @@ export type PlanWeek = {
     workout_id: number;
     day: string;
   } | null;
+  // Making the first days back lighter. `last_logged` is set if it's only a gap
+  // in the log. All training was off if the sport is null.
+  comeback: {
+    last_logged: string | null;
+    sport: string | null;
+    until: string;
+  } | null;
   lift_steps: LiftStep[];
 };
 

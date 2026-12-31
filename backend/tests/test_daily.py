@@ -271,3 +271,90 @@ def test_a_step_up_in_weight_needs_a_yes(client, someone, bob):
     assert week["lift_steps"] == []
     later = {s["exercise"]: s["weight_kg"] for s in week["workouts"][1]["sets"]}
     assert later["Back squat"] == 105 and later["Bench pull"] <= 70
+
+
+def shape(week):
+    return [(w["slot"], w["minutes"]) for w in week["workouts"]]
+
+
+def ease(client, headers, today):
+    return client.post("/plan/comeback", json={"today": str(today)}, headers=headers)
+
+
+def test_the_way_back_builds_up():
+    back = plan.comeback(MONDAY, MONDAY + 5 * DAY)
+    assert (back.start, back.days) == (MONDAY + 5 * DAY, 5)
+    assert [round(back.share(back.start + n * DAY), 2) for n in range(-1, 6)] == [1, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
+    assert plan.comeback(MONDAY, MONDAY + 2 * DAY) is None
+    assert plan.comeback(MONDAY, MONDAY + 30 * DAY).days == 7
+
+
+def test_a_gap_in_the_log_is_asked_about(client, someone, logs_any_day):
+    ids = add_week(
+        client, someone, (0, "easy", 60), (1, "intervals", 50), (2, "lift_a", 45), (3, "easy", 60),
+        (4, "steady_hard", 40),
+    )
+    logs_any_day(client, someone, MONDAY - 4 * DAY)
+    assert read(client, someone, MONDAY)["comeback"] is None
+    assert ease(client, someone, MONDAY).status_code == 400
+    # Four days off now, on Tuesday.
+    week = read(client, someone, TUESDAY)
+    assert week["comeback"] == {
+        "last_logged": str(MONDAY - 4 * DAY), "sport": None, "until": str(MONDAY + 4 * DAY),
+    }
+    assert ease(client, someone, TUESDAY).status_code == 200
+    week = read(client, someone, TUESDAY)
+    assert week["comeback"] is None
+    assert shape(week) == [
+        ("easy", 60), ("easy", 30), ("light_lift_a", 35), ("easy", 45), ("easy", 35),
+    ]
+    assert client.post(f"/plan/workouts/{ids[1]}/restore", headers=someone).json()["slot"] == "intervals"
+    # Weeks planned later know about it.
+    [kept] = client.get("/me/export", headers=someone).json()["pauses"]
+    assert (kept["reason"], kept["started"]) == ("away", str(MONDAY - 3 * DAY))
+
+
+def test_a_gap_that_was_not_time_off_is_let_go(client, someone, logs_any_day):
+    add_week(client, someone, (2, "intervals", 50), (3, "easy", 60))
+    logs_any_day(client, someone, MONDAY - 5 * DAY)
+    assert read(client, someone, MONDAY)["comeback"]
+    client.put("/plan/today", json={"today": str(MONDAY), "settled": True}, headers=someone)
+    assert read(client, someone, MONDAY)["comeback"] is None
+    assert read(client, someone, TUESDAY)["comeback"] is None
+    assert ease(client, someone, TUESDAY).status_code == 400
+
+
+def test_a_pause_of_a_few_days_eases_back_in(client, someone):
+    add_week(client, someone, (3, "intervals", 50), (4, "lift_a", 45), (5, "intervals", 50))
+    [saved] = pause(client, someone, MONDAY, "rowing").json()
+    thursday = MONDAY + 3 * DAY
+    assert read(client, someone, thursday)["comeback"] is None
+    client.post(f"/plan/pauses/{saved['id']}/end", json={"today": str(thursday)}, headers=someone)
+    assert read(client, someone, thursday)["comeback"] == {
+        "last_logged": None, "sport": "rowing", "until": str(MONDAY + 5 * DAY),
+    }
+    assert ease(client, someone, thursday).status_code == 200
+    assert shape(read(client, someone, thursday)) == [("easy", 30), ("lift_a", 45), ("easy", 45)]
+
+
+@pytest.mark.parametrize("sport", [None, "rowing", "lifting"])
+def test_a_new_plan_starts_light_after_time_off(client, someone, sport):
+    before = client.put(
+        f"/plan/weeks/{MONDAY + plan.WEEK}", json={"today": str(MONDAY + plan.WEEK), "focus": "rowing"},
+        headers=someone,
+    ).json()
+    [saved] = pause(client, someone, MONDAY, sport).json()
+    today = MONDAY + plan.WEEK
+    client.post(f"/plan/pauses/{saved['id']}/end", json={"today": str(today)}, headers=someone)
+    after = client.put(
+        f"/plan/weeks/{today}", json={"today": str(today), "focus": "rowing"}, headers=someone,
+    ).json()
+    rowing = [w for w in after["workouts"] if w["workout_type"] == "rowing"]
+    lifts = [w for w in after["workouts"] if w["workout_type"] == "lifting"]
+    assert any(w["rpe"] >= 6 for w in before["workouts"])
+    assert any(w["rpe"] >= 6 for w in rowing) == (sport == "lifting")
+    assert lifts and all(w["slot"].startswith("light") for w in lifts)
+    if sport is None:
+        assert sum(w["minutes"] for w in after["workouts"]) < sum(w["minutes"] for w in before["workouts"])
+    assert "lighter" in after["note"]
+    assert after["comeback"] is None

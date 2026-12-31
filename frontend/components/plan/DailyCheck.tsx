@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
 import type { Plans } from "@/components/plan/usePlans";
-import { catchUp, endPause, pickVersion, saveCheck } from "@/lib/api";
+import { catchUp, easeBackIn, endPause, pickVersion, saveCheck } from "@/lib/api";
 import { plannedName } from "@/lib/today";
 import { addDays, formatDate } from "@/lib/training";
 import type { PlannedWorkout, PlanWeek } from "@/lib/types";
@@ -34,8 +34,9 @@ function Offer({
   );
 }
 
-// One question or offer at a time: how the user feels, an easier day if that's
-// rough, and otherwise what yesterday means for the days ahead.
+// One question or offer at a time: coming back from time off, how the user
+// feels, an easier day if that's rough, and otherwise what yesterday means for
+// the days ahead.
 export default function DailyCheck({
   plan,
   workout,
@@ -48,7 +49,7 @@ export default function DailyCheck({
 }) {
   const { today, notify } = useAppData();
   const [busy, setBusy] = useState(false);
-  const { check, advice } = plan;
+  const { check, advice, comeback } = plan;
 
   async function act(action: () => Promise<unknown>) {
     setBusy(true);
@@ -62,6 +63,36 @@ export default function DailyCheck({
     );
   const leave = () =>
     act(() => plans.run(() => saveCheck({ today, settled: true })));
+
+  if (comeback) {
+    const { last_logged, sport } = comeback;
+    const until = formatDate(comeback.until);
+    return (
+      <Offer
+        title={
+          last_logged
+            ? `Nothing logged since ${formatDate(last_logged)}.`
+            : "Ease back in?"
+        }
+        text={`${last_logged ? "If you were off, your" : "Your"} ${sport ? `${sport} ` : ""}workouts through ${until} can start light and build up${sport === "lifting" ? "" : ", with hard sessions after that"}.${plan.team.length ? " Practices stay as they are." : ""}`}
+      >
+        <button
+          disabled={busy}
+          onClick={async () => {
+            if (await act(() => plans.run(() => easeBackIn(today)))) {
+              notify("Workouts made lighter");
+            }
+          }}
+          className="button button-primary"
+        >
+          Ease back in
+        </button>
+        <button disabled={busy} onClick={leave} className="button">
+          {last_logged ? "I wasn't off" : "Keep the plan"}
+        </button>
+      </Offer>
+    );
+  }
 
   if (workout && !check?.feel) {
     return (

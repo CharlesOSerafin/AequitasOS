@@ -196,6 +196,16 @@ class Advice(BaseModel):
     replaces_id: Optional[int] = None
 
 
+class ComebackRead(BaseModel):
+    """Making the first days back lighter, to offer after a few days off."""
+    # Set if it's only a gap in the log, which might be missing workouts.
+    last_logged: Optional[date]
+    # Null after all training was off.
+    sport: Optional[str]
+    # The last lighter day.
+    until: date
+
+
 class LiftStep(BaseModel):
     """A change in weight to offer after the last lift."""
     exercise: str
@@ -274,4 +284,5 @@ class PlanRead(BaseModel):
     # Only in the week of today: what the user said about it, and advice.
     check: Optional[CheckRead] = None
     advice: Optional[Advice] = None
+    comeback: Optional[ComebackRead] = None
     lift_steps: List[LiftStep] = []

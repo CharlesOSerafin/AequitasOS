@@ -20,6 +20,7 @@ from app.schemas.common import RowId
 from app.schemas.plan import (
     Advice,
     CheckRead,
+    ComebackRead,
     EventInput,
     EventRead,
     LiftStep,
@@ -122,6 +123,72 @@ def paused_sports(pauses: List[Pause]) -> set[str]:
     if any(pause.sport is None for pause in pauses):
         return {*plan.FADE, "lifting"}
     return {pause.sport for pause in pauses}
+
+
+def get_comebacks(db: Session, user: User, week: date) -> List[plan.Comeback]:
+    """The ways back from time off that reach into a week."""
+    ended = db.query(Pause).filter(
+        Pause.user_id == user.id, Pause.ended > week - plan.BACK_DAYS[1] * DAY,
+        Pause.ended < week + plan.WEEK,
+    ).order_by(Pause.ended, Pause.id).all()
+    found = [plan.comeback(p.started, p.ended, p.sport) for p in ended]
+    return [back for back in found if back and back.end > week]
+
+
+def find_comeback(db: Session, user: User, today: date):
+    """The way back to offer, the last day logged if only a gap in the log tells,
+    and the workouts it would change with what they'd turn into."""
+    nothing = None, None, []
+    if get_pauses(db, user):
+        return nothing
+    active = [b for b in get_comebacks(db, user, today) if b.start <= today]
+    since = last_logged = None
+    if not active:
+        last = db.query(Workout.workout_date).filter(
+            Workout.user_id == user.id, Workout.workout_date <= today
+        ).order_by(Workout.workout_date.desc()).first()
+        if last is None or (today - last[0]).days <= plan.GAP_DAYS:
+            return nothing
+        last_logged = last[0]
+        active = [plan.comeback(last_logged + DAY, today)]
+        since = last_logged + (plan.GAP_DAYS + 1) * DAY
+    # The latest one, once it's been turned down, isn't offered again.
+    back = active[-1]
+    if db.query(DailyCheck.day).filter(
+        DailyCheck.user_id == user.id, DailyCheck.day >= (since or back.start),
+        DailyCheck.day <= today, DailyCheck.settled,
+    ).first():
+        return nothing
+
+    week = plan.monday(today)
+    weeks = [w for w in (find_week(db, user, week), find_week(db, user, week + plan.WEEK)) if w]
+    done = set()
+    if weeks and weeks[0].week_start == week:
+        logged = get_logged(db, user, week, week + plan.WEEK)
+        _, matched = plan.match(
+            logged, get_team(db, user, week, week + plan.WEEK), weeks[0].workouts,
+            weeks[0].planned_from,
+        )
+        done = set(matched)
+
+    def is_light(one: PlanWeek) -> bool:
+        """Whether the time off was known when this week was planned."""
+        if last_logged:
+            return False
+        if one.week_start <= today:
+            return bool(one.planned_from and one.planned_from >= back.start)
+        # A week ahead starts on its Monday whenever it was planned.
+        return not any(w.rpe >= plan.HARD_RPE and w.planned_date < back.end for w in one.workouts)
+
+    to_do = [
+        w for one in weeks if not is_light(one)
+        for w in one.workouts if w.planned_date >= today and w.id not in done
+    ]
+    if not any(plan.ease_back(w, back, lambda *_: Target()) for w in to_do):
+        return nothing
+    target = get_targets(db, user, today)
+    changes = [(w, eased) for w in to_do if (eased := plan.ease_back(w, back, target))]
+    return back, last_logged, changes
 
 
 def check_not_paused(db: Session, user: User, sport: str):
@@ -423,8 +490,12 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         around = plan.week_phase(user, week, events)
         advice = find_advice(
             db, user, today, saved, team, races, logged, team_done, planned_done,
-            around.no_hard if around else set(), paused,
+            (around.no_hard if around else set()) | {
+                day for back in get_comebacks(db, user, week)
+                for day in (week + n * DAY for n in range(7)) if back.start <= day < back.end
+            }, paused,
         )
+    back, last_logged, _ = find_comeback(db, user, today) if saved and is_now else (None, None, None)
     return PlanRead(
         week_start=week,
         kind=phase.kind if phase else None,
@@ -450,6 +521,9 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         pauses=[PauseRead.model_validate(p) for p in pauses],
         check=CheckRead.model_validate(check) if check else None,
         advice=advice,
+        comeback=ComebackRead(
+            last_logged=last_logged, sport=back.sport, until=back.end - DAY,
+        ) if back else None,
         lift_steps=[
             LiftStep(**step._asdict()) for step in find_lift_steps(db, user, today)[0]
         ] if is_now else [],
@@ -578,6 +652,9 @@ def plan_week(
         }
 
     sport = plan.main_sport(data.focus, recent, team, phase.event)
+    backs = get_comebacks(db, user, week)
+    for back in backs:
+        phase = plan.ease_phase(phase, back, sport)
     target = personal_targets(user, list(entries.values()), today)
     proposal = plan.propose(
         user, week, first_day, kind, share, sport, target,
@@ -596,8 +673,17 @@ def plan_week(
         run_limit=plan.longest_run(recent, today) if sport == "running" else inf,
         paused=paused_sports(get_pauses(db, user)),
     )
+    note = proposal.note
+    for back in backs:
+        if back.sport == "lifting":
+            proposal = proposal._replace(
+                workouts=[plan.ease_back(w, back, target) or w for w in proposal.workouts]
+            )
+        if back.end > first_day:
+            last = back.end - DAY
+            note = note or f"The days through {last:%a, %b} {last.day} are lighter, while you come back."
     saved.planned_from = first_day
-    saved.kind, saved.share, saved.focus, saved.note = kind, share, data.focus, proposal.note
+    saved.kind, saved.share, saved.focus, saved.note = kind, share, data.focus, note
     saved.team_minutes = sum(map(plan.team_minutes, team))
     saved.team_load = sum(map(plan.team_load, team))
     saved.events_key = events_key(events)

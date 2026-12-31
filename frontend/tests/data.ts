@@ -121,6 +121,7 @@ export const week: PlanWeek = {
   // Answered already, so that the workout comes first.
   check: { feel: "ok", settled: false },
   advice: null,
+  comeback: null,
   lift_steps: [],
 };
 
