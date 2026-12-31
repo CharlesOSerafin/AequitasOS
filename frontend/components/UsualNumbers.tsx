@@ -7,7 +7,7 @@ import TimeField from "@/components/TimeField";
 import { getUsualNumbers, setUsualNumber } from "@/lib/api";
 import { formatWeight, fromKg, toKg } from "@/lib/lifting";
 import { formatDate } from "@/lib/training";
-import { formatPace, formatTime, paceMeters } from "@/lib/units";
+import { formatPace, formatTime, paceMeters, unitFor } from "@/lib/units";
 import type { Preferences, UsualInput, UsualNumbers } from "@/lib/types";
 
 const LIFTS_SHOWN = 6;
@@ -40,7 +40,7 @@ function source(count: number | null, enough: number, noun: string) {
 }
 
 function paceRows(usual: UsualNumbers, preferences: Preferences): Row[] {
-  const unit = preferences.distance_unit;
+  const unit = unitFor("running", preferences);
   return (
     [
       ["easy_row", "Easy rows", "rowing", "row"],

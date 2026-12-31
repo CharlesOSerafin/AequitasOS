@@ -8,19 +8,29 @@ export type DistanceUnit = "m" | "km" | "mi";
 const METERS: Record<DistanceUnit, number> = { m: 1, km: 1000, mi: 1609.344 };
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  distance_unit: "km",
+  rowing_unit: "m",
+  running_unit: "mi",
+  biking_unit: "mi",
   weight_unit: "kg",
   rowing_display: "pace",
   running_display: "pace",
   week_start: "monday",
 };
 
-// Rowing is measured in meters whatever the preference, as on an erg.
+// Each sport has its own unit. Anything else, or a mix of sports, goes by the
+// one for running.
 export function unitFor(
   workoutType: string | null | undefined,
   preferences: Preferences
 ): DistanceUnit {
-  return workoutType === "rowing" ? "m" : preferences.distance_unit;
+  // A user kept on this device from before there were units for each sport has
+  // none.
+  const { rowing_unit, running_unit, biking_unit } = {
+    ...DEFAULT_PREFERENCES,
+    ...preferences,
+  };
+  if (workoutType === "rowing") return rowing_unit;
+  return workoutType === "biking" ? biking_unit : running_unit;
 }
 
 export function fromMeters(meters: number, unit: DistanceUnit): number {
@@ -73,9 +83,10 @@ export function readTime(text: string): number | null {
   return Number(hours ?? 0) * 60 + Number(minutes) + Number(seconds) / 60 || null;
 }
 
-// The meters one pace is for: 500 m in rowing, and a km or mile in running.
+// The meters one pace is for: 500 m in rowing whatever its unit, as on an erg,
+// and a km or mile in running.
 export function paceMeters(sport: string, preferences: Preferences) {
-  return sport === "rowing" ? 500 : METERS[preferences.distance_unit];
+  return sport === "rowing" ? 500 : METERS[unitFor(sport, preferences)];
 }
 
 // Meters per minute as "2:30.0" for rowing or "5:30" for running.
@@ -115,7 +126,7 @@ export function workoutSpeed(
   if (!meters) return null;
 
   const secondsPerMeter = (workout.duration_minutes * 60) / meters;
-  const unit = preferences.distance_unit;
+  const unit = unitFor(workout.workout_type, preferences);
   const speed = {
     label: "Speed",
     value: `${(3600 / secondsPerMeter / METERS[unit]).toFixed(1)} ${unit === "mi" ? "mph" : "km/h"}`,

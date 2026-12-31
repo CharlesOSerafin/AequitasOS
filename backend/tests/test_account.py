@@ -46,7 +46,7 @@ def test_account_routes_require_login(client):
 def test_account_never_shows_the_password_hash(client, alice):
     assert set(client.get("/me", headers=alice).json()) == {
         "email", "first_name", "last_name", "created_at",
-        "distance_unit", "weight_unit", "rowing_display", "running_display",
+        "rowing_unit", "running_unit", "biking_unit", "weight_unit", "rowing_display", "running_display",
         "week_start", "birth_year", "sex", "weight_kg", "fitness_level",
         "max_heart_rate", "resting_heart_rate", "garmin_resting_heart_rate",
         "weekly_hours", "max_weekly_hours", "easy_row_meters", "free_days", "plan_start",
@@ -71,10 +71,12 @@ def test_profile_update_cannot_change_the_email(client, alice):
 
 
 def test_update_preferences(client, alice, bob):
-    assert client.get("/me", headers=alice).json()["distance_unit"] == "km"
+    assert client.get("/me", headers=alice).json()["running_unit"] == "mi"
 
     chosen = {
-        "distance_unit": "mi",
+        "rowing_unit": "km",
+        "running_unit": "km",
+        "biking_unit": "km",
         "weight_unit": "lb",
         "rowing_display": "watts",
         "running_display": "speed",
@@ -85,18 +87,18 @@ def test_update_preferences(client, alice, bob):
     saved = client.get("/me", headers=alice).json()
     assert {name: saved[name] for name in chosen} == chosen
     assert saved["first_name"] == "Test"
-    assert client.get("/me", headers=bob).json()["distance_unit"] == "km"
+    assert client.get("/me", headers=bob).json()["running_unit"] == "mi"
 
 
 def test_changing_one_preference_keeps_the_others(client, alice):
-    client.patch("/me", json={"distance_unit": "mi"}, headers=alice)
+    client.patch("/me", json={"running_unit": "km"}, headers=alice)
     client.patch("/me", json={"week_start": "sunday"}, headers=alice)
 
-    assert client.get("/me", headers=alice).json()["distance_unit"] == "mi"
+    assert client.get("/me", headers=alice).json()["running_unit"] == "km"
 
 
 def test_unknown_preferences_are_rejected(client, alice):
-    for bad in ({"distance_unit": "furlongs"}, {"week_start": None}):
+    for bad in ({"running_unit": "m"}, {"biking_unit": "furlongs"}, {"week_start": None}):
         assert client.patch("/me", json=bad, headers=alice).status_code == 422
 
 
