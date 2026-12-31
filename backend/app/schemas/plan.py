@@ -107,6 +107,11 @@ class PlannedWorkoutRead(BaseModel):
     # Whether there's a step in that direction.
     can_ease: bool = False
     can_harden: bool = False
+    # Whether there's an easy version for a rough day, and a short one.
+    has_easy: bool = False
+    has_short: bool = False
+    # Stopped for pain or illness.
+    paused: bool = False
     # What to know about a change, such as two hard days in a row.
     warning: Optional[str] = None
     why: str = ""
@@ -137,6 +142,58 @@ class PlannedWorkoutUpdate(BaseModel):
 
 class StepRequest(BaseModel):
     direction: Literal["easier", "harder"]
+
+
+class VersionRequest(BaseModel):
+    kind: Literal["easy", "short", "rest"]
+
+
+class CheckInput(BaseModel):
+    today: date
+    feel: Optional[Literal["good", "ok", "rough"]] = None
+    # The user would rather leave the day as it is.
+    settled: bool = False
+
+
+class PauseInput(BaseModel):
+    today: date
+    reason: Literal["pain", "illness"]
+    # Left out for all training.
+    sport: Optional[Literal["rowing", "running", "biking", "lifting"]] = None
+
+
+class PauseEnd(BaseModel):
+    today: date
+
+
+class PauseRead(BaseModel):
+    id: int
+    reason: str
+    sport: Optional[str]
+    started: date
+    ended: Optional[date]
+
+    class Config:
+        from_attributes = True
+
+
+class CheckRead(BaseModel):
+    day: date
+    feel: Optional[str]
+    settled: bool
+
+    class Config:
+        from_attributes = True
+
+
+class Advice(BaseModel):
+    """What yesterday means for the days ahead."""
+    # missed: a hard session wasn't done, and still fits on `day` in place of
+    # an easy one. more: more was done than planned, so ease off today.
+    kind: Literal["missed", "more"]
+    workout_id: int
+    day: date
+    replaces_id: Optional[int] = None
 
 
 class OwnWorkout(BaseModel):
@@ -193,3 +250,8 @@ class PlanRead(BaseModel):
     workouts: List[PlannedWorkoutRead]
     warnings: List[str]
     question: Optional[Question]
+    # Sports, or all training, stopped right now.
+    pauses: List[PauseRead] = []
+    # Only in the week of today: what the user said about it, and advice.
+    check: Optional[CheckRead] = None
+    advice: Optional[Advice] = None

@@ -6,6 +6,7 @@ from sqlalchemy import text # type: ignore
 from app.api.account import router as account_router
 from app.api.auth import router as auth_router
 from app.api.concept2 import router as concept2_router
+from app.api.daily import router as daily_router
 from app.api.garmin import router as garmin_router
 from app.api.goals import router as goals_router
 from app.api.plan import router as plan_router
@@ -49,6 +50,7 @@ app.include_router(account_router)
 app.include_router(workouts_router)
 app.include_router(goals_router)
 app.include_router(plan_router)
+app.include_router(daily_router)
 app.include_router(concept2_router)
 app.include_router(garmin_router)
 app.include_router(strava_router)

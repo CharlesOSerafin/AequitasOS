@@ -12,14 +12,18 @@ from sqlalchemy.orm import Session, selectinload # type: ignore
 from app import plan
 from app.db.session import get_db
 from app.effort import Target, load_entries
+from app.models.daily import DailyCheck, Pause
 from app.models.plan import Event, PlannedWorkout, PlanWeek, TeamSession
 from app.models.user import User
 from app.models.workout import Workout
 from app.schemas.common import RowId
 from app.schemas.plan import (
+    Advice,
+    CheckRead,
     EventInput,
     EventRead,
     OwnWorkout,
+    PauseRead,
     PlannedWorkoutRead,
     PlannedWorkoutUpdate,
     PlanRead,
@@ -101,6 +105,24 @@ def get_logged(db: Session, user: User, start: date, end: date) -> List[Workout]
         Workout.workout_date >= start,
         Workout.workout_date < end,
     ).order_by(Workout.workout_date, Workout.id).all()
+
+
+def get_pauses(db: Session, user: User) -> List[Pause]:
+    """What's stopped right now."""
+    return db.query(Pause).filter(
+        Pause.user_id == user.id, Pause.ended.is_(None)
+    ).order_by(Pause.started, Pause.id).all()
+
+
+def paused_sports(pauses: List[Pause]) -> set[str]:
+    if any(pause.sport is None for pause in pauses):
+        return {*plan.FADE, "lifting"}
+    return {pause.sport for pause in pauses}
+
+
+def check_not_paused(db: Session, user: User, sport: str):
+    if sport in paused_sports(get_pauses(db, user)):
+        raise HTTPException(400, f"You paused {sport}. End the pause first.")
 
 
 def find_week(db: Session, user: User, week: date) -> Optional[PlanWeek]:
@@ -194,6 +216,86 @@ def find_change_warnings(db: Session, user: User, week: date, team, workouts, ra
     return found
 
 
+def load_of(workout: Workout) -> float:
+    rpe = workout.intensity_rpe or workout.estimated_rpe or plan.USUAL_RPE
+    return workout.duration_minutes * rpe
+
+
+def find_advice(
+    db: Session, user: User, today: date, saved: PlanWeek, team, races, logged,
+    team_done, planned_done, no_hard, paused,
+) -> Optional[Advice]:
+    """What yesterday means for the days ahead, in the week of today."""
+    yesterday = today - DAY
+    week, end = saved.week_start, saved.week_start + plan.WEEK
+    trained_today = any(w.workout_date == today for w in logged)
+    done = {w.id: w for w in logged}
+    did = [
+        w for w in (logged if yesterday >= week else get_logged(db, user, yesterday, today))
+        if w.workout_date == yesterday
+    ]
+    to_do = [w for w in saved.workouts if w.planned_date >= today and w.id not in planned_done]
+
+    # More than planned.
+    before = saved if yesterday >= week else find_week(db, user, week - plan.WEEK)
+    ease = next((
+        w for w in to_do if w.planned_date == today and w.original is None
+        and w.workout_type not in paused and plan.version(w, "easy", lambda *_: Target())
+    ), None)
+    was_planned = before and (before.planned_from or yesterday) <= yesterday
+    if did and was_planned and ease and not trained_today and not db.query(Event.id).filter(
+        Event.user_id == user.id, Event.event_date == yesterday
+    ).first():
+        # A workout from another day of the week that was done yesterday was
+        # planned too.
+        set_for = [
+            w for w in before.workouts
+            if w.planned_date == yesterday or planned_done.get(w.id) in {d.id for d in did}
+        ]
+        expected = sum(w.minutes * w.rpe for w in set_for) + sum(
+            map(plan.team_load, get_team(db, user, yesterday, today))
+        )
+        extra = sum(map(load_of, did)) - expected
+        if extra >= max(plan.EXTRA_LOAD, expected * plan.EXTRA_SHARE):
+            return Advice(kind="more", workout_id=ease.id, day=today)
+
+    # A hard session missed.
+    missed = next((
+        w for w in saved.workouts
+        if w.planned_date == yesterday and w.id not in planned_done
+        and w.workout_type in plan.FADE and w.workout_type not in paused
+        and w.rpe >= plan.HARD_RPE
+        # Another sport can have stood in for it.
+        and not any(
+            d.workout_type in plan.FADE and d.id not in team_done.values()
+            and d.duration_minutes >= w.minutes / 2 for d in did
+        )
+    ), None)
+    if missed is None:
+        return None
+    practices = team + get_team(db, user, end, end + DAY)
+    hard = {s.session_date for s in practices if plan.may_be_hard(s)} | {r.event_date for r in races}
+    hard |= {w.workout_date for w in done.values() if is_hard(w)}
+    planned = list(saved.workouts)
+    after = find_week(db, user, end)
+    planned += after.workouts if after else []
+    hard |= {
+        w.planned_date for w in planned
+        if w is not missed and w.workout_type in plan.FADE and w.rpe >= plan.HARD_RPE
+        and (w.planned_date >= today or w.id in planned_done)
+    }
+    if db.query(Event.id).filter(Event.user_id == user.id, Event.event_date == end).first():
+        hard.add(end)
+    for easy in sorted(to_do, key=lambda w: w.planned_date):
+        day = easy.planned_date
+        if (
+            easy.slot in ("easy", "long") and easy.original is None and day not in no_hard
+            and not (day == today and trained_today) and not {day - DAY, day, day + DAY} & hard
+        ):
+            return Advice(kind="missed", workout_id=missed.id, day=day, replaces_id=easy.id)
+    return None
+
+
 def find_weights(db: Session, user: User, workouts: List[PlannedWorkout], today: date):
     """A function from a set of one of the app's lifts to the weight for it."""
     if not any(w.slot in plan.LIFT_SETS for w in workouts):
@@ -211,7 +313,7 @@ def find_weights(db: Session, user: User, workouts: List[PlannedWorkout], today:
 
 def describe(
     workout: PlannedWorkout, workout_id: Optional[int] = None, warning: Optional[str] = None,
-    weights=lambda slot, one: None,
+    weights=lambda slot, one: None, paused: bool = False,
 ) -> PlannedWorkoutRead:
     read = PlannedWorkoutRead.model_validate(workout)
     slot = plan.SLOTS[workout.slot]
@@ -226,6 +328,11 @@ def describe(
     read.can_ease, read.can_harden = (
         plan.step(workout, way, lambda *_: Target()) is not None for way in ("easier", "harder")
     )
+    read.has_easy, read.has_short = (
+        plan.version(workout, kind, lambda *_: Target()) is not None for kind in ("easy", "short")
+    )
+    read.paused = paused
+    read.can_harden = read.can_harden and not paused
     read.workout_id, read.warning = workout_id, warning
     return read
 
@@ -269,6 +376,17 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         db, user, week, team, workouts, races, event_minutes, logged
     )
     weights = find_weights(db, user, workouts, today)
+    pauses = get_pauses(db, user)
+    paused = paused_sports(pauses)
+    is_now = week == plan.monday(today)
+    check = db.get(DailyCheck, (user.id, today)) if is_now else None
+    advice = None
+    if saved and is_now and not (check and check.settled):
+        around = plan.week_phase(user, week, events)
+        advice = find_advice(
+            db, user, today, saved, team, races, logged, team_done, planned_done,
+            around.no_hard if around else set(), paused,
+        )
     return PlanRead(
         week_start=week,
         kind=phase.kind if phase else None,
@@ -283,9 +401,17 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         out_of_date=saved is not None and (
             saved.team_minutes, saved.team_load, saved.events_key
         ) != (minutes, sum(map(plan.team_load, team)), events_key(events)),
-        workouts=[describe(w, planned_done.get(w.id), change_warnings.get(w.id), weights) for w in workouts],
+        workouts=[
+            describe(
+                w, planned_done.get(w.id), change_warnings.get(w.id), weights,
+                paused=w.workout_type in paused and w.planned_date >= today and w.id not in planned_done,
+            ) for w in workouts
+        ],
         warnings=find_warnings(user, team, workouts, races, event_minutes),
         question=None if saved else find_question(db, user, week, today),
+        pauses=[PauseRead.model_validate(p) for p in pauses],
+        check=CheckRead.model_validate(check) if check else None,
+        advice=advice,
     )
 
 
@@ -427,6 +553,7 @@ def plan_week(
         ),
         phase=phase,
         run_limit=plan.longest_run(recent, today) if sport == "running" else inf,
+        paused=paused_sports(get_pauses(db, user)),
     )
     saved.planned_from = first_day
     saved.kind, saved.share, saved.focus, saved.note = kind, share, data.focus, proposal.note
@@ -491,6 +618,7 @@ def update_planned(
             raise HTTPException(400, "Edit the workout to change its sport")
         if workout.workout_type not in plan.FADE:
             raise HTTPException(400, "A lift can't be swapped for another sport")
+        check_not_paused(db, current_user, data.workout_type)
         # Race practice only makes sense in the sport of the race.
         slot = "short_intervals" if workout.slot.startswith("race") else workout.slot
         entries = load_entries(db, current_user.id)
@@ -520,6 +648,8 @@ def step_planned(
     entries = load_entries(db, current_user.id)
     target = personal_targets(current_user, list(entries.values()), workout.planned_date)
     sport = (workout.original or {}).get("workout_type") if workout.slot == "rest" else workout.workout_type
+    if data.direction == "harder":
+        check_not_paused(db, current_user, sport)
     found = plan.step(
         workout, data.direction, target,
         shortest=plan.shortest_row(current_user, target) if sport == "rowing" else 0,
@@ -541,6 +671,7 @@ def write_planned(
 ):
     """Make a workout what the user wants it to be."""
     workout, _ = get_owned_workout(db, planned_id, current_user)
+    check_not_paused(db, current_user, data.workout_type)
     heart_rate = {}
     # In a hard session it isn't known which part the effort is for.
     if data.workout_type in plan.FADE and data.rpe < plan.HARD_RPE:

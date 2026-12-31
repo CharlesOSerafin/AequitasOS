@@ -46,7 +46,7 @@ export function targetsOf(workout: PlannedWorkout, preferences: Preferences) {
     hardParts:
       workout.slot.includes("intervals") ||
       workout.slot.startsWith("race") ||
-      workout.slot === "steady_hard",
+      workout.slot.includes("steady"),
     speed:
       slow && fast
         ? {
@@ -321,7 +321,8 @@ export function PlannedRow({
         </div>
 
         <Done workoutId={workout.workout_id} />
-        {!workout.workout_id && (
+        {workout.paused && <p className="text-sm font-semibold">Paused</p>}
+        {!workout.workout_id && !workout.paused && (
           <>
             {(speed || heartRate) && (
               <p className="text-sm font-semibold tabular-nums">

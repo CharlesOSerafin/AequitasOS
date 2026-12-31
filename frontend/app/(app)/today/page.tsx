@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useAppData } from "@/components/AppData";
 import Figure from "@/components/Figure";
 import { KINDS } from "@/components/plan/MonthGrid";
+import DailyCheck, { Pauses } from "@/components/plan/DailyCheck";
 import PlannedChanges, { AdjustOffer } from "@/components/plan/PlannedChanges";
 import { targetsOf, Why } from "@/components/plan/PlanRows";
 import { usePlans, type Plans } from "@/components/plan/usePlans";
@@ -215,14 +216,19 @@ function TodayCard({ plan, plans }: { plan: PlanWeek; plans: Plans }) {
         </Message>
       );
     }
+    return setup() ?? restDay();
+  }
+
+  // What's missing before there are suggestions, if anything.
+  function setup() {
     if (!user?.weekly_hours || !user.plan_start) {
       return (
         <Message
-          title="Set up your week"
-          text="Your hours and free days are all it takes."
+          title="Get daily workouts"
+          text="Tell Argo your usual hours and free days, and it suggests a workout for each day around your practices."
         >
           <Link href="/plan" className="button button-primary">
-            Set it up
+            Set up your week
           </Link>
         </Message>
       );
@@ -266,6 +272,10 @@ function TodayCard({ plan, plans }: { plan: PlanWeek; plans: Plans }) {
         </Message>
       );
     }
+    return null;
+  }
+
+  function restDay() {
     if (done.length > 0) return null;
     // A suggestion the user turned into rest.
     const rest = plan.workouts.find(
@@ -286,6 +296,8 @@ function TodayCard({ plan, plans }: { plan: PlanWeek; plans: Plans }) {
   }
 
   const main = content();
+  // Below today's practices too, or it would only show on a day without any.
+  const missing = sessions.length > 0 && !workout ? setup() : null;
 
   return (
     <section
@@ -302,6 +314,7 @@ function TodayCard({ plan, plans }: { plan: PlanWeek; plans: Plans }) {
           <span aria-hidden="true">·</span> {kind}
         </p>
       )}
+      <DailyCheck plan={plan} workout={workout} plans={plans} />
       {main}
       {plans.offer === plan.week_start && (
         <div className="border-t border-line pt-4">
@@ -322,6 +335,9 @@ function TodayCard({ plan, plans }: { plan: PlanWeek; plans: Plans }) {
             <Finished key={d.workout.id} done={d} day={today} />
           ))}
         </ul>
+      )}
+      {missing && (
+        <div className="space-y-4 border-t border-line pt-4">{missing}</div>
       )}
     </section>
   );
@@ -443,6 +459,7 @@ export default function TodayPage() {
       ) : (
         <>
           <WeekStrip plan={plan} />
+          <Pauses plan={plan} plans={plans} />
           <div className="grid items-start gap-2 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <TodayCard plan={plan} plans={plans} />
             <div className="min-w-0 space-y-2 sm:space-y-4">

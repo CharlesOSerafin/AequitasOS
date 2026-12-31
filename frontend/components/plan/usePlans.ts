@@ -91,7 +91,16 @@ export function usePlans(start: string, count: number) {
     return true;
   }
 
+  // Planning again can use the days that were paused.
+  async function endPause(plan: PlanWeek, action: () => Promise<unknown>) {
+    if (!(await run(action))) return;
+    const week = plan.week_start;
+    if (plan.planned && addDays(today, 1) < addDays(week, 7) && week <= today) {
+      setOffer(week);
+    }
+  }
+
   const dismissOffer = () => setOffer(null);
 
-  return { weeks, error, run, change, offer, dismissOffer };
+  return { weeks, error, run, change, endPause, offer, dismissOffer };
 }

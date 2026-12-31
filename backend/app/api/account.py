@@ -12,12 +12,19 @@ from app.api.goals import get_goals
 from app.api.workouts import get_workouts
 from app.db.session import get_db
 from app.effort import PROFILE_FIELDS, heart_rates, load_entries, refresh_estimates
+from app.models.daily import DailyCheck, Pause
 from app.models.goal import Goal
 from app.models.plan import Event, PlannedWorkout, PlanWeek, TeamSession
 from app.models.user import User
 from app.models.workout import Workout
 from app.schemas.goal import GoalRead
-from app.schemas.plan import EventRead, PlannedWorkoutRead, TeamSessionRead
+from app.schemas.plan import (
+    CheckRead,
+    EventRead,
+    PauseRead,
+    PlannedWorkoutRead,
+    TeamSessionRead,
+)
 from app.schemas.user import (
     AccountRead,
     EmailChange,
@@ -231,6 +238,18 @@ def export_data(
             for planned in db.query(PlannedWorkout).join(PlanWeek).filter(
                 PlanWeek.user_id == current_user.id
             ).order_by(PlannedWorkout.planned_date, PlannedWorkout.id)
+        ],
+        "daily_checks": [
+            CheckRead.model_validate(check)
+            for check in db.query(DailyCheck).filter(
+                DailyCheck.user_id == current_user.id
+            ).order_by(DailyCheck.day)
+        ],
+        "pauses": [
+            PauseRead.model_validate(pause)
+            for pause in db.query(Pause).filter(
+                Pause.user_id == current_user.id
+            ).order_by(Pause.started, Pause.id)
         ],
     }
 
