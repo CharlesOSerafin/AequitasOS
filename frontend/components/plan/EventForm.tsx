@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
+import DeleteButton from "@/components/DeleteButton";
 import DistanceField from "@/components/DistanceField";
 import { formatTime, readTime, unitFor } from "@/lib/units";
 import type { PlanEvent, PlanEventInput } from "@/lib/types";
@@ -128,7 +129,7 @@ export default function EventForm({
       </label>
       <p className="col-span-2 text-sm text-muted">{PRIORITY_NOTES[priority]}</p>
 
-      <div className="col-span-2 flex gap-3">
+      <div className="col-span-2 flex flex-wrap gap-3">
         <button
           disabled={saving || badTime}
           className="button button-primary flex-1"
@@ -139,13 +140,7 @@ export default function EventForm({
           Cancel
         </button>
         {onDelete && (
-          <button
-            type="button"
-            onClick={onDelete}
-            className="button button-quiet button-danger"
-          >
-            Remove
-          </button>
+          <DeleteButton question="Delete this event?" onDelete={onDelete} />
         )}
       </div>
     </form>

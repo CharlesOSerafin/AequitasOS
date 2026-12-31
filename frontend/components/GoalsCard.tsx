@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
+import DeleteButton from "@/components/DeleteButton";
 import DistanceField from "@/components/DistanceField";
 import EditButton from "@/components/EditButton";
 import GoalProgress from "@/components/GoalProgress";
@@ -299,20 +300,17 @@ function GoalEditor({ goal, onDone }: { goal: Goal; onDone: () => void }) {
         </>
       )}
 
-      <div className="col-span-2 flex gap-3">
+      <div className="col-span-2 flex flex-wrap gap-3">
         <button disabled={saving} className="button button-primary flex-1">
           {saving ? "Saving…" : "Save"}
         </button>
         <button type="button" onClick={onDone} className="button">
           Cancel
         </button>
-        <button
-          type="button"
-          onClick={() => removeGoal(goal.id)}
-          className="button button-quiet button-danger"
-        >
-          Delete
-        </button>
+        <DeleteButton
+          question={`Delete "${goal.title}"? You can't undo this.`}
+          onDelete={() => removeGoal(goal.id)}
+        />
       </div>
     </form>
   );

@@ -335,19 +335,26 @@ def may_be_hard(session: TeamSession) -> bool:
 
 
 def match(
-    workouts: list[Workout], team: list[TeamSession], planned: list[PlannedWorkout]
+    workouts: list[Workout], team: list[TeamSession], planned: list[PlannedWorkout],
+    planned_from: Optional[date] = None,
 ) -> tuple[dict[int, int], dict[int, int]]:
     """Which logged workout did each team and planned session, by their ids.
 
     A practice has to be on its day. A planned workout can be done on another
-    day of its week, but the same day goes first.
+    day of its week, but the same day goes first. What was logged before the
+    week was planned is already counted in the plan, so it can't do what was
+    planned after it.
     """
     left = list(workouts)
 
     def take(kind, minutes, day, same_day):
         fits = [
             w for w in left
-            if w.workout_type == kind and (w.workout_date == day or not same_day)
+            if w.workout_type == kind and (
+                w.workout_date == day
+                or not same_day
+                and not (planned_from and w.workout_date < planned_from <= day)
+            )
         ]
         if not fits:
             return None

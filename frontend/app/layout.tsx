@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { NAME, TAGLINE } from "@/lib/brand";
 import "./globals.css";
@@ -17,6 +17,10 @@ export const metadata: Metadata = {
   title: NAME,
   description: `${NAME}: ${TAGLINE}`,
 };
+
+// Lets pages run behind the iPhone's home bar. What sits at the bottom adds
+// safe-area-inset-bottom to stay clear of it.
+export const viewport: Viewport = { viewportFit: "cover" };
 
 export default function RootLayout({
   children,

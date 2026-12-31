@@ -144,6 +144,8 @@ const goal: Goal = {
 
 // Stands in for the API. Returns what the page sent to change something.
 export async function fakeApi(page: Page, options: { thisWeek?: PlanWeek } = {}) {
+  // Set `down` to make the server stop answering.
+  const state = { down: false };
   const sent: { method: string; path: string; body: unknown }[] = [];
   const app = { connected: false, last_synced_at: null, error: null, changed: false };
 
@@ -153,6 +155,7 @@ export async function fakeApi(page: Page, options: { thisWeek?: PlanWeek } = {})
     const url = new URL(request.url());
     const path = url.pathname.replace("/backend", "");
 
+    if (state.down) return route.fulfill({ status: 500, body: "Internal Server Error" });
     if (request.method() !== "GET") {
       sent.push({ method: request.method(), path, body: request.postDataJSON() });
       return route.fulfill({ json: { ...workouts[0], id: 99 } });
@@ -183,5 +186,5 @@ export async function fakeApi(page: Page, options: { thisWeek?: PlanWeek } = {})
       ? route.fulfill({ json: answers[path] })
       : route.fulfill({ status: 404, json: { detail: `No answer for ${path}` } });
   });
-  return sent;
+  return Object.assign(sent, { state });
 }

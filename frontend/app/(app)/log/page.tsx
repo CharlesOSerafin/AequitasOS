@@ -9,6 +9,7 @@ import EstimateNote from "@/components/EstimateNote";
 import WorkoutForm from "@/components/WorkoutForm";
 import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
 import { describeSets, groupSets } from "@/lib/lifting";
+import { searchWorkouts } from "@/lib/search";
 import { formatDate } from "@/lib/training";
 import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
 import { DISTANCE_TYPES, WORKOUT_TYPES, type Workout } from "@/lib/types";
@@ -182,15 +183,89 @@ function ConnectedAppsNote() {
   );
 }
 
-// How much of the history shows at first.
+// How much of the history shows at first, and how much each tap adds.
 const RECENT = 8;
+const MORE = 25;
+
+const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+function History() {
+  const { workouts, preferences } = useAppData();
+  const [query, setQuery] = useState("");
+  const [type, setType] = useState("");
+  const [limit, setLimit] = useState(RECENT);
+
+  const searching = query.trim() !== "" || type !== "";
+  const found = searchWorkouts(workouts, query, type, preferences);
+  const shown = found.slice(0, limit);
+  const types = [...new Set(workouts.map((w) => w.workout_type))].sort();
+
+  return (
+    <section className="min-w-0 space-y-2">
+      <h2 className="font-bold">
+        {!searching
+          ? "Recent workouts"
+          : `${found.length} ${found.length === 1 ? "workout" : "workouts"} found`}
+      </h2>
+
+      {workouts.length > RECENT && (
+        <div className="flex gap-2">
+          <input
+            className="field flex-1"
+            type="search"
+            aria-label="Search workouts"
+            placeholder="2k, back squat, June"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLimit(RECENT);
+            }}
+          />
+          <select
+            className="field max-w-36"
+            aria-label="Type"
+            value={type}
+            onChange={(e) => {
+              setType(e.target.value);
+              setLimit(RECENT);
+            }}
+          >
+            <option value="">All types</option>
+            {types.map((name) => (
+              <option key={name} value={name}>
+                {capitalize(name)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {shown.length === 0 ? (
+        <p className="text-muted">
+          {workouts.length === 0
+            ? "No workouts logged yet."
+            : "Nothing matches. Try a distance, an exercise, a month or a word from your notes."}
+        </p>
+      ) : (
+        <ul className="@container card card-wide divide-y divide-line overflow-hidden">
+          {shown.map((workout) => (
+            <WorkoutRow key={workout.id} workout={workout} />
+          ))}
+        </ul>
+      )}
+      {found.length > limit && (
+        <button onClick={() => setLimit(limit + MORE)} className="button w-full">
+          Show {Math.min(MORE, found.length - limit)} more of {found.length}
+        </button>
+      )}
+    </section>
+  );
+}
 
 function LogPage() {
   const router = useRouter();
   const params = useSearchParams();
-  const { user, workouts, today, addWorkout, concept2 } = useAppData();
-  const [showAll, setShowAll] = useState(false);
-  const shown = showAll ? workouts : workouts.slice(0, RECENT);
+  const { user, today, addWorkout, concept2 } = useAppData();
 
   // Today's suggestion, when the user came here to log it.
   const type = params.get("type");
@@ -233,31 +308,7 @@ function LogPage() {
           <ConnectedAppsNote />
         </div>
 
-        <section className="min-w-0 space-y-2">
-          <h2 className="font-bold">
-            {workouts.length > RECENT && !showAll
-              ? "Recent workouts"
-              : "All workouts"}
-          </h2>
-
-          {workouts.length === 0 ? (
-            <p className="text-muted">No workouts logged yet.</p>
-          ) : (
-            <ul className="@container card card-wide divide-y divide-line overflow-hidden">
-              {shown.map((workout) => (
-                <WorkoutRow key={workout.id} workout={workout} />
-              ))}
-            </ul>
-          )}
-          {workouts.length > RECENT && (
-            <button
-              onClick={() => setShowAll(!showAll)}
-              className="button w-full"
-            >
-              {showAll ? "Show fewer" : `Show all ${workouts.length} workouts`}
-            </button>
-          )}
-        </section>
+        <History />
       </div>
     </>
   );

@@ -25,6 +25,8 @@ struct ContentView: View {
                     failure = reason
                 }
                 .id("\(host)-\(attempt)")
+                // The page keeps its own distance from the home bar.
+                .ignoresSafeArea(.container, edges: .bottom)
                 if !ready {
                     ProgressView("Connecting to your Mac…")
                 }

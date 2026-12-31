@@ -21,7 +21,7 @@ function countdown(day: string, today: string): string {
 // the plan, where it can be changed.
 export default function EventsCard() {
   const router = useRouter();
-  const { today, preferences } = useAppData();
+  const { today, preferences, notify } = useAppData();
   const [adding, setAdding] = useState(false);
   const [events, setEvents] = useState<PlanEvent[] | null>(null);
   const [error, setError] = useState("");
@@ -75,6 +75,7 @@ export default function EventsCard() {
               await addEvent(data);
               setEvents(await getEvents());
               setAdding(false);
+              notify("Event saved");
               return true;
             } catch (err) {
               fail(err);

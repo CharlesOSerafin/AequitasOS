@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAppData } from "@/components/AppData";
@@ -31,11 +31,51 @@ const PAGES = [
   },
 ];
 
+// Says that the server is away and how old the page is.
+function OfflineCard() {
+  const { offline, retry } = useAppData();
+  const [trying, setTrying] = useState(false);
+  const since = offline?.since && new Date(offline.since);
+
+  return (
+    <section
+      role="alert"
+      className="card flex flex-wrap items-center justify-between gap-3 p-4"
+    >
+      <div className="min-w-0 flex-1 basis-60">
+        <h2 className="font-bold">Can&apos;t reach your Mac</h2>
+        <p className="text-sm text-muted">
+          {since
+            ? `This is from ${since.toLocaleString(undefined, {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+              })}. New workouts can't be saved until it's back.`
+            : "Check that it's awake and that you're on the same Wi-Fi. This page keeps looking for it."}
+        </p>
+      </div>
+      <button
+        disabled={trying}
+        onClick={async () => {
+          setTrying(true);
+          await retry();
+          setTrying(false);
+        }}
+        className="button"
+      >
+        {trying ? "Trying…" : "Try again"}
+      </button>
+    </section>
+  );
+}
+
 // Header, page links and error message around every signed-in page. The
 // links sit in the header on a computer and along the bottom on a phone.
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, loading, error, clearError } = useAppData();
+  const { user, loading, error, clearError, offline, notice } = useAppData();
   const onToday = pathname === "/today";
   const inSettings = pathname.startsWith("/settings");
   const title = PAGES.find((page) => pathname.startsWith(page.href))?.label;
@@ -156,8 +196,38 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {loading ? <p className="text-muted">Loading your training…</p> : children}
+        {offline && <OfflineCard />}
+
+        {loading ? (
+          <p className="text-muted">Loading your training…</p>
+        ) : (
+          // With nothing loaded there's nothing to show.
+          (user || !offline) && children
+        )}
       </main>
+
+      {/* Above the tabs on a phone. */}
+      <div
+        role="status"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4 sm:bottom-6"
+      >
+        {notice && (
+          <p
+            key={notice.id}
+            className="pointer-events-auto flex min-h-11 items-center gap-4 rounded-lg bg-foreground px-4 font-semibold text-background shadow-lg"
+          >
+            {notice.text}
+            {notice.undo && (
+              <button
+                onClick={notice.undo}
+                className="-mr-2 min-h-11 cursor-pointer px-2 underline"
+              >
+                Undo
+              </button>
+            )}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

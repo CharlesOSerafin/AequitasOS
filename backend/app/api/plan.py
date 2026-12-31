@@ -178,7 +178,8 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         ) for race in races
     ], [])
     team_done, planned_done = plan.match(
-        [w for w in logged if w.id not in race_done.values()], team, workouts
+        [w for w in logged if w.id not in race_done.values()], team, workouts,
+        saved.planned_from if saved else None,
     )
     minutes = sum(map(plan.team_minutes, team))
     sessions = []
@@ -311,6 +312,7 @@ def plan_week(
         phase=phase,
         run_limit=plan.longest_run(recent, today) if sport == "running" else inf,
     )
+    saved.planned_from = first_day
     saved.kind, saved.share, saved.focus, saved.note = kind, share, data.focus, proposal.note
     saved.team_minutes = sum(map(plan.team_minutes, team))
     saved.team_load = sum(map(plan.team_load, team))

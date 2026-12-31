@@ -2,6 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { fakeApi, unplanned, workouts } from "./data";
 
 const SCREENS = [
+  { path: "/", shows: "Athletic Training, Performance and Recovery" },
+  { path: "/login", shows: "Welcome back" },
+  { path: "/register", shows: "Create your account" },
   { path: "/today", shows: "Suggested: an easy day" },
   { path: "/plan", shows: "June 2026" },
   { path: "/log", shows: "Log a workout" },
@@ -79,7 +82,7 @@ test("Today shows the workout, the week and tomorrow", async ({ page }) => {
   await expect(page.getByText("2:32.3 to 2:27.8 /500m")).toBeVisible();
   // 45 rowed and 45 lifted, of 45 + 50 planned, a 90 practice and the lift.
   await expect(page.getByText("1 h 30 min of 3 h 50 min done")).toBeVisible();
-  await expect(page.getByText("1 of 3 rows")).toBeVisible();
+  await expect(page.getByText("1 of 3 rows, 1 of 1 lift")).toBeVisible();
   await expect(page.getByText("Morning practice")).toBeVisible();
 });
 
@@ -132,7 +135,7 @@ test("Log keeps the history short until asked", async ({ page }) => {
   await page.goto("/log");
   const rows = page.getByRole("button", { name: /^Edit / });
   await expect(rows).toHaveCount(8);
-  await page.getByRole("button", { name: "Show all 12 workouts" }).click();
+  await page.getByRole("button", { name: "Show 4 more of 12" }).click();
   await expect(rows).toHaveCount(workouts.length);
 });
 

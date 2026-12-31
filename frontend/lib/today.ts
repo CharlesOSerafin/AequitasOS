@@ -95,7 +95,7 @@ export type WeekProgress = {
   doneMinutes: number;
   // Null until the week is planned or something is set in it.
   totalMinutes: number | null;
-  // "1 of 4 rows" for every type that's planned.
+  // "1 of 4 rows" for every type.
   counts: string[];
 };
 
@@ -107,11 +107,20 @@ export function weekProgress(plan: PlanWeek, workouts: Workout[]): WeekProgress 
     (w) => w.workout_date >= plan.week_start && w.workout_date < next
   );
 
+  // A workout that nothing had planned adds to what's done and to the whole,
+  // or the week could look finished while planned ones are left.
+  const matched = new Set(
+    [...plan.events, ...plan.team, ...plan.workouts].map((s) => s.workout_id)
+  );
+  const unplanned = logged.filter((w) => !matched.has(w.id));
+  const extra = unplanned.reduce((sum, w) => sum + w.duration_minutes, 0);
+
   const types = new Map<string, { done: number; total: number }>();
   for (const session of [
     ...plan.events.map((e) => ({ ...e, workout_type: e.sport })),
     ...plan.team,
     ...plan.workouts,
+    ...unplanned.map((w) => ({ workout_type: w.workout_type, workout_id: w.id })),
   ]) {
     if (session.workout_type === "off") continue;
     const count = types.get(session.workout_type) ?? { done: 0, total: 0 };
@@ -124,15 +133,6 @@ export function weekProgress(plan: PlanWeek, workouts: Workout[]): WeekProgress 
     plan.team_minutes +
     plan.event_minutes +
     plan.workouts.reduce((sum, w) => sum + w.minutes, 0);
-
-  // A workout that nothing had planned adds to both, or the week could look
-  // finished while planned ones are left.
-  const matched = new Set(
-    [...plan.events, ...plan.team, ...plan.workouts].map((s) => s.workout_id)
-  );
-  const extra = logged
-    .filter((w) => !matched.has(w.id))
-    .reduce((sum, w) => sum + w.duration_minutes, 0);
 
   return {
     doneMinutes: logged.reduce((sum, w) => sum + w.duration_minutes, 0),

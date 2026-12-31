@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { errorMessage, isLoggedOut, useAppData } from "@/components/AppData";
-import { getPlans } from "@/lib/api";
+import { getPlans, isUnreachable } from "@/lib/api";
+import { readLastPlans, writeLastPlans } from "@/lib/lastLoaded";
 import type { PlanWeek } from "@/lib/types";
 
 // Loads that many weeks of the plan from `start`, a Monday. Until new ones
@@ -26,10 +27,16 @@ export function usePlans(start: string, count: number) {
     let current = true;
     getPlans(start, count, today)
       .then((found) => {
-        if (current) setWeeks(found);
+        if (!current) return;
+        setWeeks(found);
+        setError("");
+        writeLastPlans(found);
       })
       .catch((err) => {
-        if (current) fail(err);
+        if (!current) return;
+        const last = isUnreachable(err) ? readLastPlans(start, count) : null;
+        if (last) setWeeks(last);
+        else fail(err);
       });
     return () => {
       current = false;

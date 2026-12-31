@@ -54,6 +54,9 @@ class PlanWeek(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     # Always a Monday.
     week_start = Column(Date, nullable=False)
+    # The first day it was planned for, which is later than Monday when the week
+    # had already started. Null in weeks from before this was kept.
+    planned_from = Column(Date, nullable=True)
     kind = Column(String(10), nullable=False)
     # The week's load next to a normal week.
     share = Column(Float, nullable=False)

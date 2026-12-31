@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useAppData } from "@/components/AppData";
+import DeleteButton from "@/components/DeleteButton";
 import DistanceField from "@/components/DistanceField";
 import SetsEditor, { fromDrafts, toDrafts } from "@/components/SetsEditor";
+import { findDoubt, type Doubt } from "@/lib/check";
 import { loadDraft, saveDraft } from "@/lib/draft";
 import { toDateString } from "@/lib/training";
-import { unitFor } from "@/lib/units";
+import { formatDistance, unitFor } from "@/lib/units";
 import {
   DISTANCE_TYPES,
   WORKOUT_TYPES,
@@ -26,7 +28,7 @@ export default function WorkoutForm({
 }: {
   workout?: Workout;
   today: string;
-  // Fills in a new workout. A lift that isn't saved yet comes first.
+  // Fills in a new workout. One that isn't saved yet comes first.
   start?: { type: string; minutes: number | null; meters: number | null };
   // Whether to offer sending a new row to Concept2.
   offerConcept2?: boolean;
@@ -34,19 +36,26 @@ export default function WorkoutForm({
   onCancel?: () => void;
   onDelete?: () => void;
 }) {
-  const { user, preferences } = useAppData();
+  const { user, preferences, workouts } = useAppData();
   const draftOwner = workout ? null : user?.email;
-  const [draft] = useState(() => (draftOwner ? loadDraft(draftOwner) : null));
+  const [draft, setDraft] = useState(() =>
+    draftOwner ? loadDraft(draftOwner) : null
+  );
   const [type, setType] = useState(
-    workout?.workout_type ?? (draft ? "lifting" : (start?.type ?? "rowing"))
+    workout?.workout_type ??
+      (draft ? (draft.type ?? "lifting") : (start?.type ?? "rowing"))
   );
   // Empty means today for a new workout, or the saved date for an edit.
   const [date, setDate] = useState(workout?.workout_date ?? draft?.date ?? "");
   const [duration, setDuration] = useState(
-    workout ? String(workout.duration_minutes) : (draft ? draft.duration : String(start?.minutes ?? ""))
+    workout
+      ? String(workout.duration_minutes)
+      : draft
+        ? draft.duration
+        : String(start?.minutes ?? "")
   );
   const [meters, setMeters] = useState(
-    workout?.distance_meters || (!draft && start?.meters) || null
+    workout?.distance_meters || (draft ? draft.meters : start?.meters) || null
   );
   const unit = unitFor(type, preferences);
   const [rpe, setRpe] = useState(
@@ -58,6 +67,10 @@ export default function WorkoutForm({
   );
   const [sendToConcept2, setSendToConcept2] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Whether anything was typed. Only then is there something to keep.
+  const [touched, setTouched] = useState(draft !== null);
+  const [doubt, setDoubt] = useState<Doubt | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const canSend =
     offerConcept2 && !workout && type === "rowing" && (meters ?? 0) > 0;
@@ -66,60 +79,129 @@ export default function WorkoutForm({
   // Lifting has no distance, but one that's already there stays editable.
   const needsDistance = DISTANCE_TYPES.includes(type);
   const showDistance = !lifting || meters !== null;
+  const empty =
+    !duration && !meters && !rpe && !notes && exercises.length === 0;
 
   useEffect(() => {
-    if (!draftOwner) return;
+    if (!draftOwner || !touched) return;
     saveDraft(
       draftOwner,
-      lifting && exercises.length > 0
-        ? { date, duration, rpe, notes, exercises }
-        : null
+      empty ? null : { type, date, duration, meters, rpe, notes, exercises }
     );
-  }, [draftOwner, lifting, date, duration, rpe, notes, exercises]);
+  }, [
+    draftOwner,
+    touched,
+    empty,
+    type,
+    date,
+    duration,
+    meters,
+    rpe,
+    notes,
+    exercises,
+  ]);
+
+  // Goes with everything that's typed.
+  function touch() {
+    setTouched(true);
+    setDoubt(null);
+    setFailed(false);
+    // A workout that runs past midnight, or is saved the next morning, keeps
+    // the day it started.
+    if (!workout && !date) setDate(toDateString(new Date()));
+  }
+
+  function startOver(from?: typeof start) {
+    if (draftOwner) saveDraft(draftOwner, null);
+    setDraft(null);
+    setTouched(false);
+    setDoubt(null);
+    setFailed(false);
+    setType(from?.type ?? type);
+    setDate("");
+    setDuration(String(from?.minutes ?? ""));
+    setMeters(from?.meters ?? null);
+    setRpe("");
+    setNotes("");
+    setExercises([]);
+  }
 
   // Keep a type that isn't in the list, so editing doesn't change it.
   const types = WORKOUT_TYPES.includes(type)
     ? WORKOUT_TYPES
     : [type, ...WORKOUT_TYPES];
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-
-    const saved = await onSave({
+  // `fixed` is the distance that was meant, and `sure` skips the questions.
+  async function save({ fixed, sure }: { fixed?: number; sure?: boolean } = {}) {
+    const data: WorkoutInput = {
       workout_type: type,
       duration_minutes: Number(duration),
-      distance_meters: meters ?? undefined,
+      distance_meters: fixed ?? meters ?? undefined,
       intensity_rpe: rpe ? Number(rpe) : undefined,
       notes: notes || undefined,
       workout_date:
         date || workout?.workout_date || toDateString(new Date()),
       send_to_concept2: canSend && sendToConcept2,
       sets: lifting ? fromDrafts(exercises) : [],
-    });
+    };
 
+    const others = workouts.filter((w) => w.id !== workout?.id);
+    const found = sure ? null : findDoubt(data, others, !workout, preferences);
+    setDoubt(found);
+    if (found) return;
+
+    if (fixed) setMeters(fixed);
+    setSaving(true);
+    setFailed(false);
+    const saved = await onSave(data);
     // Here too, in case the page was left while saving.
     if (saved && draftOwner) saveDraft(draftOwner, null);
     setSaving(false);
+    setFailed(!saved);
 
-    if (saved && !workout) {
-      setDate("");
-      setDuration("");
-      setMeters(null);
-      setRpe("");
-      setNotes("");
-      setExercises([]);
-    }
+    if (saved && !workout) startOver();
   }
 
+  const syncedFrom = [
+    workout?.concept2_status === "imported" && "Concept2",
+    workout?.garmin_status === "imported" && "Garmin",
+  ].filter(Boolean);
+  const deleteQuestion = `Delete this workout?${
+    syncedFrom.length
+      ? ` It came from ${syncedFrom.join(" and ")} and won't sync here again.`
+      : ""
+  }`;
+
   return (
-    <form onSubmit={handleSubmit} className="grid grid-cols-6 gap-3">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+      className="grid grid-cols-6 gap-3"
+    >
+      {draft && (
+        <p className="col-span-6 flex flex-wrap items-center justify-between gap-x-3 text-sm">
+          This one isn&apos;t saved yet.
+          <button
+            type="button"
+            onClick={() => startOver(start)}
+            className="-my-2 min-h-11 cursor-pointer font-semibold text-primary"
+          >
+            {start ? "Use the suggestion instead" : "Clear it"}
+          </button>
+        </p>
+      )}
+
       <label className="field-label col-span-3">
         <span>Type</span>
         <select
           className="field capitalize"
           value={type}
-          onChange={(e) => setType(e.target.value)}
+          onChange={(e) => {
+            touch();
+            setType(e.target.value);
+          }}
         >
           {types.map((name) => (
             <option key={name} value={name}>
@@ -136,7 +218,10 @@ export default function WorkoutForm({
           type="date"
           max={today || undefined}
           value={date || workout?.workout_date || today}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={(e) => {
+            touch();
+            setDate(e.target.value);
+          }}
         />
       </label>
 
@@ -146,8 +231,7 @@ export default function WorkoutForm({
           day={date || today}
           workoutId={workout?.id}
           onChange={(changed) => {
-            // A workout that runs past midnight keeps the day it started.
-            if (!date) setDate(toDateString(new Date()));
+            touch();
             setExercises(changed);
           }}
         />
@@ -165,7 +249,10 @@ export default function WorkoutForm({
           step="any"
           required
           value={duration}
-          onChange={(e) => setDuration(e.target.value)}
+          onChange={(e) => {
+            touch();
+            setDuration(e.target.value);
+          }}
         />
       </label>
 
@@ -177,7 +264,10 @@ export default function WorkoutForm({
           placeholder={needsDistance ? undefined : "Optional"}
           unit={unit}
           meters={meters}
-          onChange={setMeters}
+          onChange={(changed) => {
+            touch();
+            setMeters(changed);
+          }}
         />
       )}
 
@@ -200,7 +290,10 @@ export default function WorkoutForm({
                 ? "Auto"
                 : "Optional"
           }
-          onChange={(e) => setRpe(e.target.value)}
+          onChange={(e) => {
+            touch();
+            setRpe(e.target.value);
+          }}
         />
       </label>
 
@@ -212,7 +305,10 @@ export default function WorkoutForm({
           placeholder="Optional"
           maxLength={1000}
           value={notes}
-          onChange={(e) => setNotes(e.target.value)}
+          onChange={(e) => {
+            touch();
+            setNotes(e.target.value);
+          }}
         />
       </label>
 
@@ -234,7 +330,38 @@ export default function WorkoutForm({
         </label>
       )}
 
-      <div className="flex gap-3 col-span-6">
+      {doubt && (
+        <div role="alert" className="col-span-6 space-y-2 rounded-lg bg-track p-3">
+          <p className="font-semibold">{doubt.text}</p>
+          <div className="flex flex-wrap gap-3">
+            {doubt.meters && (
+              <button
+                type="button"
+                onClick={() => save({ fixed: doubt.meters })}
+                className="button button-primary"
+              >
+                Save as {formatDistance(doubt.meters, unit)}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => save({ sure: true })}
+              className="button"
+            >
+              Save anyway
+            </button>
+          </div>
+        </div>
+      )}
+
+      {failed && !workout && (
+        <p className="col-span-6 text-sm font-semibold">
+          Not saved yet. What you typed is kept on this device, so you can try
+          again later.
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-3 col-span-6">
         <button disabled={saving} className="button button-primary flex-1">
           {saving ? "Saving…" : workout ? "Save" : "Save workout"}
         </button>
@@ -244,13 +371,7 @@ export default function WorkoutForm({
           </button>
         )}
         {onDelete && (
-          <button
-            type="button"
-            onClick={onDelete}
-            className="button button-quiet button-danger"
-          >
-            Delete
-          </button>
+          <DeleteButton question={deleteQuestion} onDelete={onDelete} />
         )}
       </div>
     </form>

@@ -27,6 +27,9 @@
   --danger-surface: #fef2f2;
   --success: #14704e;
   --success-surface: #e3f4ec;
+  --fade-top: #ffffff;
+  --fade-middle: #cfe4fc;
+  --fade-bottom: #6fb0f5;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -49,6 +52,9 @@
     --danger-surface: #2c1618;
     --success: #6fd6ab;
     --success-surface: #10291f;
+    --fade-top: #08090a;
+    --fade-middle: #0c2b44;
+    --fade-bottom: #17579b;
   }
 }
 
@@ -125,6 +131,15 @@ body {
     @apply border-primary bg-primary text-on-primary;
   }
 
+  /* The full-width ones on the pages before logging in. */
+  .button-round {
+    @apply min-h-13 rounded-full border-foreground bg-transparent;
+  }
+
+  .button-strong {
+    @apply bg-foreground text-background;
+  }
+
   .button-danger {
     @apply text-danger;
   }
@@ -156,10 +171,19 @@ body {
   }
 }
 
-/* The iPhone app copies the page color into the strips around the notch and
-   home bar, so pages that are all brand color set it on the body too. */
-body:has(.brand-page) {
-  background: var(--brand);
+/* The pages before logging in fade to blue at the bottom. The iPhone app
+   copies the body's color into the strip around the notch, so the body gets
+   the color at the top. */
+.fade-page {
+  background: linear-gradient(
+    var(--fade-top) 45%,
+    var(--fade-middle) 75%,
+    var(--fade-bottom)
+  );
+}
+
+body:has(.fade-page) {
+  background: var(--fade-top);
 }
 
 /* The step arrows take room from small number fields. */

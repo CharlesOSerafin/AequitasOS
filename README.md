@@ -16,8 +16,11 @@ The app used to be called AequitasOS. The repository, the database and the Xcode
 - Log rowing, running, biking, lifting, and recovery sessions with duration, distance, RPE (1 to 10), and notes
 - Rowing, running and biking need a distance. One that syncs or imports without it is kept and marked, so you can add it.
 - On a lifting workout, log exercises with sets, reps and weight. A new set copies the one before it, and each exercise shows what you did last time.
-- A lifting workout you haven't saved yet stays on your device if the page reloads. Logging out clears it.
-- Edit and delete past workouts
+- A workout you haven't saved yet stays on your device if the page reloads or a save fails. Logging out clears it.
+- If the server can't be reached, the app shows what it loaded last, says how old that is and keeps trying. That copy stays on the device until you log out.
+- Edit past workouts, or delete them with a few seconds to undo
+- Asks before saving something that looks like a typo, such as 9.5 meters in 41 minutes, or the same workout twice
+- Search the history by distance, exercise, month or notes, and filter it by type
 - Recent workouts first, with the full history one tap away
 
 **Today**

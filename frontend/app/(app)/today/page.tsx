@@ -91,10 +91,7 @@ function Suggestion({
             )}
           />
         )}
-        <Figure
-          label="Time"
-          value={`${workout.distance_meters ? "about " : ""}${workout.minutes} min`}
-        />
+        <Figure label="Time" value={`${workout.minutes} min`} />
         <Figure label="Effort" value={`RPE ${workout.rpe}`} />
       </dl>
       {target && (
