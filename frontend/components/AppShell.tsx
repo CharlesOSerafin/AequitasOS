@@ -3,6 +3,7 @@
 import {
   CalendarBlank,
   ChartBar,
+  GearSix,
   House,
   PlusCircle,
 } from "@phosphor-icons/react";
@@ -67,6 +68,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, error, clearError, offline, notice } = useAppData();
   const onToday = pathname === "/today";
   const inSettings = pathname.startsWith("/settings");
+  const onProfile = pathname.startsWith("/settings/account");
   const title = PAGES.find((page) => pathname.startsWith(page.href))?.label;
   const errorBox = useRef<HTMLDivElement>(null);
 
@@ -79,19 +81,40 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     // Pages only scroll up and down. Everything should fit, and clipping keeps
     // one thing that doesn't from moving the whole page.
     <div className="min-h-screen overflow-x-clip">
-      {/* On a phone the logo only shows on Today, and the other pages have
-          their name there. Settings screens have a header of their own. The
-          iPhone app fills the strip beside the notch with the page color, so
-          this sits on that color too. */}
+      {/* Profile on the left, the logo in the middle and settings on the
+          right. On a phone the logo only shows on Today, and the other pages
+          have their name there. Settings screens have a header of their own.
+          The iPhone app fills the strip beside the notch with the page color,
+          so this sits on that color too. */}
       <header className="sm:border-b sm:border-line sm:bg-surface">
         <div
-          className={`mx-auto flex max-w-5xl items-center gap-8 px-4 sm:px-8 sm:py-2 ${
+          className={`relative mx-auto flex min-h-13 max-w-5xl items-center justify-between px-4 sm:min-h-15 sm:px-8 ${
             inSettings ? "max-sm:contents" : ""
           }`}
         >
           <Link
+            href="/settings/account"
+            aria-label="Profile"
+            title="Profile"
+            aria-current={onProfile ? "page" : undefined}
+            className={`-ml-1 flex size-11 shrink-0 items-center justify-center ${
+              inSettings ? "max-sm:hidden" : ""
+            }`}
+          >
+            <span
+              className={`flex size-9 items-center justify-center rounded-full text-sm font-semibold ${
+                onProfile
+                  ? "bg-primary text-on-primary"
+                  : "bg-surface sm:bg-track"
+              }`}
+            >
+              {(user?.first_name || user?.email || "?")[0].toUpperCase()}
+            </span>
+          </Link>
+
+          <Link
             href="/today"
-            className={`min-h-13 items-center gap-2.5 text-xl font-bold sm:flex sm:min-h-0 ${
+            className={`absolute left-1/2 min-h-11 -translate-x-1/2 items-center gap-2.5 text-xl font-bold sm:flex ${
               onToday ? "flex" : "hidden"
             }`}
           >
@@ -102,7 +125,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             // Each page has its own heading for screen readers.
             <p
               aria-hidden="true"
-              className="flex min-h-13 items-center text-xl font-bold sm:hidden"
+              className="absolute left-1/2 -translate-x-1/2 text-lg font-bold sm:hidden"
             >
               {title}
             </p>
@@ -110,7 +133,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
           <nav
             aria-label="Main"
-            className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:static sm:gap-1 sm:border-0 sm:bg-transparent sm:pb-0"
+            // On a computer there are two links on each side of the logo.
+            className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:static sm:border-0 sm:bg-transparent sm:pb-0"
           >
             {PAGES.map((page) => {
               const current =
@@ -121,7 +145,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   key={page.href}
                   href={page.href}
                   aria-current={current ? "page" : undefined}
-                  className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs font-medium sm:min-h-11 sm:px-3 sm:text-base ${
+                  className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs font-medium sm:min-h-11 sm:w-20 sm:flex-none sm:text-base sm:nth-3:ml-32 lg:w-28 ${
                     current
                       ? "text-primary sm:font-semibold"
                       : "text-muted sm:hover:text-foreground"
@@ -142,20 +166,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             href="/settings"
             aria-label="Settings"
             title="Settings"
-            aria-current={inSettings ? "page" : undefined}
-            className={`-mr-1 ml-auto flex size-11 shrink-0 items-center justify-center ${
+            aria-current={inSettings && !onProfile ? "page" : undefined}
+            className={`-mr-2 flex size-11 shrink-0 items-center justify-center ${
               inSettings ? "max-sm:hidden" : ""
-            }`}
+            } ${inSettings && !onProfile ? "text-primary" : ""}`}
           >
-            <span
-              className={`flex size-9 items-center justify-center rounded-full text-sm font-semibold ${
-                inSettings
-                  ? "bg-primary text-on-primary"
-                  : "bg-surface sm:bg-track"
-              }`}
-            >
-              {(user?.first_name || user?.email || "?")[0].toUpperCase()}
-            </span>
+            <GearSix
+              size={26}
+              weight={inSettings && !onProfile ? "fill" : "regular"}
+            />
           </Link>
         </div>
       </header>

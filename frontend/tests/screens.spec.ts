@@ -41,7 +41,7 @@ for (const { path, shows } of SCREENS) {
   });
 }
 
-test("the four tabs and the settings circle lead to their screens", async ({
+test("the four tabs, the profile and the settings lead to their screens", async ({
   page,
 }) => {
   await fakeApi(page);
@@ -59,6 +59,29 @@ test("the four tabs and the settings circle lead to their screens", async ({
   }
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL("/settings");
+
+  await page.goto("/today");
+  await page.getByRole("link", { name: "Profile", exact: true }).click();
+  await expect(page).toHaveURL("/settings/account");
+});
+
+test("the logo sits in the middle, between the profile and the settings", async ({
+  page,
+}) => {
+  await fakeApi(page);
+  await page.goto("/today");
+  const box = async (name: string) =>
+    (await page.getByRole("link", { name, exact: true }).boundingBox())!;
+  const [profile, logo, settings] = [
+    await box("Profile"),
+    await box("Argo"),
+    await box("Settings"),
+  ];
+
+  const width = await page.evaluate(() => document.body.clientWidth);
+  expect(Math.abs(logo.x + logo.width / 2 - width / 2)).toBeLessThan(2);
+  expect(profile.x + profile.width).toBeLessThan(logo.x);
+  expect(settings.x).toBeGreaterThan(logo.x + logo.width);
 });
 
 test("the old addresses still work", async ({ page }) => {
