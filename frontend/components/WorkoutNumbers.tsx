@@ -4,7 +4,7 @@ import { useAppData } from "@/components/AppData";
 import Figure from "@/components/Figure";
 import { describeSets, groupSets } from "@/lib/lifting";
 import { effortOf } from "@/lib/training";
-import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
+import { formatDistance, formatDuration, unitFor, workoutSpeed } from "@/lib/units";
 import type { Workout } from "@/lib/types";
 
 // "2:30.0 /500m" as a number and its unit.
@@ -14,7 +14,14 @@ function split(text: string) {
 }
 
 // What a logged workout came to: distance, pace, time and RPE.
-export function WorkoutFigures({ workout }: { workout: Workout }) {
+export function WorkoutFigures({
+  workout,
+  named = false,
+}: {
+  workout: Workout;
+  // Whether the distance is in the name above already.
+  named?: boolean;
+}) {
   const { preferences } = useAppData();
   const speed = workoutSpeed(workout, preferences);
   const effort = effortOf(workout);
@@ -27,9 +34,9 @@ export function WorkoutFigures({ workout }: { workout: Workout }) {
 
   return (
     <dl className="flex flex-wrap gap-x-6 gap-y-2">
-      {distance && <Figure label="Distance" {...split(distance)} />}
+      {distance && !named && <Figure label="Distance" {...split(distance)} />}
       {speed && <Figure label={speed.label} {...split(speed.value)} />}
-      <Figure label="Time" value={String(workout.duration_minutes)} unit="min" />
+      <Figure label="Time" {...split(formatDuration(workout.duration_minutes))} />
       {effort && (
         <Figure
           label={workout.intensity_rpe ? "RPE" : "Est. RPE"}

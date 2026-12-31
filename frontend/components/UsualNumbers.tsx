@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import { errorMessage, useAppData } from "@/components/AppData";
 import EditButton from "@/components/EditButton";
+import TimeField from "@/components/TimeField";
 import { getUsualNumbers, setUsualNumber } from "@/lib/api";
 import { formatWeight, fromKg, toKg } from "@/lib/lifting";
 import { formatDate } from "@/lib/training";
-import { formatPace, formatTime, readPace, readTime } from "@/lib/units";
+import { formatPace, formatTime, paceMeters } from "@/lib/units";
 import type { Preferences, UsualInput, UsualNumbers } from "@/lib/types";
 
 const LIFTS_SHOWN = 6;
@@ -20,9 +21,13 @@ type Row = {
   detail: string;
   typed: boolean;
   // What the fields start with, and what they turn into. Null if it's wrong.
-  fields: { label: string; text: string; hint: string }[];
+  // A time is in minutes, as text.
+  fields: { label: string; text: string; isTime?: boolean }[];
   read: (texts: string[]) => Omit<UsualInput, "key"> | null;
 };
+
+// To the tenth of a second, like the one on the screen.
+const timeText = (minutes: number) => String(Math.round(minutes * 600) / 600);
 
 const plural = (count: number, noun: string) =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -45,7 +50,18 @@ function paceRows(usual: UsualNumbers, preferences: Preferences): Row[] {
     ] as const
   ).map(([key, label, sport, noun]) => {
     const pace = usual.paces.find((p) => p.key === key);
-    const text = pace ? formatPace(pace.speed, sport, preferences) : "";
+    const meters = paceMeters(sport, preferences);
+    // A tenth in a running pace is only worth showing if the user typed it.
+    const hasTenth =
+      pace?.count === null && Math.round((meters / pace.speed) * 600) % 10 > 0;
+    const text =
+      pace &&
+      formatPace(
+        pace.speed,
+        sport,
+        preferences,
+        sport === "rowing" || hasTenth ? 1 : 0
+      );
     const per = sport === "rowing" ? "/500m" : `/${unit}`;
     return {
       key,
@@ -56,13 +72,13 @@ function paceRows(usual: UsualNumbers, preferences: Preferences): Row[] {
       fields: [
         {
           label: `${sport === "rowing" ? "Split" : "Pace"} (${per})`,
-          text,
-          hint: "2:15",
+          text: pace ? timeText(meters / pace.speed) : "",
+          isTime: true,
         },
       ],
       read: ([typed]) => {
-        const speed = readPace(typed, sport, preferences);
-        return speed ? { speed } : null;
+        const minutes = Number(typed);
+        return minutes ? { speed: meters / minutes } : null;
       },
     };
   });
@@ -81,11 +97,11 @@ function testRows(usual: UsualNumbers): Row[] {
     return {
       key,
       label,
-      value: test ? formatTime(test.latest_minutes) : null,
+      value: test ? formatTime(test.latest_minutes, 1) : null,
       detail: test
         ? [
             formatDate(test.latest_day),
-            better && `best ${formatTime(test.best_minutes)}`,
+            better && `best ${formatTime(test.best_minutes, 1)}`,
             test.typed && "typed by you",
           ]
             .filter(Boolean)
@@ -95,12 +111,12 @@ function testRows(usual: UsualNumbers): Row[] {
       fields: [
         {
           label: "Time",
-          text: test ? formatTime(test.latest_minutes) : "",
-          hint: "7:05",
+          text: test ? timeText(test.latest_minutes) : "",
+          isTime: true,
         },
       ],
       read: ([typed]) => {
-        const minutes = readTime(typed);
+        const minutes = Number(typed);
         return minutes ? { minutes } : null;
       },
     };
@@ -148,9 +164,8 @@ function liftRows(usual: UsualNumbers, preferences: Preferences): Row[] {
       {
         label: `Weight (${unit})`,
         text: String(fromKg(round(lift.weight_kg), unit)),
-        hint: "",
       },
-      { label: "Reps, 1–12", text: String(lift.reps), hint: "" },
+      { label: "Reps, 1–12", text: String(lift.reps) },
     ],
     read: ([weight, reps]) =>
       readLift(lift.exercise, weight, reps, preferences),
@@ -206,28 +221,36 @@ function NumberRow({
           className="mt-3 space-y-3"
         >
           <div className="flex gap-3">
-            {row.fields.map((field, index) => (
-              <label key={field.label} className="field-label flex-1">
-                <span>{field.label}</span>
-                <input
-                  className="field"
-                  type="text"
-                  placeholder={field.hint}
-                  autoComplete="off"
-                  value={texts[index]}
-                  onChange={(e) =>
-                    setTexts(
-                      texts.map((t, n) => (n === index ? e.target.value : t))
-                    )
-                  }
+            {row.fields.map((field, index) => {
+              const change = (text: string) =>
+                setTexts(texts.map((t, n) => (n === index ? text : t)));
+              return field.isTime ? (
+                <TimeField
+                  key={field.label}
+                  label={field.label}
+                  className="w-44"
+                  minutes={texts[index]}
+                  onChange={change}
                 />
-              </label>
-            ))}
+              ) : (
+                <label key={field.label} className="field-label flex-1">
+                  <span>{field.label}</span>
+                  <input
+                    className="field"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={texts[index]}
+                    onChange={(e) => change(e.target.value)}
+                  />
+                </label>
+              );
+            })}
           </div>
           {wrong && (
             <p role="alert" className="text-sm text-danger">
-              {row.fields[0].hint
-                ? `Type it as minutes and seconds, like ${row.fields[0].hint}.`
+              {row.fields[0].isTime
+                ? "Type the minutes and seconds."
                 : "Type a weight, and 1 to 12 reps."}
             </p>
           )}

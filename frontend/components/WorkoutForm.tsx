@@ -6,6 +6,7 @@ import DeleteButton from "@/components/DeleteButton";
 import DistanceField from "@/components/DistanceField";
 import EstimateNote from "@/components/EstimateNote";
 import SetsEditor, { fromDrafts, toDrafts } from "@/components/SetsEditor";
+import TimeField from "@/components/TimeField";
 import { findDoubt, type Doubt } from "@/lib/check";
 import { loadDraft, saveDraft } from "@/lib/draft";
 import { toDateString } from "@/lib/training";
@@ -244,24 +245,14 @@ export default function WorkoutForm({
         />
       )}
 
-      <label
-        className={`field-label ${showDistance ? "col-span-2" : "col-span-3"}`}
-      >
-        <span>Minutes</span>
-        <input
-          className="field"
-          type="number"
-          inputMode="decimal"
-          min="0"
-          step="any"
-          required
-          value={duration}
-          onChange={(e) => {
-            touch();
-            setDuration(e.target.value);
-          }}
-        />
-      </label>
+      <TimeField
+        className={showDistance ? "col-span-2" : "col-span-3"}
+        minutes={duration}
+        onChange={(changed) => {
+          touch();
+          setDuration(changed);
+        }}
+      />
 
       {showDistance && (
         <DistanceField

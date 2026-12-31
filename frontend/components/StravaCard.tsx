@@ -6,7 +6,7 @@ import { Outcome, useAction } from "@/components/settings/forms";
 import { importStrava, previewStrava } from "@/lib/api";
 import { readActivityList } from "@/lib/stravaFile";
 import { formatDate } from "@/lib/training";
-import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
+import { formatDistance, formatDuration, unitFor, workoutSpeed } from "@/lib/units";
 import type { Preferences, StravaItem, StravaReview } from "@/lib/types";
 
 const HELP_PAGE =
@@ -24,7 +24,7 @@ function describe(
   return [
     workout.distance_meters &&
       formatDistance(workout.distance_meters, unitFor(type, preferences)),
-    `${workout.duration_minutes} min`,
+    formatDuration(workout.duration_minutes),
     workoutSpeed({ workout_type: type, ...workout }, preferences)?.value,
   ]
     .filter(Boolean)
