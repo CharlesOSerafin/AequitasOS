@@ -50,12 +50,18 @@ function formatSeconds(seconds: number, decimals: 0 | 1): string {
   return `${minutes}:${rest.padStart(decimals ? 4 : 2, "0")}`;
 }
 
-// Minutes as "m:ss" or "h:mm:ss".
-export function formatTime(minutes: number): string {
-  const seconds = Math.round(minutes * 60);
+// Minutes as "m:ss" or "h:mm:ss", or with one decimal, "m:ss.s".
+export function formatTime(minutes: number, decimals: 0 | 1 = 0): string {
+  const seconds = Number((minutes * 60).toFixed(decimals));
   const hours = Math.floor(seconds / 3600);
-  const rest = formatSeconds(seconds % 3600, 0);
-  return hours ? `${hours}:${rest.padStart(5, "0")}` : rest;
+  const rest = formatSeconds(seconds % 3600, decimals);
+  return hours ? `${hours}:${rest.padStart(decimals ? 7 : 5, "0")}` : rest;
+}
+
+// "50 min", or "29:29" when there are seconds.
+export function formatDuration(minutes: number): string {
+  const seconds = Math.round(minutes * 60);
+  return seconds % 60 ? formatTime(minutes) : `${seconds / 60} min`;
 }
 
 // The minutes in "m:ss" or "h:mm:ss", or null if it's neither.
@@ -68,7 +74,7 @@ export function readTime(text: string): number | null {
 }
 
 // The meters one pace is for: 500 m in rowing, and a km or mile in running.
-function paceMeters(sport: string, preferences: Preferences) {
+export function paceMeters(sport: string, preferences: Preferences) {
   return sport === "rowing" ? 500 : METERS[preferences.distance_unit];
 }
 
@@ -76,10 +82,11 @@ function paceMeters(sport: string, preferences: Preferences) {
 export function formatPace(
   speed: number,
   sport: string,
-  preferences: Preferences
+  preferences: Preferences,
+  decimals: 0 | 1 = sport === "rowing" ? 1 : 0
 ): string {
   const seconds = (paceMeters(sport, preferences) * 60) / speed;
-  return formatSeconds(seconds, sport === "rowing" ? 1 : 0);
+  return formatSeconds(seconds, decimals);
 }
 
 // Meters per minute from a pace like "2:15" or "2:15.5". Null if it isn't one.

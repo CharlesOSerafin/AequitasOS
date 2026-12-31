@@ -5,9 +5,10 @@ import type {
   PlanWeek,
   PlannedWorkout,
   Preferences,
+  TeamSession,
   Workout,
 } from "@/lib/types";
-import { formatDistance, unitFor } from "@/lib/units";
+import { formatDistance, formatDuration, unitFor } from "@/lib/units";
 
 const NOUNS: Record<string, string> = {
   rowing: "row",
@@ -24,6 +25,8 @@ export type Session = {
   key: string;
   type: string;
   name: string;
+  // What a practice or race is called, if it has a name of its own.
+  title: string | null;
   // Short, like "50 min".
   detail: string;
   // From 1 to 10. Null if it isn't known.
@@ -44,6 +47,38 @@ export function plannedName(workout: PlannedWorkout): string {
   return `${workout.title}, ${workout.workout_type}`;
 }
 
+export function practiceSession(session: TeamSession): Session {
+  return {
+    key: `team ${session.id}`,
+    type: session.workout_type,
+    name:
+      session.title ||
+      `${session.is_own ? "Your" : "Team"} ${nounFor(session.workout_type)}`,
+    title: session.title,
+    detail: session.minutes ? formatDuration(session.minutes) : "",
+    rpe: session.rpe,
+    minutes: session.minutes,
+    meters: null,
+    workoutId: session.workout_id,
+    done: session.workout_id !== null,
+  };
+}
+
+export function suggestedSession(workout: PlannedWorkout): Session {
+  return {
+    key: `planned ${workout.id}`,
+    type: workout.workout_type,
+    name: plannedName(workout),
+    title: null,
+    detail: formatDuration(workout.minutes),
+    rpe: workout.rpe,
+    minutes: workout.minutes,
+    meters: workout.distance_meters,
+    workoutId: workout.workout_id,
+    done: workout.workout_id !== null,
+  };
+}
+
 // Everything set for a day, the user's own days off left out.
 export function sessionsFor(
   plan: PlanWeek,
@@ -57,6 +92,7 @@ export function sessionsFor(
         key: `event ${event.id}`,
         type: event.sport,
         name: event.title,
+        title: event.title,
         detail: event.distance_meters
           ? formatDistance(
               event.distance_meters,
@@ -71,34 +107,12 @@ export function sessionsFor(
       })),
     ...plan.team
       .filter((s) => s.session_date === day && s.workout_type !== "off")
-      .map((session) => ({
-        key: `team ${session.id}`,
-        type: session.workout_type,
-        name:
-          session.title ||
-          `${session.is_own ? "Your" : "Team"} ${nounFor(session.workout_type)}`,
-        detail: session.minutes ? `${session.minutes} min` : "",
-        rpe: session.rpe,
-        minutes: session.minutes,
-        meters: null,
-        workoutId: session.workout_id,
-        done: session.workout_id !== null,
-      })),
+      .map(practiceSession),
     ...plan.workouts
       .filter(
         (w) => w.planned_date === day && w.workout_type !== "off" && !w.paused
       )
-      .map((workout) => ({
-        key: `planned ${workout.id}`,
-        type: workout.workout_type,
-        name: plannedName(workout),
-        detail: `${workout.minutes} min`,
-        rpe: workout.rpe,
-        minutes: workout.minutes,
-        meters: workout.distance_meters,
-        workoutId: workout.workout_id,
-        done: workout.workout_id !== null,
-      })),
+      .map(suggestedSession),
   ];
 }
 
@@ -148,10 +162,17 @@ export function splitDay(
   return { done, left };
 }
 
-// "Morning practice", or else "Row" and so on.
-export function doneName({ workout, session }: DoneWorkout): string {
-  if (session && !session.key.startsWith("planned ")) return session.name;
+// "8,000 m row", or "Lift" without a distance. Only a race keeps its name.
+export function doneName(
+  { workout, session }: DoneWorkout,
+  preferences: Preferences
+): string {
+  if (session?.key.startsWith("event ")) return session.name;
   const noun = nounFor(workout.workout_type);
+  if (workout.distance_meters) {
+    const unit = unitFor(workout.workout_type, preferences);
+    return `${formatDistance(workout.distance_meters, unit)} ${noun}`;
+  }
   return noun[0].toUpperCase() + noun.slice(1);
 }
 
@@ -159,7 +180,7 @@ function isOff(planned: number | null, actual: number | null | undefined) {
   return !!planned && !!actual && Math.abs(actual - planned) > planned * 0.05;
 }
 
-// What had been planned, only when something else was done.
+// What had been planned, when something else was done or when it had a name.
 export function plannedInstead(
   { workout, session }: DoneWorkout,
   preferences: Preferences
@@ -171,14 +192,15 @@ export function plannedInstead(
     !isOff(session.meters, workout.distance_meters) &&
     !isOff(session.minutes, workout.duration_minutes) &&
     !(session.rpe && effort && Math.abs(effort - session.rpe) > 1);
-  if (same) return null;
+  const isEvent = session.key.startsWith("event ");
+  if (same && (isEvent || !session.title)) return null;
 
   return [
-    // A practice has its name above the numbers already.
-    session.key.startsWith("planned ") && session.name,
+    // A race has its name above the numbers already.
+    !isEvent && session.name,
     session.meters &&
       formatDistance(session.meters, unitFor(session.type, preferences)),
-    session.minutes && `${Math.round(session.minutes)} min`,
+    session.minutes && formatDuration(session.minutes),
     session.rpe && `RPE ${session.rpe}`,
   ]
     .filter(Boolean)

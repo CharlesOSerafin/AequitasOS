@@ -668,7 +668,7 @@ def test_writing_your_own(client, ready):
     assert lift["distance_meters"] is lift["speed_low"] is lift["heart_rate_low"] is None
     # From a lift, one step down is a light one.
     light = client.post(f"{url}/step", json={"direction": "easier"}, headers=ready).json()
-    assert light["slot"] == "light_lift_a" and light["sets"][0]["exercise"] == "Back squat"
+    assert light["slot"] == "light_lift_a" and light["sets"][-1]["exercise"] == "Romanian deadlift"
     assert client.post(f"{url}/restore", headers=ready).json() == row
 
 

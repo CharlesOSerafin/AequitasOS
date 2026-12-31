@@ -9,9 +9,22 @@ import PlannedChanges from "@/components/plan/PlannedChanges";
 import type { Plans } from "@/components/plan/usePlans";
 import WorkoutIcon from "@/components/WorkoutIcon";
 import { WorkoutSets } from "@/components/WorkoutNumbers";
-import { plannedName } from "@/lib/today";
+import {
+  doneName,
+  plannedInstead,
+  plannedName,
+  practiceSession,
+  suggestedSession,
+  type Session,
+} from "@/lib/today";
 import { effortOf, formatDate } from "@/lib/training";
-import { formatDistance, formatTime, unitFor, workoutSpeed } from "@/lib/units";
+import {
+  formatDistance,
+  formatDuration,
+  formatTime,
+  unitFor,
+  workoutSpeed,
+} from "@/lib/units";
 import type {
   PlanEvent,
   PlanEventInput,
@@ -92,17 +105,40 @@ export function Why({ workout }: { workout: PlannedWorkout }) {
   );
 }
 
-// "Done", with how hard it was when that's known.
-function Done({ workoutId }: { workoutId: number | null }) {
-  const { workouts } = useAppData();
-  const workout = workouts.find((w) => w.id === workoutId);
+// What was really done, under the name of that, with the plan as a small line.
+function Done({ session }: { session: Session }) {
+  const { workouts, preferences } = useAppData();
+  const workout = workouts.find((w) => w.id === session.workoutId);
   if (!workout) return null;
+  const done = { workout, session };
+  const planned = plannedInstead(done, preferences);
+
+  return (
+    <>
+      <h4 className="leading-tight font-semibold break-words">
+        {doneName(done, preferences)}
+      </h4>
+      <DoneLine workout={workout} />
+      {planned && <p className="text-sm text-muted">Planned: {planned}</p>}
+    </>
+  );
+}
+
+// "Done", with the pace, the time and how hard it was, if those are known.
+function DoneLine({ workout }: { workout: Workout }) {
+  const { preferences } = useAppData();
   const effort = effortOf(workout);
 
   return (
-    <p className="text-sm font-semibold text-success">
-      Done · {workout.duration_minutes} min
-      {effort ? ` · RPE ${effort}` : ""}
+    <p className="text-sm font-semibold text-success tabular-nums">
+      {[
+        "Done",
+        workoutSpeed(workout, preferences)?.value,
+        formatDuration(workout.duration_minutes),
+        effort && `RPE ${effort}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
     </p>
   );
 }
@@ -129,22 +165,10 @@ export function LoggedRow({ workout }: { workout: Workout }) {
   return (
     <Row type={workout.workout_type}>
       <div className="min-w-0 flex-1 space-y-0.5">
-        <h4 className="leading-tight font-semibold break-words capitalize">
-          {workout.workout_type}
+        <h4 className="leading-tight font-semibold break-words">
+          {doneName({ workout, session: null }, preferences)}
         </h4>
-        <p className="text-sm text-muted">
-          {[
-            workout.distance_meters &&
-              formatDistance(
-                workout.distance_meters,
-                unitFor(workout.workout_type, preferences)
-              ),
-            workoutSpeed(workout, preferences)?.value,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-        <Done workoutId={workout.id} />
+        <DoneLine workout={workout} />
       </div>
     </Row>
   );
@@ -165,8 +189,9 @@ export function EventRow({
   onSave: (data: PlanEventInput) => Promise<boolean>;
   onDelete: () => void;
 }) {
-  const { preferences } = useAppData();
+  const { preferences, workouts } = useAppData();
   const [editing, setEditing] = useState(false);
+  const raced = workouts.find((w) => w.id === event.workout_id);
 
   if (editing) {
     return (
@@ -208,7 +233,7 @@ export function EventRow({
             Predicted {formatTime(event.predicted_minutes)}
           </p>
         )}
-        <Done workoutId={event.workout_id} />
+        {raced && <DoneLine workout={raced} />}
       </div>
       <EditButton
         label={`Edit ${event.title}`}
@@ -228,6 +253,8 @@ export function TeamRow({
   onDelete: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const { workouts } = useAppData();
+  const isDone = workouts.some((w) => w.id === session.workout_id);
   const off = session.workout_type === "off";
   const whose = session.is_own ? "Your" : "Team";
   const name = `${whose} ${off ? "day off" : session.workout_type}`;
@@ -253,22 +280,27 @@ export function TeamRow({
   return (
     <Row type={off ? "recovery" : session.workout_type}>
       <div className="min-w-0 flex-1 space-y-0.5">
-        <h4 className="leading-tight font-semibold break-words">
-          {session.title || name}
-        </h4>
-        <p className="text-sm text-muted">
-          {[
-            session.title && name,
-            !off &&
-              (session.minutes
-                ? `${session.minutes} min`
-                : "length not known"),
-            session.rpe && `RPE ${session.rpe}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-        <Done workoutId={session.workout_id} />
+        {isDone ? (
+          <Done session={practiceSession(session)} />
+        ) : (
+          <>
+            <h4 className="leading-tight font-semibold break-words">
+              {session.title || name}
+            </h4>
+            <p className="text-sm text-muted">
+              {[
+                session.title && name,
+                !off &&
+                  (session.minutes
+                    ? formatDuration(session.minutes)
+                    : "length not known"),
+                session.rpe && `RPE ${session.rpe}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </>
+        )}
       </div>
       <EditButton
         label={`Edit ${name}, ${formatDate(session.session_date)}`}
@@ -287,8 +319,9 @@ export function PlannedRow({
   week: string;
   plans: Plans;
 }) {
-  const { preferences } = useAppData();
+  const { preferences, workouts } = useAppData();
   const [editing, setEditing] = useState(false);
+  const isDone = workouts.some((w) => w.id === workout.workout_id);
   const { hardParts, speed, heartRate } = targetsOf(workout, preferences);
   const resting = workout.workout_type === "off";
 
@@ -297,22 +330,28 @@ export function PlannedRow({
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h4 className="leading-tight font-semibold break-words">
-              {plannedName(workout)}
-            </h4>
-            <p className="text-sm text-muted tabular-nums empty:hidden">
-              {!resting && [
-                workout.distance_meters &&
-                  formatDistance(
-                    workout.distance_meters,
-                    unitFor(workout.workout_type, preferences)
-                  ),
-                `${workout.minutes} min`,
-                `RPE ${workout.rpe}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
+            {isDone ? (
+              <Done session={suggestedSession(workout)} />
+            ) : (
+              <>
+                <h4 className="leading-tight font-semibold break-words">
+                  {plannedName(workout)}
+                </h4>
+                <p className="text-sm text-muted tabular-nums empty:hidden">
+                  {!resting && [
+                    workout.distance_meters &&
+                      formatDistance(
+                        workout.distance_meters,
+                        unitFor(workout.workout_type, preferences)
+                      ),
+                    formatDuration(workout.minutes),
+                    `RPE ${workout.rpe}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </>
+            )}
           </div>
           <EditButton
             label={`Change ${workout.title}, ${formatDate(workout.planned_date)}`}
@@ -320,7 +359,6 @@ export function PlannedRow({
           />
         </div>
 
-        <Done workoutId={workout.workout_id} />
         {workout.paused && <p className="text-sm font-semibold">Paused</p>}
         {!workout.workout_id && !workout.paused && (
           <>

@@ -7,7 +7,8 @@ Fixed rules pick everything, so the same data always gives the same week:
 - Team practices come first and count toward the load and the most hours the
   user wants. The app only fills what's left.
 - Hard sessions go on days with no other hard one on either side.
-- Lifts are two a week, counting the team's, with a day between.
+- Lifts are two a week, counting the team's, with a day between. The one on or
+  right before a hard day is light. See app/lifting.py for what's in them.
 - Easy sessions fill the rest, and one day stays free.
 - A main event gets race practice in the month before it, a taper over the last
   two weeks, and an easy week after. A secondary one gets three lighter days.
@@ -81,6 +82,9 @@ RACE_WORK_MINUTES = 25
 
 LIFTS = 2
 LIFT_MINUTES = 45
+# In season, college programs lift for 30 to 35 minutes:
+# https://training-conditioning.com/article/row-your-boat/
+LIGHT_LIFT_MINUTES = 35
 
 # A workout on a day with little time, and an easy one on a rough day.
 SHORT_MINUTES = 30
@@ -126,8 +130,6 @@ _HARD = "Hard sessions raise your fitness, and recovering from one can take two 
 _HARD_SOURCE = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12423243"
 _EASY = "Endurance plans keep about three quarters of the training easy."
 _EASY_SOURCE = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12568352"
-_LIFT = "Lifting each muscle group twice a week is what the guideline recommends."
-_LIFT_SOURCE = "https://acsm.org/resistance-training-guidelines-update-2026/"
 
 SLOTS = {
     "easy": Slot(
@@ -163,22 +165,11 @@ SLOTS = {
         "In a taper the training gets shorter but stays fast.",
         "https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/", 30, 6, 4, 9,
     ),
-    "lift_a": Slot(
-        "Lift A", "Finish with a plank, 3 x 45 seconds. Stop each set with 2 or 3 reps left.",
-        _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 5,
-    ),
-    "lift_b": Slot(
-        "Lift B", "Do the row and the split squat on each side. Stop each set with 2 or 3 reps left.",
-        _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 5,
-    ),
-    "light_lift_a": Slot(
-        "Light lift A", "Finish with a plank, 2 x 45 seconds. Stop each set with 4 reps left.",
-        _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 4,
-    ),
-    "light_lift_b": Slot(
-        "Light lift B", "Do the row and the split squat on each side. Stop each set with 4 reps left.",
-        _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 4,
-    ),
+    # The exercises, and what the text says about them, are in app/lifting.py.
+    "lift_a": Slot("Lift A", "", "", "", LIFT_MINUTES, 5),
+    "lift_b": Slot("Lift B", "", "", "", LIFT_MINUTES, 5),
+    "light_lift_a": Slot("Light lift A", "", "", "", LIGHT_LIFT_MINUTES, 4),
+    "light_lift_b": Slot("Light lift B", "", "", "", LIGHT_LIFT_MINUTES, 4),
     # The same aim in 30 minutes.
     "quick_intervals": Slot(
         "Short intervals", "Warm up for 8 minutes, then 4 x 3 minutes hard with 2 minutes easy "
@@ -190,40 +181,14 @@ SLOTS = {
         "minutes. Finish easy.",
         _HARD, _HARD_SOURCE, SHORT_MINUTES, 6, 15,
     ),
-    "quick_lift_a": Slot(
-        "Short lift A", "Only the two main lifts. Stop each set with 2 or 3 reps left.",
-        _LIFT, _LIFT_SOURCE, SHORT_MINUTES, 5,
-    ),
-    "quick_lift_b": Slot(
-        "Short lift B", "Only the two main lifts. Stop each set with 2 or 3 reps left.",
-        _LIFT, _LIFT_SOURCE, SHORT_MINUTES, 5,
-    ),
-    "light_quick_lift_a": Slot(
-        "Short light lift A", "Only the two main lifts. Stop each set with 4 reps left.",
-        _LIFT, _LIFT_SOURCE, SHORT_MINUTES, 4,
-    ),
-    "light_quick_lift_b": Slot(
-        "Short light lift B", "Only the two main lifts. Stop each set with 4 reps left.",
-        _LIFT, _LIFT_SOURCE, SHORT_MINUTES, 4,
-    ),
+    "quick_lift_a": Slot("Short lift A", "", "", "", SHORT_MINUTES, 5),
+    "quick_lift_b": Slot("Short lift B", "", "", "", SHORT_MINUTES, 5),
+    "light_quick_lift_a": Slot("Short light lift A", "", "", "", SHORT_MINUTES, 4),
+    "light_quick_lift_b": Slot("Short light lift B", "", "", "", SHORT_MINUTES, 4),
     # What the user makes of a suggestion.
     "rest": Slot("Rest", "", "", ""),
     "own": Slot("Your workout", "", "", ""),
 }
-
-# The exercises of each lift, as sets and reps. The plank is timed, so only
-# the text has it.
-LIFT_SETS = {
-    "lift_a": (("Back squat", 3, 5), ("Bench pull", 3, 6), ("Romanian deadlift", 3, 8)),
-    "lift_b": (
-        ("Trap bar deadlift", 3, 5), ("Dumbbell bench press", 3, 8), ("One-arm row", 3, 8),
-        ("Split squat", 2, 8),
-    ),
-}
-for _name in ("lift_a", "lift_b"):
-    LIFT_SETS[f"light_{_name}"] = tuple((exercise, 2, 6) for exercise, _, _ in LIFT_SETS[_name])
-    for _kind in ("", "light_"):
-        LIFT_SETS[f"{_kind}quick_{_name}"] = LIFT_SETS[f"{_kind}{_name}"][:2]
 
 # The steps from one suggestion to an easier or harder one. Below them all is rest.
 EASY_STEPS = (30, 50, 75)
@@ -501,14 +466,6 @@ def make(
     )
 
 
-def lift_sets(slot: str) -> list[dict]:
-    """The sets of one of the app's lifts. The weights are up to the user."""
-    return [
-        {"exercise": exercise, "reps": reps, "weight_kg": None}
-        for exercise, sets, reps in LIFT_SETS.get(slot, ()) for _ in range(sets)
-    ]
-
-
 def step(
     workout: PlannedWorkout, direction: str, target, *, shortest: float = 0, run_limit: float = inf,
 ) -> Optional[PlannedWorkout]:
@@ -724,6 +681,7 @@ def propose(
 
     # Hard sessions.
     hard_days = set(hard_nearby) | races | {s.session_date for s in ahead if may_be_hard(s)}
+    known_hard = races | {s.session_date for s in ahead if s.rpe and may_be_hard(s)}
     in_week = sum(may_be_hard(s) for s in ahead) + hard_done
     if kind in ("taper", "race"):
         slots = ("race_sharp",) * 2 if event else ("short_intervals",)
@@ -749,6 +707,7 @@ def propose(
             day = max(fits, key=lambda d: (min(_spread(d, hard_days), 3), d != days[0], -d.toordinal()))
             add(slot, day)
             hard_days.add(day)
+            known_hard.add(day)
 
     # Lifts.
     lift_days = set(lifted) | {s.session_date for s in ahead if s.workout_type == "lifting"}
@@ -758,8 +717,9 @@ def propose(
     light = "" if kind in ("hard", "medium") else "light_"
     no_lift = phase.no_lift if phase else set()
     for number in range(max(lifts, 0)):
-        slot = light + ("lift_a", "lift_b")[(len(lift_days)) % 2]
-        if SLOTS[slot].minutes * SLOTS[slot].rpe > load_left or LIFT_MINUTES > minutes_left:
+        name = ("lift_a", "lift_b")[(len(lift_days)) % 2]
+        slot = light + name
+        if SLOTS[slot].minutes * SLOTS[slot].rpe > load_left or SLOTS[slot].minutes > minutes_left:
             break
         fits = [day for day in usable if day not in no_lift and _spread(day, lift_days) > 1]
         if not fits:
@@ -769,6 +729,9 @@ def propose(
             d not in used and d not in team_days, d not in hard_days,
             d + timedelta(days=1) not in hard_days, min(_spread(d, lift_days), 3), -d.toordinal(),
         ))
+        if {day, day + timedelta(days=1)} & known_hard:
+            # Legs that are fresh for the hard session matter more.
+            slot = f"light_{name}"
         add(slot, day)
         lift_days.add(day)
 

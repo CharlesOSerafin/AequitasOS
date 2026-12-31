@@ -27,7 +27,7 @@ import {
   type Session,
 } from "@/lib/today";
 import { addDays, formatDate, mondayOf } from "@/lib/training";
-import { formatDistance, unitFor } from "@/lib/units";
+import { formatDistance, formatDuration, unitFor } from "@/lib/units";
 import type { PlannedWorkout, PlanWeek } from "@/lib/types";
 
 function SessionList({ sessions }: { sessions: Session[] }) {
@@ -92,7 +92,7 @@ function Suggestion({
             )}
           />
         )}
-        <Figure label="Time" value={`${workout.minutes} min`} />
+        <Figure label="Time" value={formatDuration(workout.minutes)} />
         <Figure label="RPE" value={String(workout.rpe)} />
         {speed && (
           <div className="col-span-2">
@@ -132,7 +132,7 @@ function Finished({ done, day }: { done: DoneWorkout; day: string }) {
     <li className="space-y-3 border-line not-first:border-t not-first:pt-4">
       <div className="flex items-center gap-2">
         <h2 className="min-w-0 text-2xl font-bold break-words">
-          {doneName(done)}
+          {doneName(done, preferences)}
         </h2>
         <CheckCircle
           size={24}
@@ -147,7 +147,10 @@ function Finished({ done, day }: { done: DoneWorkout; day: string }) {
           </span>
         )}
       </div>
-      <WorkoutFigures workout={workout} />
+      <WorkoutFigures
+        workout={workout}
+        named={!done.session?.key.startsWith("event ")}
+      />
       <WorkoutSets workout={workout} />
       {planned && <p className="text-sm text-muted">Planned: {planned}</p>}
     </li>

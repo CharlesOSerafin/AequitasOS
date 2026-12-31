@@ -147,13 +147,61 @@ test("Today shows what was done, and the plan if that was different", async ({
   await page.goto("/today");
 
   const card = todayCard(page);
-  await expect(card.getByRole("heading", { name: "Row" })).toBeVisible();
+  await expect(card.getByRole("heading", { name: "13,000 m row" })).toBeVisible();
   await expect(card).toContainText("13,000 m");
   await expect(card).toContainText("62 min");
   await expect(card).toContainText(
     "Planned: Easy row · 10,000 m · 50 min · RPE 3"
   );
   await expect(card.getByRole("link", { name: "Log it" })).toHaveCount(0);
+});
+
+test("a practice is named by what was done, with its time to the second", async ({
+  page,
+}) => {
+  const row = { ...workout(20, TODAY, "rowing", 29.49), distance_meters: 8000 };
+  await fakeApi(page, {
+    logged: [row],
+    thisWeek: {
+      ...week,
+      workouts: [],
+      team: [
+        {
+          ...week.team[0],
+          session_date: TODAY,
+          title: "10k with firm strokes",
+          minutes: 50,
+          rpe: 4,
+          workout_id: 20,
+        },
+      ],
+    },
+  });
+  const plan = "Planned: 10k with firm strokes · 50 min · RPE 4";
+  for (const path of ["/today", `/plan?day=${TODAY}`]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "8,000 m row" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /firm/ })).toHaveCount(0);
+    await expect(page.getByText(plan)).toBeVisible();
+    await expect(page.getByRole("main")).toContainText("29:29");
+    await expect(page.getByRole("main")).not.toContainText("29.49");
+  }
+});
+
+test("a time can be typed with seconds", async ({ page }) => {
+  const sent = await fakeApi(page);
+  await page.goto("/log");
+  const minutes = page.getByLabel("Minutes");
+  await minutes.pressSequentially("29.");
+  await expect(page.getByLabel("Seconds")).toBeFocused();
+  await page.keyboard.type("29");
+  await expect(minutes).toHaveValue("29");
+  await expect(page.getByLabel("Seconds")).toHaveValue("29");
+  await page.getByLabel(/Distance/).fill("8000");
+  await page.getByRole("button", { name: "Save workout" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  const { duration_minutes } = sent[0].body as { duration_minutes: number };
+  expect(duration_minutes * 60).toBeCloseTo(29 * 60 + 29);
 });
 
 test("Today leaves the plan out if it was followed", async ({ page }) => {
@@ -170,7 +218,7 @@ test("another sport stands in for the suggested one", async ({ page }) => {
   await page.goto("/today");
 
   const card = todayCard(page);
-  await expect(card.getByRole("heading", { name: "Run" })).toBeVisible();
+  await expect(card.getByRole("heading", { name: "Run", exact: true })).toBeVisible();
   await expect(card).toContainText("Planned: Easy row");
   await expect(card.getByRole("link", { name: "Log it" })).toHaveCount(0);
 });
@@ -206,7 +254,7 @@ test("with two sessions, one can be done and one to do", async ({ page }) => {
   await page.goto("/today");
 
   const card = todayCard(page);
-  await expect(card.getByRole("heading")).toHaveText(["Full body", "Row"]);
+  await expect(card.getByRole("heading")).toHaveText(["Full body", "10,000 m row"]);
   await expect(card.getByLabel("Done")).toHaveCount(1);
   await expect(card.getByRole("link", { name: "Log it" })).toBeVisible();
 });
@@ -398,17 +446,36 @@ test("usual numbers say where they come from and can be typed", async ({
   await expect(rows.filter({ hasText: "Hard runs" })).toContainText("None logged yet");
 
   await page.getByRole("button", { name: "Edit 2k" }).click();
-  await page.getByLabel("Time", { exact: true }).fill("7");
+  await expect(page.getByLabel("Minutes")).toHaveValue("7");
+  await expect(page.getByLabel("Seconds")).toHaveValue("06");
+  await page.getByLabel("Minutes").fill("0");
+  await page.getByLabel("Seconds").fill("0");
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
-  await expect(page.getByText("minutes and seconds, like 7:05")).toBeVisible();
-  await page.getByLabel("Time", { exact: true }).fill("6:54");
+  await expect(page.getByText("Type the minutes and seconds.")).toBeVisible();
+  // Key by key, so that a point on its own isn't lost.
+  await page.getByLabel("Minutes").fill("");
+  await page.getByLabel("Minutes").pressSequentially("6");
+  await page.getByLabel("Seconds").fill("");
+  await page.getByLabel("Seconds").pressSequentially("10.9");
+  await expect(page.getByLabel("Seconds")).toHaveValue("10.9");
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
 
   await expect.poll(() => sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({
     method: "PUT",
     path: "/me/usual",
-    body: { key: "test_2000", minutes: 6.9 },
+    body: { key: "test_2000", minutes: expect.closeTo(370.9 / 60, 8) },
+  });
+
+  await page.getByRole("button", { name: "Edit Easy rows" }).click();
+  // Pasted or typed in one go works too.
+  await page.getByLabel("Minutes").fill("2:05.5");
+  await expect(page.getByLabel("Seconds")).toHaveValue("05.5");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect.poll(() => sent).toHaveLength(2);
+  expect(sent[1].body).toEqual({
+    key: "easy_row",
+    speed: expect.closeTo((500 * 60) / 125.5, 8),
   });
 });
 

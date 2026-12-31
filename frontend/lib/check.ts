@@ -4,6 +4,7 @@
 import type { Preferences, Workout, WorkoutInput } from "@/lib/types";
 import {
   formatDistance,
+  formatDuration,
   fromMeters,
   unitFor,
   type DistanceUnit,
@@ -62,7 +63,7 @@ export function findDoubt(
         .map((factor) => meters * factor)
         .find(fits);
       return {
-        text: `${typed(meters, unit)} in ${minutes} min doesn't look right.${
+        text: `${typed(meters, unit)} in ${formatDuration(minutes)} doesn't look right.${
           meant ? "" : " Check the distance and the time."
         }`,
         meters: meant,
@@ -71,7 +72,7 @@ export function findDoubt(
   }
 
   if (minutes > LONG_MINUTES) {
-    return { text: `${minutes} min is ${(minutes / 60).toFixed(1)} hours. Is that right?` };
+    return { text: `${formatDuration(minutes)} is ${(minutes / 60).toFixed(1)} hours. Is that right?` };
   }
 
   for (const set of data.sets ?? []) {

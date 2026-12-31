@@ -69,11 +69,14 @@ class PlanWeek(Base):
     team_load = Column(Float, nullable=False)
     # The same for events: a hash of the ones that shaped this week.
     events_key = Column(String(64), nullable=True)
+    # What its lifts are for: build, strength or power. See app/lifting.py.
+    lift_stage = Column(String(10), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     workouts = relationship(
         "PlannedWorkout",
         order_by="[PlannedWorkout.planned_date, PlannedWorkout.id]",
+        back_populates="week",
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
@@ -108,3 +111,5 @@ class PlannedWorkout(Base):
     # What the app first suggested, once the user has changed it. It has the
     # fields in CONTENT in app/plan.py.
     original = Column(JSON(none_as_null=True), nullable=True)
+
+    week = relationship("PlanWeek", back_populates="workouts")

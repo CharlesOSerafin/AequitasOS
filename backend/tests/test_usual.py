@@ -153,6 +153,7 @@ def test_the_plan_uses_them(client, ready):  # noqa: F811
     assert row["speed_low"] < 200 < row["speed_high"]
     assert row["distance_meters"] == pytest.approx(row["minutes"] * 200, abs=300)
     squats = [s for w in workouts for s in w["sets"] if s["exercise"] == "Back squat"]
-    assert squats and {s["weight_kg"] for s in squats} == {100}
+    # 8 reps with 3 left, and 10% off for a lift that's only been done once.
+    assert squats and {s["weight_kg"] for s in squats} == {80}
     pulls = [s for w in workouts for s in w["sets"] if s["exercise"] == "Bench pull"]
     assert pulls and {s["weight_kg"] for s in pulls} == {None}

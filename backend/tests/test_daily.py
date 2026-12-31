@@ -28,7 +28,7 @@ def made(slot, sport="rowing", minutes=None):
     ("intervals", None, ("easy", 30), ("quick_intervals", 30)),
     ("steady_hard", None, ("easy", 30), ("quick_steady", 30)),
     ("race_sharp", None, ("easy", 30), None),
-    ("lift_a", None, ("light_lift_a", 45), ("quick_lift_a", 30)),
+    ("lift_a", None, ("light_lift_a", 35), ("quick_lift_a", 30)),
     ("light_lift_b", None, None, ("light_quick_lift_b", 30)),
     ("light_quick_lift_b", None, None, None),
 ])
@@ -44,7 +44,6 @@ def test_a_short_version_keeps_the_aim():
     hard = made("intervals")
     short = plan.version(hard, "short", NO_TARGET)
     assert short.rpe == hard.rpe
-    assert len(plan.lift_sets("quick_lift_a")) == 6
     # The steps still know where it is.
     assert plan.step(short, "harder", NO_TARGET).slot == "intervals"
     assert plan.step(made("quick_lift_a"), "easier", NO_TARGET).slot == "light_lift_a"
