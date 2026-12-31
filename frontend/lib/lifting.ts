@@ -17,7 +17,7 @@ export function toKg(value: number, unit: WeightUnit): number {
   return Number((value * perUnit(unit)).toFixed(4));
 }
 
-function formatWeight(kg: number, unit: WeightUnit): string {
+export function formatWeight(kg: number, unit: WeightUnit): string {
   return `${fromKg(kg, unit).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${unit}`;
 }
 

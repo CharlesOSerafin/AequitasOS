@@ -17,6 +17,8 @@ import type {
   TeamSession,
   TeamSessionInput,
   TrainingWeek,
+  UsualInput,
+  UsualNumbers,
   User,
   Workout,
   WorkoutInput,
@@ -128,6 +130,14 @@ export function updateAccount(
 
 export function getHeartRates() {
   return request<HeartRates>("GET", "/me/heart-rates", "Couldn't load your heart rates");
+}
+
+export function getUsualNumbers() {
+  return request<UsualNumbers>("GET", "/me/usual", "Couldn't load your usual numbers");
+}
+
+export function setUsualNumber(data: UsualInput) {
+  return request<UsualNumbers>("PUT", "/me/usual", "Couldn't save that", data);
 }
 
 export function changeEmail(data: { email: string; current_password: string }) {

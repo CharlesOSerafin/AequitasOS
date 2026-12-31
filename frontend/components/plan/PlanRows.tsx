@@ -68,11 +68,6 @@ export function targetsOf(workout: PlannedWorkout, preferences: Preferences) {
   };
 }
 
-// The sets of a lift the user wrote. The app's own are in its text.
-export function PlannedSets({ workout }: { workout: PlannedWorkout }) {
-  return workout.slot === "own" ? <WorkoutSets workout={workout} /> : null;
-}
-
 // The reason for a workout, for whoever wants it.
 export function Why({ workout }: { workout: PlannedWorkout }) {
   if (!workout.why) return null;
@@ -340,7 +335,7 @@ export function PlannedRow({
               </p>
             )}
             <p className="text-sm empty:hidden">{workout.detail}</p>
-            <PlannedSets workout={workout} />
+            <WorkoutSets workout={workout} />
             <Why workout={workout} />
           </>
         )}

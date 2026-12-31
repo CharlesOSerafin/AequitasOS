@@ -430,15 +430,23 @@ def _swap(curve):
     return [(y, x) for x, y in curve]
 
 
-def targets(user: User, entries: list[Entry], day: date):
+def targets(user: User, entries: list[Entry], day: date, tests: list[tuple] = ()):
     """A function from a planned workout to its Target.
 
     It runs the same formulas as the estimates the other way around, so a
-    workout done at its target gets about the RPE that was planned.
+    workout done at its target gets about the RPE that was planned. `tests` are
+    rowing results that aren't in the log, as a day, meters and minutes.
     """
     if not has_profile(user):
         return lambda kind, rpe, minutes, rest_minutes=0: Target()
     bests = _find_bests(user, entries)
+    ceiling = expected_best("rowing", WORLD_CLASS_VO2MAX, user)
+    typed = [
+        (when, _at_reference("rowing", _watts(meters, minutes), minutes))
+        for when, meters, minutes in tests if minutes >= BEST_MINUTES[0]
+    ]
+    rows = sorted([*zip(*bests["rowing"]), *(t for t in typed if t[1] <= ceiling)])
+    bests["rowing"] = ([when for when, _ in rows], [best for _, best in rows])
     max_heart_rate = _max_heart_rate(
         user, day.year, [e.max_heart_rate for e in entries if e.max_heart_rate]
     )

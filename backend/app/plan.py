@@ -156,23 +156,19 @@ SLOTS = {
         "https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/", 30, 6, 4, 9,
     ),
     "lift_a": Slot(
-        "Lift A", "Back squat 3 x 5, bench pull 3 x 6, Romanian deadlift 3 x 8, plank "
-        "3 x 45 seconds. Stop each set with 2 or 3 reps left.",
+        "Lift A", "Finish with a plank, 3 x 45 seconds. Stop each set with 2 or 3 reps left.",
         _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 5,
     ),
     "lift_b": Slot(
-        "Lift B", "Trap bar deadlift 3 x 5, dumbbell bench press 3 x 8, one-arm row 3 x 8 "
-        "each side, split squat 2 x 8 each side. Stop each set with 2 or 3 reps left.",
+        "Lift B", "Do the row and the split squat on each side. Stop each set with 2 or 3 reps left.",
         _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 5,
     ),
     "light_lift_a": Slot(
-        "Light lift A", "Back squat, bench pull and Romanian deadlift, 2 sets of 6 each, and "
-        "plank 2 x 45 seconds. Stop each set with 4 reps left.",
+        "Light lift A", "Finish with a plank, 2 x 45 seconds. Stop each set with 4 reps left.",
         _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 4,
     ),
     "light_lift_b": Slot(
-        "Light lift B", "Trap bar deadlift, dumbbell bench press, one-arm row and split squat, "
-        "2 sets of 6 each. Stop each set with 4 reps left.",
+        "Light lift B", "Do the row and the split squat on each side. Stop each set with 4 reps left.",
         _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 4,
     ),
     # What the user makes of a suggestion.
@@ -180,8 +176,8 @@ SLOTS = {
     "own": Slot("Your workout", "", "", ""),
 }
 
-# The exercises of each lift, as sets and reps. Planks are timed, so only the
-# text has them.
+# The exercises of each lift, as sets and reps. The plank is timed, so only
+# the text has it.
 LIFT_SETS = {
     "lift_a": (("Back squat", 3, 5), ("Bench pull", 3, 6), ("Romanian deadlift", 3, 8)),
     "lift_b": (

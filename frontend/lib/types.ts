@@ -178,7 +178,7 @@ export type PlannedWorkout = {
   slot: string;
   title: string;
   detail: string | null;
-  // For a lift. The app's own have no weights.
+  // For a lift. A weight is null while the app doesn't know a good one.
   sets: LiftingSet[];
   // Whether the user changed it, so it can be put back.
   changed: boolean;
@@ -197,6 +197,42 @@ export type PlannedWorkout = {
   heart_rate_low: number | null;
   heart_rate_high: number | null;
   workout_id: number | null;
+};
+
+// Counts are null for a number the user typed.
+export type UsualNumbers = {
+  // In meters per minute.
+  paces: { key: string; speed: number; count: number | null }[];
+  tests: {
+    key: string;
+    meters: number;
+    latest_minutes: number;
+    latest_day: string;
+    best_minutes: number;
+    best_day: string;
+    typed: boolean;
+  }[];
+  lifts: {
+    key: string;
+    exercise: string;
+    weight_kg: number;
+    reps: number;
+    best_weight_kg: number | null;
+    best_reps: number | null;
+    count: number | null;
+  }[];
+  // With fewer workouts behind it, a number is a guess.
+  enough: number;
+};
+
+// With only the key, the typed number is removed.
+export type UsualInput = {
+  key: string;
+  speed?: number;
+  minutes?: number;
+  exercise?: string;
+  weight_kg?: number;
+  reps?: number;
 };
 
 export type OwnWorkoutInput = {

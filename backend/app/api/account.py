@@ -1,16 +1,17 @@
 """The signed-in user's own account."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response # type: ignore
 from sqlalchemy.exc import IntegrityError # type: ignore
 from sqlalchemy.orm import Session # type: ignore
 
+from app import usual
 from app.api.auth import find_by_email
 from app.api.goals import get_goals
 from app.api.workouts import get_workouts
 from app.db.session import get_db
-from app.effort import PROFILE_FIELDS, heart_rates, refresh_estimates
+from app.effort import PROFILE_FIELDS, heart_rates, load_entries, refresh_estimates
 from app.models.goal import Goal
 from app.models.plan import Event, PlannedWorkout, PlanWeek, TeamSession
 from app.models.user import User
@@ -24,6 +25,11 @@ from app.schemas.user import (
     PasswordChange,
     PasswordConfirmation,
     AccountUpdate,
+    UsualInput,
+    UsualLift,
+    UsualPace,
+    UsualRead,
+    UsualTest,
 )
 from app.schemas.workout import WorkoutRead
 from app.security.dependencies import get_current_user, session_cookie
@@ -77,6 +83,71 @@ def read_heart_rates(
     current_user: User = Depends(get_current_user)
 ):
     return heart_rates(db, current_user)
+
+def read_usual_numbers(db: Session, user: User) -> UsualRead:
+    entries = list(load_entries(db, user.id).values())
+    # The app has no idea of the user's own day here. A day ahead of UTC is fine.
+    today = datetime.now(timezone.utc).date() + timedelta(days=1)
+    paces = usual.usual_paces(user, entries, today)
+    lifts = usual.usual_lifts(user, [entry.workout for entry in entries], today)
+    return UsualRead(
+        paces=[
+            UsualPace(key=key, speed=paces[key].speed, count=paces[key].count)
+            for key in usual.PACES if key in paces
+        ],
+        tests=[
+            UsualTest(
+                key=key, meters=usual.TESTS[key], typed=typed,
+                latest_minutes=latest.minutes, latest_day=latest.day,
+                best_minutes=best.minutes, best_day=best.day,
+            ) for key, (latest, best, typed) in usual.test_results(user, entries).items()
+        ],
+        lifts=[UsualLift(key=f"lift:{key}", **lift._asdict()) for key, lift in lifts.items()],
+        enough=usual.ENOUGH,
+    )
+
+@router.get("/usual", response_model=UsualRead)
+def get_usual_numbers(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Usual paces, test results and weights, which the plan takes its targets from."""
+    return read_usual_numbers(db, current_user)
+
+@router.put("/usual", response_model=UsualRead)
+def set_usual_number(
+    data: UsualInput,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    key, value = data.key, None
+    if key in usual.PACES:
+        value = data.speed and {"speed": data.speed}
+    elif key in usual.TESTS:
+        value = data.minutes and {
+            "minutes": data.minutes, "day": datetime.now(timezone.utc).date().isoformat(),
+        }
+        if value and usual.TESTS[key] / data.minutes >= usual.TOO_FAST:
+            raise HTTPException(400, "That time looks too fast")
+    elif key.startswith("lift:"):
+        name = usual.exercise_key(data.exercise or key[5:])
+        if not name:
+            raise HTTPException(400, "Name the exercise")
+        key = f"lift:{name}"
+        value = data.weight_kg and data.reps and {
+            "exercise": " ".join((data.exercise or name).split()),
+            "weight_kg": data.weight_kg, "reps": data.reps,
+        }
+    else:
+        raise HTTPException(400, "Unknown number")
+    numbers = {k: v for k, v in usual.typed_numbers(current_user).items() if k != key}
+    if value:
+        numbers[key] = value
+    if len(numbers) > 200:
+        raise HTTPException(400, "That's too many exercises")
+    current_user.usual_numbers = numbers or None
+    db.commit()
+    return read_usual_numbers(db, current_user)
 
 @router.put("/email", response_model=AccountRead)
 def change_email(
@@ -134,6 +205,7 @@ def export_data(
     return {
         "exported_at": datetime.now(timezone.utc),
         "account": AccountRead.model_validate(current_user),
+        "usual_numbers": usual.typed_numbers(current_user),
         "workouts": [
             WorkoutRead.model_validate(workout)
             for workout in get_workouts(db=db, current_user=current_user)
