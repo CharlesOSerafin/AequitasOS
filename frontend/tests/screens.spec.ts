@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fakeApi, unplanned, workouts } from "./data";
+import {
+  fakeApi,
+  planned,
+  TODAY,
+  unplanned,
+  week,
+  workout,
+  workouts,
+} from "./data";
 
 const SCREENS = [
   { path: "/", shows: "Athletic Training, Performance and Recovery" },
@@ -109,6 +117,109 @@ test("Today shows the workout, the week and tomorrow", async ({ page }) => {
   await expect(page.getByText("1/3")).toBeVisible();
   await expect(page.getByText("1/1")).toBeVisible();
   await expect(page.getByText("Morning practice")).toBeVisible();
+});
+
+function todayCard(page: Page) {
+  return page.getByRole("region", { name: "Today", exact: true });
+}
+
+// This week, with today's suggestion done by that workout.
+function weekDoneBy(id: number, extra: Partial<typeof planned>[] = []) {
+  return {
+    ...week,
+    workouts: [
+      week.workouts[0],
+      { ...planned, workout_id: id },
+      ...extra.map((change) => ({ ...planned, ...change })),
+    ],
+  };
+}
+
+test("Today shows what was done, and the plan if that was different", async ({
+  page,
+}) => {
+  const row = {
+    ...workout(20, TODAY, "rowing", 62),
+    distance_meters: 13_000,
+    intensity_rpe: 5,
+  };
+  await fakeApi(page, { thisWeek: weekDoneBy(20), logged: [row] });
+  await page.goto("/today");
+
+  const card = todayCard(page);
+  await expect(card.getByRole("heading", { name: "Row" })).toBeVisible();
+  await expect(card).toContainText("13,000 m");
+  await expect(card).toContainText("62 min");
+  await expect(card).toContainText(
+    "Planned: Easy row · 10,000 m · 50 min · RPE 3"
+  );
+  await expect(card.getByRole("link", { name: "Log it" })).toHaveCount(0);
+});
+
+test("Today leaves the plan out if it was followed", async ({ page }) => {
+  const row = { ...workout(20, TODAY, "rowing", 49), distance_meters: 10_020 };
+  await fakeApi(page, { thisWeek: weekDoneBy(20), logged: [row] });
+  await page.goto("/today");
+
+  await expect(todayCard(page)).toContainText("10,020 m");
+  await expect(todayCard(page)).not.toContainText("Planned");
+});
+
+test("another sport stands in for the suggested one", async ({ page }) => {
+  await fakeApi(page, { logged: [workout(20, TODAY, "running", 40)] });
+  await page.goto("/today");
+
+  const card = todayCard(page);
+  await expect(card.getByRole("heading", { name: "Run" })).toBeVisible();
+  await expect(card).toContainText("Planned: Easy row");
+  await expect(card.getByRole("link", { name: "Log it" })).toHaveCount(0);
+});
+
+for (const [name, logged] of [
+  ["a short jog", workout(20, TODAY, "running", 10)],
+  ["a lift", workout(20, TODAY, "lifting", 45)],
+] as const) {
+  test(`${name} leaves the suggestion to do`, async ({ page }) => {
+    await fakeApi(page, { logged: [logged] });
+    await page.goto("/today");
+
+    const card = todayCard(page);
+    await expect(card.getByRole("heading", { name: "Easy row" })).toBeVisible();
+    await expect(card.getByRole("link", { name: "Log it" })).toBeVisible();
+    await expect(card.getByLabel("Done")).toHaveCount(1);
+    await expect(card).not.toContainText("Planned");
+  });
+}
+
+test("with two sessions, one can be done and one to do", async ({ page }) => {
+  const lift = {
+    id: 3,
+    workout_type: "lifting",
+    slot: "lift",
+    title: "Full body",
+    distance_meters: null,
+    speed_low: null,
+    speed_high: null,
+  };
+  const row = { ...workout(20, TODAY, "rowing", 50), distance_meters: 10_000 };
+  await fakeApi(page, { thisWeek: weekDoneBy(20, [lift]), logged: [row] });
+  await page.goto("/today");
+
+  const card = todayCard(page);
+  await expect(card.getByRole("heading")).toHaveText(["Full body", "Row"]);
+  await expect(card.getByLabel("Done")).toHaveCount(1);
+  await expect(card.getByRole("link", { name: "Log it" })).toBeVisible();
+});
+
+test("a week can still be planned after logging today", async ({ page }) => {
+  await fakeApi(page, {
+    thisWeek: unplanned,
+    logged: [workout(20, TODAY, "rowing", 40)],
+  });
+  await page.goto("/today");
+
+  await expect(page.getByRole("button", { name: "Plan this week" })).toBeVisible();
+  await expect(todayCard(page)).toContainText("8,000 m");
 });
 
 test("Log it fills in the suggestion and saves it", async ({ page }) => {

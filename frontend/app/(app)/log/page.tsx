@@ -6,13 +6,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAppData } from "@/components/AppData";
 import EditButton from "@/components/EditButton";
 import EstimateNote from "@/components/EstimateNote";
-import Figure from "@/components/Figure";
 import WorkoutForm from "@/components/WorkoutForm";
 import WorkoutIcon from "@/components/WorkoutIcon";
-import { describeSets, groupSets } from "@/lib/lifting";
+import { WorkoutFigures, WorkoutSets } from "@/components/WorkoutNumbers";
 import { searchWorkouts } from "@/lib/search";
-import { effortOf, formatDate } from "@/lib/training";
-import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
+import { formatDate } from "@/lib/training";
 import { DISTANCE_TYPES, WORKOUT_TYPES, type Workout } from "@/lib/types";
 
 // Where a workout came from or went to, in as few words as it takes.
@@ -32,12 +30,6 @@ function sourcesOf(workout: Workout): string[] {
   return names;
 }
 
-// "2:30.0 /500m" as a number and its unit.
-function split(text: string) {
-  const [value, unit] = text.split(" ");
-  return { value, unit };
-}
-
 function WorkoutRow({
   workout,
   askFeel,
@@ -46,15 +38,7 @@ function WorkoutRow({
   // Whether to ask how it felt.
   askFeel: boolean;
 }) {
-  const { today, preferences, editWorkout, removeWorkout } = useAppData();
-  const speed = workoutSpeed(workout, preferences);
-  const effort = effortOf(workout);
-  const distance =
-    workout.distance_meters &&
-    formatDistance(
-      workout.distance_meters,
-      unitFor(workout.workout_type, preferences)
-    );
+  const { today, editWorkout, removeWorkout } = useAppData();
   const [editing, setEditing] = useState(false);
 
   if (editing) {
@@ -95,29 +79,10 @@ function WorkoutRow({
         />
       </div>
 
-      <dl className="flex flex-wrap gap-x-6 gap-y-2">
-        {distance && <Figure label="Distance" {...split(distance)} />}
-        {speed && <Figure label={speed.label} {...split(speed.value)} />}
-        <Figure label="Time" value={String(workout.duration_minutes)} unit="min" />
-        {effort && (
-          <Figure
-            label={workout.intensity_rpe ? "RPE" : "Est. RPE"}
-            value={String(effort)}
-          />
-        )}
-      </dl>
+      <WorkoutFigures workout={workout} />
 
       <div className="space-y-2 empty:hidden">
-        {workout.sets.length > 0 && (
-          <ul className="text-sm">
-            {groupSets(workout.sets).map(({ exercise, sets }, index) => (
-              <li key={index} className="break-words">
-                <span className="font-semibold">{exercise}</span>{" "}
-                {describeSets(sets, preferences.weight_unit)}
-              </li>
-            ))}
-          </ul>
-        )}
+        <WorkoutSets workout={workout} />
 
         {askFeel && <EstimateNote workout={workout} />}
 
