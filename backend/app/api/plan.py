@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session # type: ignore
 
 from app import plan
 from app.db.session import get_db
-from app.effort import load_entries, targets
+from app.effort import Target, load_entries, targets
 from app.models.plan import Event, PlannedWorkout, PlanWeek, TeamSession
 from app.models.user import User
 from app.models.workout import Workout
@@ -19,16 +19,19 @@ from app.schemas.common import RowId
 from app.schemas.plan import (
     EventInput,
     EventRead,
+    OwnWorkout,
     PlannedWorkoutRead,
     PlannedWorkoutUpdate,
     PlanRead,
     PlanRequest,
     Question,
+    StepRequest,
     TeamSchedule,
     TeamSessionBase,
     TeamSessionCreate,
     TeamSessionRead,
 )
+from app.schemas.workout import SetRead
 from app.security.dependencies import get_current_user
 
 router = APIRouter(prefix="/plan", tags=["plan"])
@@ -144,12 +147,66 @@ def find_warnings(user: User, team, workouts, races, event_minutes) -> List[str]
     return warnings
 
 
-def describe(workout: PlannedWorkout, workout_id: Optional[int] = None) -> PlannedWorkoutRead:
+def is_hard(workout: Workout) -> bool:
+    rpe = workout.intensity_rpe or workout.estimated_rpe
+    return workout.workout_type in plan.FADE and rpe is not None and rpe >= plan.HARD_RPE
+
+
+def find_change_warnings(db: Session, user: User, week: date, team, workouts, races, event_minutes, logged):
+    """What to know about each workout the user changed, by its id."""
+    changed = [w for w in workouts if w.original is not None]
+    if not changed:
+        return {}
+    end = week + plan.WEEK
+    # The days around the week count too.
+    around = [*get_logged(db, user, week - DAY, week), *logged]
+    practices = get_team(db, user, week - DAY, week) + team + get_team(db, user, end, end + DAY)
+    planned = list(workouts)
+    for other in (find_week(db, user, week - plan.WEEK), find_week(db, user, end)):
+        planned += other.workouts if other else []
+
+    def is_hard_plan(workout):
+        return workout.workout_type in plan.FADE and workout.rpe >= plan.HARD_RPE
+
+    total = sum(map(plan.team_minutes, team)) + sum(w.minutes for w in workouts) + event_minutes
+    found = {}
+    for workout in changed:
+        lines = []
+        if is_hard_plan(workout):
+            days = {s.session_date for s in practices if s.rpe and plan.may_be_hard(s)}
+            days |= {race.event_date for race in races}
+            days |= {w.planned_date for w in planned if w is not workout and is_hard_plan(w)}
+            # What was logged on the day itself may be this workout.
+            days |= {w.workout_date for w in around if is_hard(w) and w.workout_date != workout.planned_date}
+            day = workout.planned_date
+            if day in days:
+                lines.append("That makes two hard sessions in one day.")
+            elif day - DAY in days or day + DAY in days:
+                lines.append("That makes two hard days in a row.")
+        if (
+            user.max_weekly_hours and total > user.max_weekly_hours * 60
+            and workout.minutes > workout.original["minutes"]
+        ):
+            lines.append(f"Your week is now past your maximum of {user.max_weekly_hours:g} hours.")
+        if lines:
+            found[workout.id] = " ".join(lines)
+    return found
+
+
+def describe(
+    workout: PlannedWorkout, workout_id: Optional[int] = None, warning: Optional[str] = None,
+) -> PlannedWorkoutRead:
     read = PlannedWorkoutRead.model_validate(workout)
     slot = plan.SLOTS[workout.slot]
-    read.title, read.why, read.source = slot.title, slot.why, slot.source
+    read.title, read.why, read.source = workout.title or slot.title, slot.why, slot.source
     read.detail = workout.detail or slot.detail
-    read.workout_id = workout_id
+    read.sets = [SetRead(**s) for s in workout.sets or plan.lift_sets(workout.slot)]
+    read.changed = workout.original is not None
+    # The targets don't matter for whether there's a step.
+    read.can_ease, read.can_harden = (
+        plan.step(workout, way, lambda *_: Target()) is not None for way in ("easier", "harder")
+    )
+    read.workout_id, read.warning = workout_id, warning
     return read
 
 
@@ -188,6 +245,9 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         read.workout_id = team_done.get(session.id)
         sessions.append(read)
     phase = saved or plan.week_phase(user, week, events)
+    change_warnings = find_change_warnings(
+        db, user, week, team, workouts, races, event_minutes, logged
+    )
     return PlanRead(
         week_start=week,
         kind=phase.kind if phase else None,
@@ -202,7 +262,7 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         out_of_date=saved is not None and (
             saved.team_minutes, saved.team_load, saved.events_key
         ) != (minutes, sum(map(plan.team_load, team)), events_key(events)),
-        workouts=[describe(w, planned_done.get(w.id)) for w in workouts],
+        workouts=[describe(w, planned_done.get(w.id), change_warnings.get(w.id)) for w in workouts],
         warnings=find_warnings(user, team, workouts, races, event_minutes),
         question=None if saved else find_question(db, user, week, today),
     )
@@ -240,7 +300,8 @@ def plan_week(
 ):
     """Propose the workouts of a week, from today if it has already started.
 
-    Planning again replaces them, apart from the ones on days gone by.
+    Planning again replaces them, apart from the ones on days gone by. Adjusting
+    also keeps today's and the ones the user changed.
     """
     user, today, week = current_user, check_today(data.today), check_week(week)
     if not user.weekly_hours or not user.plan_start:
@@ -250,7 +311,7 @@ def plan_week(
     if week > today + WEEKS_AHEAD * plan.WEEK:
         raise HTTPException(400, "That week is too far ahead to plan")
 
-    question = find_question(db, user, week, today) if data.answer else None
+    question = find_question(db, user, week, today) if data.answer and not data.adjust else None
     if question and question.kind == "break":
         user.plan_start = week + 2 * plan.WEEK
         user.plan_eases_in = True
@@ -266,6 +327,10 @@ def plan_week(
     end = week + plan.WEEK
     team = get_team(db, user, week, end)
     saved = find_week(db, user, week)
+    if data.adjust:
+        if saved is None:
+            raise HTTPException(400, "Plan this week first")
+        kind, share, data.focus = saved.kind, saved.share, saved.focus
     if saved is None:
         saved = PlanWeek(user_id=user.id, week_start=week)
         db.add(saved)
@@ -275,16 +340,44 @@ def plan_week(
     recent = [w for w in logged if w.workout_date > today - timedelta(days=180)]
     # Someone who already trained today gets a plan from tomorrow.
     trained_today = any(w.workout_date == today for w in logged)
-    first_day = max(week, today + DAY if trained_today else today)
+    first_day = max(week, today + DAY if trained_today or data.adjust else today)
+    if first_day >= end:
+        raise HTTPException(400, "This week has no days left to plan")
     done = [w for w in logged if week <= w.workout_date < first_day]
-
-    def is_hard(workout):
-        rpe = workout.intensity_rpe or workout.estimated_rpe
-        return workout.workout_type in plan.FADE and rpe is not None and rpe >= plan.HARD_RPE
+    kept = [
+        w for w in saved.workouts
+        if w.planned_date < first_day or data.adjust and w.original is not None
+    ]
+    # What the user set themselves is planned around, like a practice.
+    fixed = [
+        TeamSession(
+            session_date=w.planned_date, workout_type=w.workout_type, minutes=w.minutes, rpe=w.rpe,
+        ) for w in kept if w.planned_date >= first_day
+    ]
+    # Still to do today, when the plan starts tomorrow.
+    to_do = []
+    extra_load = 0
+    if data.adjust and today >= week:
+        team_done, planned_done = plan.match(done, team, saved.workouts, saved.planned_from)
+        to_do = [s for s in team if s.session_date == today and s.id not in team_done]
+        for workout in kept:
+            if workout.planned_date != today or workout.id in planned_done:
+                continue
+            to_do.append(TeamSession(
+                session_date=today, workout_type=workout.workout_type,
+                minutes=workout.minutes, rpe=workout.rpe,
+            ))
+            if workout.original:
+                added = workout.minutes * workout.rpe - (
+                    workout.original["minutes"] * workout.original["rpe"]
+                )
+                extra_load += max(added, 0)
+        to_do = [s for s in to_do if s.workout_type != "off"]
 
     neighbors = get_team(db, user, week - DAY, week) + get_team(db, user, end, end + DAY)
     hard_nearby = {s.session_date for s in neighbors if plan.may_be_hard(s)}
     hard_nearby |= {w.workout_date for w in logged if is_hard(w) and week - DAY <= w.workout_date < first_day}
+    hard_nearby |= {s.session_date for s in to_do if plan.may_be_hard(s)}
     nearby = [week - DAY, end]
     hard_nearby |= {
         day for day, in db.query(Event.event_date).filter(
@@ -301,12 +394,14 @@ def plan_week(
     proposal = plan.propose(
         user, week, first_day, kind, share, sport, target,
         focus=data.focus,
-        team=team,
+        team=team + fixed,
         hard_nearby=hard_nearby,
-        trained={w.workout_date for w in done},
-        lifted=[w.workout_date for w in done if w.workout_type == "lifting"],
-        hard_done=sum(map(is_hard, done)),
-        minutes_done=sum(w.duration_minutes for w in done) + sum(
+        trained={w.workout_date for w in done} | {s.session_date for s in to_do},
+        lifted=[w.workout_date for w in done if w.workout_type == "lifting"]
+        + [s.session_date for s in to_do if s.workout_type == "lifting"],
+        hard_done=sum(map(is_hard, done)) + sum(map(plan.may_be_hard, to_do)),
+        extra_load=extra_load,
+        minutes_done=sum(w.duration_minutes for w in done) + sum(map(plan.team_minutes, to_do)) + sum(
             plan.race_day_minutes(e, target) for e in events if first_day <= e.event_date < end
         ),
         phase=phase,
@@ -317,7 +412,7 @@ def plan_week(
     saved.team_minutes = sum(map(plan.team_minutes, team))
     saved.team_load = sum(map(plan.team_load, team))
     saved.events_key = events_key(events)
-    saved.workouts = [w for w in saved.workouts if w.planned_date < first_day] + proposal.workouts
+    saved.workouts = kept + proposal.workouts
     try:
         db.commit()
     except IntegrityError:
@@ -340,6 +435,12 @@ def clear_week(
     db.delete(saved)
     db.commit()
     return {"message": "Plan removed"}
+
+
+def run_limit(entries, day: date) -> float:
+    logged = [entry.workout for entry in entries.values()]
+    # Down to 5 minutes, but never to nothing.
+    return max(plan.longest_run(logged, day) // 5 * 5, 5)
 
 
 def get_owned_workout(db: Session, planned_id: int, user: User) -> tuple[PlannedWorkout, PlanWeek]:
@@ -365,28 +466,94 @@ def update_planned(
             raise HTTPException(400, "Pick a day in the same week")
         workout.planned_date = data.planned_date
     if data.workout_type and data.workout_type != workout.workout_type:
+        if workout.slot in ("own", "rest"):
+            raise HTTPException(400, "Edit the workout to change its sport")
         if workout.workout_type not in plan.FADE:
             raise HTTPException(400, "A lift can't be swapped for another sport")
-        if workout.slot.startswith("race"):
-            # Race practice only makes sense in the sport of the race.
-            workout.slot, workout.detail = "short_intervals", None
+        # Race practice only makes sense in the sport of the race.
+        slot = "short_intervals" if workout.slot.startswith("race") else workout.slot
         entries = load_entries(db, current_user.id)
         minutes = workout.minutes
         if data.workout_type == "running":
-            logged = [entry.workout for entry in entries.values()]
-            # Down to 5 minutes, but never to nothing.
-            limit = max(plan.longest_run(logged, workout.planned_date) // 5 * 5, 5)
-            minutes = min(minutes, limit)
+            minutes = min(minutes, run_limit(entries, workout.planned_date))
         swapped = plan.make(
-            workout.slot, workout.planned_date, data.workout_type,
+            slot, workout.planned_date, data.workout_type,
             targets(current_user, list(entries.values()), workout.planned_date), minutes,
         )
-        for field in (
-            "workout_type", "minutes", "distance_meters",
-            "speed_low", "speed_high", "heart_rate_low", "heart_rate_high",
-        ):
-            setattr(workout, field, getattr(swapped, field))
+        if slot == workout.slot:
+            swapped.detail = workout.detail
+        plan.change(workout, plan.content(swapped))
     db.commit()
+    return describe(workout)
+
+
+@router.post("/workouts/{planned_id}/step", response_model=PlannedWorkoutRead)
+def step_planned(
+    planned_id: RowId,
+    data: StepRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Trade a workout for one a step easier or harder."""
+    workout, _ = get_owned_workout(db, planned_id, current_user)
+    entries = load_entries(db, current_user.id)
+    target = targets(current_user, list(entries.values()), workout.planned_date)
+    sport = (workout.original or {}).get("workout_type") if workout.slot == "rest" else workout.workout_type
+    found = plan.step(
+        workout, data.direction, target,
+        shortest=plan.shortest_row(current_user, target) if sport == "rowing" else 0,
+        run_limit=run_limit(entries, workout.planned_date),
+    )
+    if found is None:
+        raise HTTPException(400, f"There's nothing {data.direction} than this one")
+    plan.change(workout, plan.content(found))
+    db.commit()
+    return describe(workout)
+
+
+@router.put("/workouts/{planned_id}", response_model=PlannedWorkoutRead)
+def write_planned(
+    planned_id: RowId,
+    data: OwnWorkout,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Make a workout what the user wants it to be."""
+    workout, _ = get_owned_workout(db, planned_id, current_user)
+    heart_rate = {}
+    # In a hard session it isn't known which part the effort is for.
+    if data.workout_type in plan.FADE and data.rpe < plan.HARD_RPE:
+        aim = get_targets(db, current_user, workout.planned_date)(data.workout_type, data.rpe, data.minutes)
+        heart_rate = {"heart_rate_low": aim.heart_rate_low, "heart_rate_high": aim.heart_rate_high}
+    lifting = data.workout_type == "lifting"
+    plan.change(workout, {
+        **heart_rate,
+        "slot": "own",
+        "workout_type": data.workout_type,
+        "title": data.title,
+        "minutes": data.minutes,
+        "distance_meters": None if lifting else data.distance_meters,
+        "rpe": data.rpe,
+        "detail": data.detail or None,
+        "sets": [s.model_dump() for s in data.sets] if lifting and data.sets else None,
+        "speed_low": None if lifting else data.speed,
+        "speed_high": None if lifting else data.speed,
+    })
+    db.commit()
+    return describe(workout)
+
+
+@router.post("/workouts/{planned_id}/restore", response_model=PlannedWorkoutRead)
+def restore_planned(
+    planned_id: RowId,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Go back to what the app first suggested."""
+    workout, _ = get_owned_workout(db, planned_id, current_user)
+    if workout.original is not None:
+        plan.change(workout, workout.original)
+        db.commit()
     return describe(workout)
 
 

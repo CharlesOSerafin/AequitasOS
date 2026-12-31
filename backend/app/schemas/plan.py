@@ -3,6 +3,8 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator # type: ignore
 
+from app.schemas.workout import SetInput, SetRead
+
 Sport = Literal["rowing", "running", "biking"]
 
 
@@ -96,8 +98,17 @@ class PlannedWorkoutRead(BaseModel):
     planned_date: date
     workout_type: str
     slot: str
-    title: str = ""
+    title: Optional[str] = None
     detail: Optional[str] = None
+    # For a lift. The app's own have no weights yet.
+    sets: List[SetRead] = []
+    # Whether the user changed it, so it can be put back.
+    changed: bool = False
+    # Whether there's a step in that direction.
+    can_ease: bool = False
+    can_harden: bool = False
+    # What to know about a change, such as two hard days in a row.
+    warning: Optional[str] = None
     why: str = ""
     source: str = ""
     minutes: float
@@ -112,11 +123,38 @@ class PlannedWorkoutRead(BaseModel):
     class Config:
         from_attributes = True
 
+    @field_validator("sets", mode="before")
+    @classmethod
+    def no_sets(cls, value):
+        return value or []
+
 
 class PlannedWorkoutUpdate(BaseModel):
     """Fields left out stay as they are."""
     planned_date: Optional[date] = None
     workout_type: Optional[Sport] = None
+
+
+class StepRequest(BaseModel):
+    direction: Literal["easier", "harder"]
+
+
+class OwnWorkout(BaseModel):
+    """A planned workout the way the user wants it."""
+    workout_type: Literal["rowing", "running", "biking", "lifting"]
+    title: str = Field(min_length=1, max_length=100)
+    minutes: float = Field(gt=0, le=24 * 60)
+    distance_meters: Optional[float] = Field(default=None, gt=0, le=1_000_000)
+    rpe: float = Field(ge=1, le=10)
+    detail: Optional[str] = Field(default=None, max_length=300)
+    # Meters per minute.
+    speed: Optional[float] = Field(default=None, gt=0, le=3000)
+    sets: List[SetInput] = Field(default=[], max_length=200)
+
+    @field_validator("title", "detail", mode="before")
+    @classmethod
+    def tidy(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
 
 class PlanRequest(BaseModel):
@@ -125,6 +163,8 @@ class PlanRequest(BaseModel):
     focus: Optional[Literal["rowing", "running", "biking", "lifting"]] = None
     # The answer to the question in PlanRead.
     answer: bool = False
+    # Fit the rest of a planned week around what the user changed, and keep that.
+    adjust: bool = False
 
 
 class Question(BaseModel):

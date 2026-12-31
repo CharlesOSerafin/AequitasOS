@@ -67,6 +67,33 @@ export function readTime(text: string): number | null {
   return Number(hours ?? 0) * 60 + Number(minutes) + Number(seconds) / 60 || null;
 }
 
+// The meters one pace is for: 500 m in rowing, and a km or mile in running.
+function paceMeters(sport: string, preferences: Preferences) {
+  return sport === "rowing" ? 500 : METERS[preferences.distance_unit];
+}
+
+// Meters per minute as "2:30.0" for rowing or "5:30" for running.
+export function formatPace(
+  speed: number,
+  sport: string,
+  preferences: Preferences
+): string {
+  const seconds = (paceMeters(sport, preferences) * 60) / speed;
+  return formatSeconds(seconds, sport === "rowing" ? 1 : 0);
+}
+
+// Meters per minute from a pace like "2:15" or "2:15.5". Null if it isn't one.
+export function readPace(
+  text: string,
+  sport: string,
+  preferences: Preferences
+): number | null {
+  const found = text.trim().match(/^(\d{1,2}):([0-5]\d(?:\.\d)?)$/);
+  if (!found) return null;
+  const seconds = Number(found[1]) * 60 + Number(found[2]);
+  return seconds ? (paceMeters(sport, preferences) * 60) / seconds : null;
+}
+
 // How fast a workout was, the way its sport shows it. Null if the sport has
 // no usual measure or the distance is missing.
 export function workoutSpeed(

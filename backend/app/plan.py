@@ -175,7 +175,32 @@ SLOTS = {
         "2 sets of 6 each. Stop each set with 4 reps left.",
         _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 4,
     ),
+    # What the user makes of a suggestion.
+    "rest": Slot("Rest", "", "", ""),
+    "own": Slot("Your workout", "", "", ""),
 }
+
+# The exercises of each lift, as sets and reps. Planks are timed, so only the
+# text has them.
+LIFT_SETS = {
+    "lift_a": (("Back squat", 3, 5), ("Bench pull", 3, 6), ("Romanian deadlift", 3, 8)),
+    "lift_b": (
+        ("Trap bar deadlift", 3, 5), ("Dumbbell bench press", 3, 8), ("One-arm row", 3, 8),
+        ("Split squat", 2, 8),
+    ),
+}
+for _name in ("lift_a", "lift_b"):
+    LIFT_SETS[f"light_{_name}"] = tuple((exercise, 2, 6) for exercise, _, _ in LIFT_SETS[_name])
+
+# The steps from one suggestion to an easier or harder one. Below them all is rest.
+EASY_STEPS = (30, 50, 75)
+HARD_STEPS = ("steady_hard", "short_intervals", "intervals")
+
+# Everything about a planned workout but its day.
+CONTENT = (
+    "workout_type", "slot", "title", "minutes", "distance_meters", "rpe", "detail", "sets",
+    "speed_low", "speed_high", "heart_rate_low", "heart_rate_high",
+)
 
 
 class Proposal(NamedTuple):
@@ -413,6 +438,14 @@ def easy_row_speed(target) -> float:
     return (aim.speed_low + aim.speed_high) / 2 if aim.speed_low else EASY_ROW_SPEED
 
 
+def shortest_row(user: User, target) -> float:
+    """The shortest easy row to propose, in minutes."""
+    if not user.easy_row_meters:
+        return EASY_MINUTES[0]
+    # Up to 5 minutes, so that rounding never makes it too short.
+    return max(EASY_MINUTES[0], ceil(user.easy_row_meters / easy_row_speed(target) / 5) * 5)
+
+
 def make(
     slot: str, day: date, sport: str, target, minutes: Optional[float] = None
 ) -> PlannedWorkout:
@@ -433,6 +466,92 @@ def make(
         rpe=kind.rpe,
         **({} if lifting else aim._asdict()),
     )
+
+
+def lift_sets(slot: str) -> list[dict]:
+    """The sets of one of the app's lifts. The weights are up to the user."""
+    return [
+        {"exercise": exercise, "reps": reps, "weight_kg": None}
+        for exercise, sets, reps in LIFT_SETS.get(slot, ()) for _ in range(sets)
+    ]
+
+
+def step(
+    workout: PlannedWorkout, direction: str, target, *, shortest: float = 0, run_limit: float = inf,
+) -> Optional[PlannedWorkout]:
+    """The same day one step easier or harder. None if there's no such step.
+
+    From rest it goes up through short, usual and long easy sessions to the
+    hard ones. A lift only has its light version below it.
+    """
+    harder = direction == "harder"
+    resting = workout.slot == "rest"
+    before = (workout.original or {}) if resting else {}
+    sport = before.get("workout_type", workout.workout_type)
+    slot = before.get("slot", workout.slot)
+
+    def rest():
+        return PlannedWorkout(
+            planned_date=workout.planned_date, workout_type="off", slot="rest", minutes=0, rpe=0,
+        )
+
+    if resting and not harder:
+        return None
+
+    if sport == "lifting":
+        name = slot[-6:] if "lift_" in slot else "lift_a"
+        is_light = slot.startswith("light") or slot == "own" and workout.rpe < 5
+        if resting:
+            return make(f"light_{name}", workout.planned_date, sport, target)
+        if harder:
+            return make(name, workout.planned_date, sport, target) if is_light else None
+        return rest() if is_light else make(f"light_{name}", workout.planned_date, sport, target)
+
+    limit = run_limit if sport == "running" else inf
+    steps = sorted({min(max(minutes, shortest), limit) for minutes in EASY_STEPS})
+    now = None
+    if not resting and workout.rpe >= HARD_RPE:
+        now = {"steady_hard": 0, "race_sharp": 0, "short_intervals": 1}.get(slot)
+        if now is None:
+            now = 0 if slot == "own" and workout.rpe < 7 else 2
+
+    if now is None:
+        minutes = 0 if resting else workout.minutes
+        if harder:
+            found = next((m for m in steps if m >= minutes + (0 if resting else 10)), None)
+            if found is None:
+                return make(HARD_STEPS[0], workout.planned_date, sport, target)
+        else:
+            found = next((m for m in reversed(steps) if m <= minutes - 5), None)
+            if found is None:
+                return rest()
+    elif harder:
+        if now + 1 >= len(HARD_STEPS):
+            return None
+        return make(HARD_STEPS[now + 1], workout.planned_date, sport, target)
+    elif now > 0:
+        return make(HARD_STEPS[now - 1], workout.planned_date, sport, target)
+    else:
+        found = steps[-1]
+
+    is_long = found >= EASY_STEPS[-1]
+    changed = make("long" if is_long else "easy", workout.planned_date, sport, target, found)
+    if is_long:
+        # It may not be the longest one of the week, like the usual text says.
+        changed.detail = "Longer than usual, and just as easy."
+    return changed
+
+
+def content(workout: PlannedWorkout) -> dict:
+    return {field: getattr(workout, field) for field in CONTENT}
+
+
+def change(workout: PlannedWorkout, new: dict) -> None:
+    """Puts other content in a planned workout and remembers the app's own."""
+    first = workout.original or content(workout)
+    for field in CONTENT:
+        setattr(workout, field, new.get(field))
+    workout.original = None if content(workout) == first else first
 
 
 def _spread(day: date, others) -> int:
@@ -458,12 +577,14 @@ def propose(
     minutes_done: float = 0,
     run_limit: float = inf,
     phase: Optional[Phase] = None,
+    extra_load: float = 0,
 ) -> Proposal:
     """The app's own workouts from `first_day` to the end of the week.
 
     `team` is the whole week's practices. `hard_nearby` are days with a hard
     session, including just outside the week. The rest describes what's already
     done this week, before `first_day`. `phase` has what events change.
+    `extra_load` is what the user added to those days, to take off the rest.
     """
     days = [week + timedelta(days=n) for n in range(7) if week + timedelta(days=n) >= first_day]
     by_day = defaultdict(list)
@@ -478,16 +599,13 @@ def propose(
         part = sum(phase.days[day] for day in days) / 7 * min(share / (phase.share or 1), 1)
     else:
         part = share * len(days) / 7
-    goal = user.weekly_hours * 60 * USUAL_RPE * part
+    goal = max(user.weekly_hours * 60 * USUAL_RPE * part - extra_load, 0)
     load_left = goal - sum(map(team_load, ahead))
     minutes_left = (
         (user.max_weekly_hours * 60 if user.max_weekly_hours else inf)
         - minutes_done - sum(map(team_minutes, ahead))
     )
-    shortest = EASY_MINUTES[0]
-    if sport == "rowing" and user.easy_row_meters:
-        # Up to 5 minutes, so that rounding never makes it too short.
-        shortest = max(shortest, ceil(user.easy_row_meters / easy_row_speed(target) / 5) * 5)
+    shortest = shortest_row(user, target) if sport == "rowing" else EASY_MINUTES[0]
     longest = max(shortest, EASY_MINUTES[1] if kind != "return" else 60)
     if sport == "running":
         longest = min(longest, run_limit)

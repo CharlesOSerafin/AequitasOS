@@ -37,6 +37,7 @@ export type Session = {
 };
 
 export function plannedName(workout: PlannedWorkout): string {
+  if (["own", "rest"].includes(workout.slot)) return workout.title;
   if (workout.workout_type === "lifting") return workout.title;
   if (workout.slot === "easy") return `Easy ${nounFor(workout.workout_type)}`;
   if (workout.slot === "long") return `Long ${nounFor(workout.workout_type)}`;
@@ -84,7 +85,7 @@ export function sessionsFor(
         done: session.workout_id !== null,
       })),
     ...plan.workouts
-      .filter((workout) => workout.planned_date === day)
+      .filter((w) => w.planned_date === day && w.workout_type !== "off")
       .map((workout) => ({
         key: `planned ${workout.id}`,
         type: workout.workout_type,

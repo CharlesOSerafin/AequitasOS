@@ -10,6 +10,7 @@ import type {
   PlanWeek,
   PlanEvent,
   PlanEventInput,
+  OwnWorkoutInput,
   PlannedWorkout,
   Preferences,
   StravaReview,
@@ -225,7 +226,13 @@ export function getPlans(start: string, count: number, today: string) {
 
 export function planWeek(
   week: string,
-  data: { today: string; focus: string | null; answer: boolean }
+  data: {
+    today: string;
+    focus: string | null;
+    answer: boolean;
+    // Keeps today and what the user changed, and plans the days left.
+    adjust?: boolean;
+  }
 ) {
   return request<PlanWeek>("PUT", `/plan/weeks/${week}`, "Couldn't plan this week", data);
 }
@@ -243,6 +250,29 @@ export function updatePlanned(
     `/plan/workouts/${id}`,
     "Couldn't change the workout",
     data
+  );
+}
+
+const CHANGE_FAILED = "Couldn't change the workout";
+
+export function stepPlanned(id: number, direction: "easier" | "harder") {
+  return request<PlannedWorkout>(
+    "POST",
+    `/plan/workouts/${id}/step`,
+    CHANGE_FAILED,
+    { direction }
+  );
+}
+
+export function writePlanned(id: number, data: OwnWorkoutInput) {
+  return request<PlannedWorkout>("PUT", `/plan/workouts/${id}`, CHANGE_FAILED, data);
+}
+
+export function restorePlanned(id: number) {
+  return request<PlannedWorkout>(
+    "POST",
+    `/plan/workouts/${id}/restore`,
+    CHANGE_FAILED
   );
 }
 

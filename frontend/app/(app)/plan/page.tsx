@@ -11,6 +11,7 @@ import MonthGrid, { KINDS } from "@/components/plan/MonthGrid";
 import ScheduleForm from "@/components/plan/ScheduleForm";
 import TeamSessionForm from "@/components/plan/TeamSessionForm";
 import TrainingWeekForm from "@/components/plan/TrainingWeekForm";
+import { AdjustOffer } from "@/components/plan/PlannedChanges";
 import { usePlans } from "@/components/plan/usePlans";
 import {
   addSchedule,
@@ -233,7 +234,8 @@ function PlanPage() {
   const monthly = view === "month";
   const start = monthly && day ? mondayOf(shiftMonth(day, 0)) : week;
   const count = monthly && day ? weeksBetween(start, endOfMonth(day)) : 1;
-  const { weeks, error, run } = usePlans(start, count);
+  const plans = usePlans(start, count);
+  const { weeks, error, run } = plans;
   const ready = Boolean(user?.weekly_hours && user.plan_start);
 
   if (!day) return null;
@@ -320,6 +322,11 @@ function PlanPage() {
       ) : (
         <div className="grid items-start gap-2 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0 space-y-3 sm:space-y-4">
+            {plans.offer === week && (
+              <section className="card card-wide p-4">
+                <AdjustOffer week={week} plans={plans} />
+              </section>
+            )}
             {monthly ? (
               <>
                 <MonthGrid
@@ -328,7 +335,7 @@ function PlanPage() {
                   selected={day}
                   onSelect={setPicked}
                 />
-                <DaySessions key={day} plan={plan} day={day} run={run} />
+                <DaySessions key={day} plan={plan} day={day} plans={plans} />
               </>
             ) : (
               <>
@@ -341,7 +348,7 @@ function PlanPage() {
                     key={addDays(week, n)}
                     plan={plan}
                     day={addDays(week, n)}
-                    run={run}
+                    plans={plans}
                   />
                 ))}
               </>
