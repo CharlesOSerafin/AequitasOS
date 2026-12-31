@@ -1,5 +1,6 @@
 // What the Today screen says about a day and a week of the plan.
 
+import { effortOf, workoutLoad } from "@/lib/training";
 import type {
   PlanWeek,
   PlannedWorkout,
@@ -27,6 +28,11 @@ export type Session = {
   detail: string;
   // From 1 to 10. Null if it isn't known.
   rpe: number | null;
+  // Null for a session with no set length, or a distance that isn't set.
+  minutes: number | null;
+  meters: number | null;
+  // The logged workout that did it.
+  workoutId: number | null;
   done: boolean;
 };
 
@@ -57,6 +63,9 @@ export function sessionsFor(
             )
           : "",
         rpe: null,
+        minutes: event.target_minutes,
+        meters: event.distance_meters,
+        workoutId: event.workout_id,
         done: event.workout_id !== null,
       })),
     ...plan.team
@@ -69,6 +78,9 @@ export function sessionsFor(
           `${session.is_own ? "Your" : "Team"} ${nounFor(session.workout_type)}`,
         detail: session.minutes ? `${session.minutes} min` : "",
         rpe: session.rpe,
+        minutes: session.minutes,
+        meters: null,
+        workoutId: session.workout_id,
         done: session.workout_id !== null,
       })),
     ...plan.workouts
@@ -79,9 +91,95 @@ export function sessionsFor(
         name: plannedName(workout),
         detail: `${workout.minutes} min`,
         rpe: workout.rpe,
+        minutes: workout.minutes,
+        meters: workout.distance_meters,
+        workoutId: workout.workout_id,
         done: workout.workout_id !== null,
       })),
   ];
+}
+
+export type DoneWorkout = {
+  workout: Workout;
+  // What had been set for it. Null if nothing was.
+  session: Session | null;
+};
+
+const SPORTS = ["rowing", "running", "biking"];
+
+// Another sport stands in for the suggested one from this much of its time,
+// so a jog to warm up doesn't.
+const STANDS_IN = 0.5;
+
+// What was done on a day, the biggest first, and what's still to do.
+export function splitDay(
+  sessions: Session[],
+  workouts: Workout[],
+  day: string
+): { done: DoneWorkout[]; left: Session[] } {
+  const done: DoneWorkout[] = [];
+  let left: Session[] = [];
+  for (const session of sessions) {
+    const workout = workouts.find((w) => w.id === session.workoutId);
+    if (workout) done.push({ workout, session });
+    else left.push(session);
+  }
+
+  const matched = new Set(done.map((d) => d.workout.id));
+  for (const workout of workouts) {
+    if (workout.workout_date !== day || matched.has(workout.id)) continue;
+    // Only suggestions can be swapped. A practice or a race is still on.
+    const replaced = left.find(
+      (s) =>
+        !s.done &&
+        s.key.startsWith("planned ") &&
+        s.type !== workout.workout_type &&
+        SPORTS.includes(s.type) &&
+        SPORTS.includes(workout.workout_type) &&
+        workout.duration_minutes >= (s.minutes ?? 0) * STANDS_IN
+    );
+    left = left.filter((s) => s !== replaced);
+    done.push({ workout, session: replaced ?? null });
+  }
+  done.sort((a, b) => workoutLoad(b.workout) - workoutLoad(a.workout));
+  return { done, left };
+}
+
+// "Morning practice", or else "Row" and so on.
+export function doneName({ workout, session }: DoneWorkout): string {
+  if (session && !session.key.startsWith("planned ")) return session.name;
+  const noun = nounFor(workout.workout_type);
+  return noun[0].toUpperCase() + noun.slice(1);
+}
+
+function isOff(planned: number | null, actual: number | null | undefined) {
+  return !!planned && !!actual && Math.abs(actual - planned) > planned * 0.05;
+}
+
+// What had been planned, only when something else was done.
+export function plannedInstead(
+  { workout, session }: DoneWorkout,
+  preferences: Preferences
+): string | null {
+  if (!session) return null;
+  const effort = effortOf(workout);
+  const same =
+    session.type === workout.workout_type &&
+    !isOff(session.meters, workout.distance_meters) &&
+    !isOff(session.minutes, workout.duration_minutes) &&
+    !(session.rpe && effort && Math.abs(effort - session.rpe) > 1);
+  if (same) return null;
+
+  return [
+    // A practice has its name above the numbers already.
+    session.key.startsWith("planned ") && session.name,
+    session.meters &&
+      formatDistance(session.meters, unitFor(session.type, preferences)),
+    session.minutes && `${Math.round(session.minutes)} min`,
+    session.rpe && `RPE ${session.rpe}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 // "Easy day" and so on, by the hardest thing in it.

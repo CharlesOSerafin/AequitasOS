@@ -10,13 +10,18 @@ import { PlannedEditor, targetsOf, Why } from "@/components/plan/PlanRows";
 import { usePlans } from "@/components/plan/usePlans";
 import WeekStrip from "@/components/plan/WeekStrip";
 import WorkoutIcon from "@/components/WorkoutIcon";
+import { WorkoutFigures, WorkoutSets } from "@/components/WorkoutNumbers";
 import { dropPlanned, planWeek, updatePlanned } from "@/lib/api";
 import {
+  doneName,
   formatHours,
   kindOfDay,
+  plannedInstead,
   plannedName,
   sessionsFor,
+  splitDay,
   weekProgress,
+  type DoneWorkout,
   type Session,
 } from "@/lib/today";
 import { addDays, formatDate, mondayOf } from "@/lib/training";
@@ -130,6 +135,38 @@ function Suggestion({
   );
 }
 
+// What was really done, with the plan as a small line if that was different.
+function Finished({ done, day }: { done: DoneWorkout; day: string }) {
+  const { preferences } = useAppData();
+  const { workout } = done;
+  const planned = plannedInstead(done, preferences);
+
+  return (
+    <li className="space-y-3 border-line not-first:border-t not-first:pt-4">
+      <div className="flex items-center gap-2">
+        <h2 className="min-w-0 text-2xl font-bold break-words">
+          {doneName(done)}
+        </h2>
+        <CheckCircle
+          size={24}
+          weight="fill"
+          className="shrink-0 text-good"
+          aria-label="Done"
+        />
+        {/* A planned workout can be done on another day of its week. */}
+        {workout.workout_date !== day && (
+          <span className="ml-auto shrink-0 text-sm text-muted">
+            {formatDate(workout.workout_date)}
+          </span>
+        )}
+      </div>
+      <WorkoutFigures workout={workout} />
+      <WorkoutSets workout={workout} />
+      {planned && <p className="text-sm text-muted">Planned: {planned}</p>}
+    </li>
+  );
+}
+
 function Message({
   title,
   text,
@@ -154,12 +191,12 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
 
   const sessions = sessionsFor(plan, today, preferences);
   const kind = kindOfDay(sessions);
+  const { done, left } = splitDay(sessions, workouts, today);
   // The biggest one that's still to do. The others are listed below it.
   const workout = plan.workouts
-    .filter((w) => w.planned_date === today && w.workout_id === null)
+    .filter((w) => left.some((s) => !s.done && s.key === `planned ${w.id}`))
     .sort((a, b) => b.minutes * b.rpe - a.minutes * a.rpe)[0];
-  const others = sessions.filter((s) => s.key !== `planned ${workout?.id}`);
-  const logged = workouts.some((w) => w.workout_date === today);
+  const others = left.filter((s) => s.key !== `planned ${workout?.id}`);
 
   function content() {
     if (workout) {
@@ -173,11 +210,11 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
       );
     }
     if (sessions.length > 0) {
-      return sessions.every((s) => s.done) ? (
-        <Message
-          title="Done for today"
-        />
-      ) : (
+      if (left.every((s) => s.done)) {
+        // What was done says it all.
+        return done.length > 0 ? null : <Message title="Done for today" />;
+      }
+      return (
         <Message
           title={
             plan.events.some((e) => e.event_date === today)
@@ -242,10 +279,10 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
         </Message>
       );
     }
-    return (
-      <Message title={logged ? "Done for today" : "Rest day"} />
-    );
+    return done.length > 0 ? null : <Message title="Rest day" />;
   }
+
+  const main = content();
 
   return (
     <section
@@ -257,12 +294,21 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
           Suggested <span aria-hidden="true">·</span> {kind}
         </p>
       )}
-      {content()}
+      {main}
       {others.length > 0 && (
         <div className="space-y-3 border-t border-line pt-4">
           {workout && <h3 className="text-sm font-semibold text-muted">Also today</h3>}
           <SessionList sessions={others} />
         </div>
+      )}
+      {done.length > 0 && (
+        <ul
+          className={`space-y-4 ${main ? "border-t border-line pt-4" : ""}`}
+        >
+          {done.map((d) => (
+            <Finished key={d.workout.id} done={d} day={today} />
+          ))}
+        </ul>
       )}
     </section>
   );

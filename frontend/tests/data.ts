@@ -34,7 +34,7 @@ export const user: User = {
   plan_start: "2026-05-04",
 };
 
-function workout(id: number, day: string, type: string, minutes: number): Workout {
+export function workout(id: number, day: string, type: string, minutes: number): Workout {
   return {
     id,
     workout_type: type,
@@ -59,7 +59,7 @@ export const workouts = [
   ),
 ];
 
-const planned: PlannedWorkout = {
+export const planned: PlannedWorkout = {
   id: 1,
   planned_date: TODAY,
   workout_type: "rowing",
@@ -78,7 +78,7 @@ const planned: PlannedWorkout = {
   workout_id: null,
 };
 
-const week: PlanWeek = {
+export const week: PlanWeek = {
   week_start: "2026-06-08",
   kind: "medium",
   share: 1,
@@ -143,7 +143,7 @@ const goal: Goal = {
 };
 
 // Stands in for the API. Returns what the page sent to change something.
-export async function fakeApi(page: Page, options: { thisWeek?: PlanWeek } = {}) {
+export async function fakeApi(page: Page, options: { thisWeek?: PlanWeek; logged?: Workout[] } = {}) {
   // Set `down` to make the server stop answering.
   const state = { down: false };
   const sent: { method: string; path: string; body: unknown }[] = [];
@@ -175,7 +175,7 @@ export async function fakeApi(page: Page, options: { thisWeek?: PlanWeek } = {})
     }
     const answers: Record<string, unknown> = {
       "/me": user,
-      "/workouts/": workouts,
+      "/workouts/": [...(options.logged ?? []), ...workouts],
       "/goals/": [goal],
       "/plan/events": [event],
       "/concept2": { ...app, sending_allowed: false, weight_class: null },
