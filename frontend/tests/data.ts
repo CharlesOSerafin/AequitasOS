@@ -70,6 +70,9 @@ export const planned: PlannedWorkout = {
   changed: false,
   can_ease: true,
   can_harden: true,
+  has_easy: true,
+  has_short: true,
+  paused: false,
   warning: null,
   why: "Most of the training is easy.",
   source: "https://example.com",
@@ -112,6 +115,10 @@ export const week: PlanWeek = {
   ],
   warnings: [],
   question: null,
+  pauses: [],
+  // Answered already, so that the workout comes first.
+  check: { feel: "ok", settled: false },
+  advice: null,
 };
 
 export const unplanned: PlanWeek = {
@@ -151,6 +158,7 @@ const goal: Goal = {
 export async function fakeApi(page: Page, options: {
     thisWeek?: PlanWeek;
     logged?: Workout[];
+    user?: User;
     // The answer to changing a planned workout.
     changed?: PlannedWorkout;
   } = {}) {
@@ -190,7 +198,7 @@ export async function fakeApi(page: Page, options: {
       return route.fulfill({ json: weeks });
     }
     const answers: Record<string, unknown> = {
-      "/me": user,
+      "/me": options.user ?? user,
       "/me/usual": {
         paces: [{ key: "easy_row", speed: 200, count: 2 }],
         tests: [

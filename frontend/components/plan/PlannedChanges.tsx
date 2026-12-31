@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
 import PlannedForm from "@/components/plan/PlannedForm";
+import TroubleForm from "@/components/plan/TroubleForm";
 import type { Plans } from "@/components/plan/usePlans";
-import { planWeek, restorePlanned, stepPlanned } from "@/lib/api";
+import { pickVersion, planWeek, restorePlanned, stepPlanned } from "@/lib/api";
 import type { PlannedWorkout } from "@/lib/types";
 
 // Trades a planned workout for an easier or harder one, opens it for editing
@@ -19,6 +20,7 @@ export default function PlannedChanges({
   plans: Plans;
 }) {
   const [editing, setEditing] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function change(action: () => Promise<PlannedWorkout>) {
@@ -59,14 +61,43 @@ export default function PlannedChanges({
           {workout.warning}
         </p>
       )}
-      {workout.changed && !editing && (
-        <button
-          disabled={busy}
-          onClick={() => change(() => restorePlanned(workout.id))}
-          className="link"
-        >
-          Put it back
-        </button>
+      {!editing && (
+        <div className="flex flex-wrap gap-x-5 empty:hidden">
+          {workout.changed && (
+            <button
+              disabled={busy}
+              onClick={() => change(() => restorePlanned(workout.id))}
+              className="link"
+            >
+              Put it back
+            </button>
+          )}
+          {workout.has_short && !workout.paused && (
+            <button
+              disabled={busy}
+              onClick={() => change(() => pickVersion(workout.id, "short"))}
+              className="link"
+            >
+              Short on time
+            </button>
+          )}
+          {workout.workout_type !== "off" && !workout.paused && (
+            <button
+              onClick={() => setStopping(!stopping)}
+              aria-expanded={stopping}
+              className="link"
+            >
+              Pain or sick
+            </button>
+          )}
+        </div>
+      )}
+      {stopping && !editing && (
+        <TroubleForm
+          type={workout.workout_type}
+          plans={plans}
+          onDone={() => setStopping(false)}
+        />
       )}
       {editing && (
         <PlannedForm

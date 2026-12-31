@@ -11,6 +11,7 @@ import MonthGrid, { KINDS } from "@/components/plan/MonthGrid";
 import ScheduleForm from "@/components/plan/ScheduleForm";
 import TeamSessionForm from "@/components/plan/TeamSessionForm";
 import TrainingWeekForm from "@/components/plan/TrainingWeekForm";
+import { Pauses } from "@/components/plan/DailyCheck";
 import { AdjustOffer } from "@/components/plan/PlannedChanges";
 import { usePlans } from "@/components/plan/usePlans";
 import {
@@ -320,98 +321,101 @@ function PlanPage() {
       {!plan ? (
         !error && <p className="text-muted">Loading…</p>
       ) : (
-        <div className="grid items-start gap-2 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <div className="min-w-0 space-y-3 sm:space-y-4">
-            {plans.offer === week && (
-              <section className="card card-wide p-4">
-                <AdjustOffer week={week} plans={plans} />
-              </section>
-            )}
-            {monthly ? (
-              <>
-                <MonthGrid
-                  weeks={weeks}
-                  month={day.slice(0, 7)}
-                  selected={day}
-                  onSelect={setPicked}
-                />
-                <DaySessions key={day} plan={plan} day={day} plans={plans} />
-              </>
-            ) : (
-              <>
-                {/* Beside the days on a computer. */}
-                <div className="lg:hidden">
-                  {ready && <WeekSummary plan={plan} run={run} />}
-                </div>
-                {[0, 1, 2, 3, 4, 5, 6].map((n) => (
-                  <DaySessions
-                    key={addDays(week, n)}
-                    plan={plan}
-                    day={addDays(week, n)}
-                    plans={plans}
-                  />
-                ))}
-              </>
-            )}
-          </div>
-
-          <div className="min-w-0 space-y-3 sm:space-y-4">
-            {!ready && <TrainingWeekForm />}
-            {ready && (
-              <div className={monthly ? "" : "max-lg:hidden"}>
-                <WeekSummary plan={plan} run={run} />
-              </div>
-            )}
-
-            <section className="card card-wide space-y-3 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="font-bold">
-                  {adding === "one" ? "Add a practice" : "Paste a schedule"}
-                </h3>
-                <button
-                  onClick={() => setAdding(adding === "one" ? "many" : "one")}
-                  className="link"
-                >
-                  {adding === "one" ? "Paste a schedule" : "Add just one"}
-                </button>
-              </div>
-              {adding === "one" ? (
+        <>
+          {!ready && <TrainingWeekForm />}
+          <Pauses plan={plan} plans={plans} />
+          <div className="grid items-start gap-2 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            <div className="min-w-0 space-y-3 sm:space-y-4">
+              {plans.offer === week && (
+                <section className="card card-wide p-4">
+                  <AdjustOffer week={week} plans={plans} />
+                </section>
+              )}
+              {monthly ? (
                 <>
-                  <TeamSessionForm
-                    key={day}
-                    day={day}
-                    onSave={(data, times) =>
-                      run(() => addTeamSession({ ...data, weeks: times }))
-                    }
+                  <MonthGrid
+                    weeks={weeks}
+                    month={day.slice(0, 7)}
+                    selected={day}
+                    onSelect={setPicked}
                   />
-                  <p className="text-xs text-muted">
-                    Without a length, a practice counts as 90 min and a lift as 45.
-                  </p>
+                  <DaySessions key={day} plan={plan} day={day} plans={plans} />
                 </>
               ) : (
-                <ScheduleForm
-                  onAdd={async (sessions) => {
-                    let added = 0;
-                    const saved = await run(async () => {
-                      added = (await addSchedule(sessions)).length;
-                    });
-                    return saved ? added : null;
-                  }}
-                />
+                <>
+                  {/* Beside the days on a computer. */}
+                  <div className="lg:hidden">
+                    {ready && <WeekSummary plan={plan} run={run} />}
+                  </div>
+                  {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+                    <DaySessions
+                      key={addDays(week, n)}
+                      plan={plan}
+                      day={addDays(week, n)}
+                      plans={plans}
+                    />
+                  ))}
+                </>
               )}
-            </section>
+            </div>
 
-            <Link href="/progress" className="link">
-              Races and events
-            </Link>
+            <div className="min-w-0 space-y-3 sm:space-y-4">
+              {ready && (
+                <div className={monthly ? "" : "max-lg:hidden"}>
+                  <WeekSummary plan={plan} run={run} />
+                </div>
+              )}
 
-            <p className="text-xs text-muted">
-              Suggestions, not medical advice. Your coach and athletic trainer
-              come first. Stop if you feel sharp pain, chest pain or faint, and
-              rest while you have a fever.
-            </p>
+              <section className="card card-wide space-y-3 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-bold">
+                    {adding === "one" ? "Add a practice" : "Paste a schedule"}
+                  </h3>
+                  <button
+                    onClick={() => setAdding(adding === "one" ? "many" : "one")}
+                    className="link"
+                  >
+                    {adding === "one" ? "Paste a schedule" : "Add just one"}
+                  </button>
+                </div>
+                {adding === "one" ? (
+                  <>
+                    <TeamSessionForm
+                      key={day}
+                      day={day}
+                      onSave={(data, times) =>
+                        run(() => addTeamSession({ ...data, weeks: times }))
+                      }
+                    />
+                    <p className="text-xs text-muted">
+                      Without a length, a practice counts as 90 min and a lift as 45.
+                    </p>
+                  </>
+                ) : (
+                  <ScheduleForm
+                    onAdd={async (sessions) => {
+                      let added = 0;
+                      const saved = await run(async () => {
+                        added = (await addSchedule(sessions)).length;
+                      });
+                      return saved ? added : null;
+                    }}
+                  />
+                )}
+              </section>
+
+              <Link href="/progress" className="link">
+                Races and events
+              </Link>
+
+              <p className="text-xs text-muted">
+                Suggestions, not medical advice. Your coach and athletic trainer
+                come first. Stop if you feel sharp pain, chest pain or faint, and
+                rest while you have a fever.
+              </p>
+            </div>
           </div>
-        </div>
+        </>
       )}
     </>
   );

@@ -85,7 +85,9 @@ export function sessionsFor(
         done: session.workout_id !== null,
       })),
     ...plan.workouts
-      .filter((w) => w.planned_date === day && w.workout_type !== "off")
+      .filter(
+        (w) => w.planned_date === day && w.workout_type !== "off" && !w.paused
+      )
       .map((workout) => ({
         key: `planned ${workout.id}`,
         type: workout.workout_type,
@@ -215,11 +217,14 @@ export function weekProgress(plan: PlanWeek, workouts: Workout[]): WeekProgress 
   const unplanned = logged.filter((w) => !matched.has(w.id));
   const extra = unplanned.reduce((sum, w) => sum + w.duration_minutes, 0);
 
+  // What's paused isn't expected.
+  const planned = plan.workouts.filter((w) => !w.paused);
+
   const types = new Map<string, { done: number; total: number }>();
   for (const session of [
     ...plan.events.map((e) => ({ ...e, workout_type: e.sport })),
     ...plan.team,
-    ...plan.workouts,
+    ...planned,
     ...unplanned.map((w) => ({ workout_type: w.workout_type, workout_id: w.id })),
   ]) {
     if (session.workout_type === "off") continue;
@@ -232,7 +237,7 @@ export function weekProgress(plan: PlanWeek, workouts: Workout[]): WeekProgress 
   const total =
     plan.team_minutes +
     plan.event_minutes +
-    plan.workouts.reduce((sum, w) => sum + w.minutes, 0);
+    planned.reduce((sum, w) => sum + w.minutes, 0);
 
   return {
     doneMinutes: logged.reduce((sum, w) => sum + w.duration_minutes, 0),

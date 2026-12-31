@@ -82,6 +82,14 @@ RACE_WORK_MINUTES = 25
 LIFTS = 2
 LIFT_MINUTES = 45
 
+# A workout on a day with little time, and an easy one on a rough day.
+SHORT_MINUTES = 30
+
+# Yesterday was more than planned from this much extra load, about 50 easy
+# minutes, if it's also this share of what was planned.
+EXTRA_LOAD = 150
+EXTRA_SHARE = 0.25
+
 # For practices whose length or effort isn't known.
 TEAM_MINUTES = 90
 TEAM_RPE = 5
@@ -171,6 +179,33 @@ SLOTS = {
         "Light lift B", "Do the row and the split squat on each side. Stop each set with 4 reps left.",
         _LIFT, _LIFT_SOURCE, LIFT_MINUTES, 4,
     ),
+    # The same aim in 30 minutes.
+    "quick_intervals": Slot(
+        "Short intervals", "Warm up for 8 minutes, then 4 x 3 minutes hard with 2 minutes easy "
+        "between. Finish easy.",
+        _HARD, _HARD_SOURCE, SHORT_MINUTES, 7, 12, 6,
+    ),
+    "quick_steady": Slot(
+        "Short and steady", "Warm up for 8 minutes, then hold a strong, even effort for 15 "
+        "minutes. Finish easy.",
+        _HARD, _HARD_SOURCE, SHORT_MINUTES, 6, 15,
+    ),
+    "quick_lift_a": Slot(
+        "Short lift A", "Only the two main lifts. Stop each set with 2 or 3 reps left.",
+        _LIFT, _LIFT_SOURCE, SHORT_MINUTES, 5,
+    ),
+    "quick_lift_b": Slot(
+        "Short lift B", "Only the two main lifts. Stop each set with 2 or 3 reps left.",
+        _LIFT, _LIFT_SOURCE, SHORT_MINUTES, 5,
+    ),
+    "light_quick_lift_a": Slot(
+        "Short light lift A", "Only the two main lifts. Stop each set with 4 reps left.",
+        _LIFT, _LIFT_SOURCE, SHORT_MINUTES, 4,
+    ),
+    "light_quick_lift_b": Slot(
+        "Short light lift B", "Only the two main lifts. Stop each set with 4 reps left.",
+        _LIFT, _LIFT_SOURCE, SHORT_MINUTES, 4,
+    ),
     # What the user makes of a suggestion.
     "rest": Slot("Rest", "", "", ""),
     "own": Slot("Your workout", "", "", ""),
@@ -187,6 +222,8 @@ LIFT_SETS = {
 }
 for _name in ("lift_a", "lift_b"):
     LIFT_SETS[f"light_{_name}"] = tuple((exercise, 2, 6) for exercise, _, _ in LIFT_SETS[_name])
+    for _kind in ("", "light_"):
+        LIFT_SETS[f"{_kind}quick_{_name}"] = LIFT_SETS[f"{_kind}{_name}"][:2]
 
 # The steps from one suggestion to an easier or harder one. Below them all is rest.
 EASY_STEPS = (30, 50, 75)
@@ -507,7 +544,10 @@ def step(
     steps = sorted({min(max(minutes, shortest), limit) for minutes in EASY_STEPS})
     now = None
     if not resting and workout.rpe >= HARD_RPE:
-        now = {"steady_hard": 0, "race_sharp": 0, "short_intervals": 1}.get(slot)
+        now = {
+            "steady_hard": 0, "quick_steady": 0, "race_sharp": 0,
+            "short_intervals": 1, "quick_intervals": 1,
+        }.get(slot)
         if now is None:
             now = 0 if slot == "own" and workout.rpe < 7 else 2
 
@@ -535,6 +575,38 @@ def step(
     if is_long:
         # It may not be the longest one of the week, like the usual text says.
         changed.detail = "Longer than usual, and just as easy."
+    return changed
+
+
+def version(workout: PlannedWorkout, kind: str, target) -> Optional[PlannedWorkout]:
+    """An easy or a short version of a workout, or rest. None if it's that already."""
+    day, sport, slot = workout.planned_date, workout.workout_type, workout.slot
+    if sport == "off":
+        return None
+    if kind == "rest":
+        return PlannedWorkout(planned_date=day, workout_type="off", slot="rest", minutes=0, rpe=0)
+
+    if sport == "lifting":
+        own = slot == "own"
+        name = "lift_a" if own else slot[-6:]
+        is_light = slot.startswith("light") or own and workout.rpe < 5
+        if kind == "easy":
+            return None if is_light else make(f"light_{name}", day, sport, target)
+        # The app can't tell which lifts matter in the user's own.
+        if own or workout.minutes <= SHORT_MINUTES:
+            return None
+        return make(f"{'light_' if is_light else ''}quick_{name}", day, sport, target)
+
+    is_hard = workout.rpe >= HARD_RPE
+    if workout.minutes <= SHORT_MINUTES and not (kind == "easy" and is_hard):
+        return None
+    if kind == "easy" or not is_hard:
+        # An easy version is never longer than what it replaces.
+        return make("easy", day, sport, target, min(SHORT_MINUTES, workout.minutes))
+    changed = make("quick_intervals" if workout.rpe >= 7 else "quick_steady", day, sport, target)
+    if slot == "race_pace":
+        # Still at the pace of the race.
+        changed.speed_low, changed.speed_high = workout.speed_low, workout.speed_high
     return changed
 
 
@@ -574,6 +646,7 @@ def propose(
     run_limit: float = inf,
     phase: Optional[Phase] = None,
     extra_load: float = 0,
+    paused: set[str] = frozenset(),
 ) -> Proposal:
     """The app's own workouts from `first_day` to the end of the week.
 
@@ -581,7 +654,10 @@ def propose(
     session, including just outside the week. The rest describes what's already
     done this week, before `first_day`. `phase` has what events change.
     `extra_load` is what the user added to those days, to take off the rest.
+    `paused` are the sports stopped for pain or illness.
     """
+    if sport in paused and "lifting" in paused:
+        return Proposal([], "Your training is paused, so there's nothing to add.")
     days = [week + timedelta(days=n) for n in range(7) if week + timedelta(days=n) >= first_day]
     by_day = defaultdict(list)
     for session in team:
@@ -656,7 +732,8 @@ def propose(
     else:
         slots = ("intervals" if kind == "hard" else "short_intervals", "steady_hard")
     no_hard = phase.no_hard if phase else set()
-    for slot in slots[:max(HARD_SESSIONS.get(kind, 0) - in_week, 0)]:
+    count = 0 if sport in paused else max(HARD_SESSIONS.get(kind, 0) - in_week, 0)
+    for slot in slots[:count]:
         minutes, rpe = SLOTS[slot].minutes, SLOTS[slot].rpe
         # Half of the load stays for easy work.
         if minutes * rpe > max(load_left, 0) * 0.6 or minutes > minutes_left:
@@ -676,6 +753,8 @@ def propose(
     # Lifts.
     lift_days = set(lifted) | {s.session_date for s in ahead if s.workout_type == "lifting"}
     lifts = LIFTS + (focus == "lifting") - len(lifted) - sum(s.workout_type == "lifting" for s in ahead)
+    if "lifting" in paused:
+        lifts = 0
     light = "" if kind in ("hard", "medium") else "light_"
     no_lift = phase.no_lift if phase else set()
     for number in range(max(lifts, 0)):
@@ -703,6 +782,8 @@ def propose(
     if places and shortest * 0.75 <= minutes < shortest <= minutes_left:
         minutes = shortest
     count = min(int(minutes // shortest), max(round(minutes / 60), ceil(minutes / longest)), len(places))
+    if sport in paused:
+        count = 0
     if count > 0:
         chosen = []
         tiers = defaultdict(list)
@@ -730,6 +811,9 @@ def propose(
     note = None
     if not found and races and goal < shortest * EASY_RPE:
         note = "Rest up for your event. There's nothing to add."
+    elif sport in paused or "lifting" in paused:
+        stopped = sport if sport in paused else "lifting"
+        note = f"Nothing for {stopped} is added while it's paused."
     elif not found:
         note = "There's no room left this week for a workout that fits your days and limits."
     elif load_left > 0.15 * goal and load_left > 90:

@@ -1,4 +1,5 @@
 import type {
+  Feel,
   Concept2Status,
   GarminStatus,
   EffortProfile,
@@ -276,6 +277,40 @@ export function stepPlanned(id: number, direction: "easier" | "harder") {
 
 export function writePlanned(id: number, data: OwnWorkoutInput) {
   return request<PlannedWorkout>("PUT", `/plan/workouts/${id}`, CHANGE_FAILED, data);
+}
+
+export function pickVersion(id: number, kind: "easy" | "short" | "rest") {
+  return request<PlannedWorkout>(
+    "POST",
+    `/plan/workouts/${id}/version`,
+    CHANGE_FAILED,
+    { kind }
+  );
+}
+
+// How the user feels today, or that they'd rather leave the day as it is.
+export function saveCheck(data: { today: string; feel?: Feel; settled?: boolean }) {
+  return request("PUT", "/plan/today", "Couldn't save that", data);
+}
+
+// Moves yesterday's missed hard session to the day the plan suggests.
+export function catchUp(today: string) {
+  return request("POST", "/plan/catch-up", CHANGE_FAILED, { today });
+}
+
+export function addPause(data: {
+  today: string;
+  reason: "pain" | "illness";
+  // Null for all training.
+  sport: string | null;
+}) {
+  return request("POST", "/plan/pauses", "Couldn't pause it", data);
+}
+
+export function endPause(id: number, today: string) {
+  return request("POST", `/plan/pauses/${id}/end`, "Couldn't end the pause", {
+    today,
+  });
 }
 
 export function restorePlanned(id: number) {

@@ -184,6 +184,11 @@ export type PlannedWorkout = {
   changed: boolean;
   can_ease: boolean;
   can_harden: boolean;
+  // Whether there's an easy version for a rough day, and a short one.
+  has_easy: boolean;
+  has_short: boolean;
+  // Stopped for pain or illness.
+  paused: boolean;
   // What to know about the change.
   warning: string | null;
   why: string;
@@ -266,6 +271,8 @@ export type PlanEvent = PlanEventInput & {
   workout_id: number | null;
 };
 
+export type Feel = "good" | "ok" | "rough";
+
 export type PlanWeek = {
   // Always a Monday.
   week_start: string;
@@ -295,6 +302,22 @@ export type PlanWeek = {
   warnings: string[];
   // Something the log can't tell, to ask before planning.
   question: { kind: "break" | "missed"; last_logged: string | null } | null;
+  // What's stopped right now. All training if the sport is null.
+  pauses: {
+    id: number;
+    reason: "pain" | "illness";
+    sport: string | null;
+    started: string;
+  }[];
+  // Only in the week of today: what the user said about today, and advice.
+  check: { feel: Feel | null; settled: boolean } | null;
+  advice: {
+    // missed: a hard session that still fits on `day`, in place of an easy one.
+    // more: more was done yesterday than planned.
+    kind: "missed" | "more";
+    workout_id: number;
+    day: string;
+  } | null;
 };
 
 export type Goal = {
