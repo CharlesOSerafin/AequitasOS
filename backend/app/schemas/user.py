@@ -132,6 +132,8 @@ class UsualLift(BaseModel):
     best_weight_kg: Optional[float]
     best_reps: Optional[int]
     count: Optional[int]
+    # When the user agreed to this weight, instead of typing it.
+    agreed: Optional[date] = None
 
 class UsualRead(BaseModel):
     paces: List[UsualPace]

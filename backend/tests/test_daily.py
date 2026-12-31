@@ -236,3 +236,38 @@ def test_days_and_pauses_are_private(client, someone, bob):
     assert client.post(
         f"/plan/pauses/{saved['id']}/end", json={"today": str(MONDAY)}, headers=bob
     ).status_code == 404
+
+
+def test_a_step_up_in_weight_needs_a_yes(client, someone, bob):
+    from app.models.lifting_set import LiftingSet
+    from app.models.workout import Workout
+
+    add_week(client, someone, (0, "lift_a", 45), (3, "lift_a", 45))
+    saved = client.post("/workouts/", headers=someone, json={
+        "workout_type": "lifting", "duration_minutes": 45, "intensity_rpe": 7,
+        "sets": [
+            {"exercise": e, "reps": 5, "weight_kg": w} for e, w in [("Back squat", 100), ("Bench pull", 70)]
+            for _ in range(4)
+        ],
+    }).json()
+    with SessionLocal() as db:
+        db.get(Workout, saved["id"]).workout_date = MONDAY
+        db.commit()
+        assert db.query(LiftingSet).count() == 8
+
+    squat, pull = read(client, someone, MONDAY)["lift_steps"]
+    assert (squat["exercise"], squat["from_kg"], squat["to_kg"]) == ("Back squat", 100, 105)
+
+    def answer(step, accept, headers=someone):
+        return client.post("/plan/lift-steps", headers=headers, json={
+            "today": str(MONDAY), "exercise": step["exercise"], "workout_id": saved["id"],
+            "accept": accept,
+        }).status_code
+
+    assert answer(squat, True, bob) == 400
+    assert answer(squat, True) == 200 and answer(squat, True) == 400
+    assert answer(pull, False) == 200
+    week = read(client, someone, MONDAY + DAY)
+    assert week["lift_steps"] == []
+    later = {s["exercise"]: s["weight_kg"] for s in week["workouts"][1]["sets"]}
+    assert later["Back squat"] == 105 and later["Bench pull"] <= 70

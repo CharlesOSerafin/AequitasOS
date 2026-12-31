@@ -109,7 +109,12 @@ def read_usual_numbers(db: Session, user: User) -> UsualRead:
                 best_minutes=best.minutes, best_day=best.day,
             ) for key, (latest, best, typed) in usual.test_results(user, entries).items()
         ],
-        lifts=[UsualLift(key=f"lift:{key}", **lift._asdict()) for key, lift in lifts.items()],
+        lifts=[
+            UsualLift(
+                key=f"lift:{key}", **lift._asdict(),
+                agreed=usual.typed_numbers(user).get(f"lift:{key}", {}).get("day"),
+            ) for key, lift in lifts.items()
+        ],
         enough=usual.ENOUGH,
     )
 

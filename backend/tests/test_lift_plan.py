@@ -109,3 +109,77 @@ def test_a_lift_before_a_hard_day_is_light():
 
 def test_days_away_are_whole_dates():
     assert lifting.start_share(lift(100, last=date(2030, 1, 1)), date(2030, 1, 22)) == 1
+
+
+def did(id, day, *sets, slot="lift_a", stage="strength", rpe=None):
+    return lifting.Done(Workout(
+        id=id, workout_type="lifting", workout_date=day, intensity_rpe=rpe,
+        sets=[LiftingSet(exercise=e, reps=r, weight_kg=w) for e, r, w, n in sets for _ in range(n)],
+    ), slot, stage)
+
+
+def steps(*history, user=None, day=MONDAY):
+    user = user or User(weight_unit="kg")
+    known = usual_lifts(user, [d.workout for d in history], day)
+    return {s.exercise: (s.direction, s.from_kg, s.to_kg)
+            for s in lifting.find_steps(user, list(history), known, day)}
+
+
+def test_every_rep_made_offers_a_small_step():
+    done = did(1, MONDAY, ("squat", 5, 100, 4), ("Bench pull", 5, 70, 4), ("Romanian deadlift", 8, 80, 1))
+    # The deadlift had a set less than planned.
+    assert steps(done) == {"Back squat": ("up", 100, 105), "Bench pull": ("up", 70, 72.5)}
+    pounds = lifting.find_steps(
+        User(weight_unit="lb"), [did(1, MONDAY, ("Bench pull", 5, 68.039, 4))],
+        {}, MONDAY,
+    )
+    assert pounds[0].to_kg / lifting.plate_kg("lb") == pytest.approx(31, abs=0.01)
+
+
+@pytest.mark.parametrize("changes, day", [
+    ({"rpe": 9}, MONDAY), ({"stage": "power"}, MONDAY), ({"slot": "light_lift_a"}, MONDAY),
+    ({}, MONDAY + 8 * DAY),
+])
+def test_no_step_after_a_hard_fast_light_or_old_lift(changes, day):
+    assert steps(did(1, MONDAY, ("Back squat", 5, 100, 4), **changes), day=day) == {}
+
+
+def test_missing_once_holds_and_twice_backs_off():
+    missed = [("Back squat", 5, 100, 3), ("Back squat", 3, 100, 1)]
+    good = [("Back squat", 5, 100, 4)]
+    now, before = did(2, MONDAY, *missed), MONDAY - 7 * DAY
+    assert steps(now) == {} == steps(now, did(1, before, *good))
+    # A light day in between doesn't count.
+    light = did(3, MONDAY - 3 * DAY, ("Back squat", 5, 80, 2), slot="light_lift_a")
+    first = did(4, before - 7 * DAY, *good)
+    assert steps(now, light, did(1, before, *missed), first) == {"Back squat": ("down", 100, 95)}
+
+
+@pytest.mark.parametrize("stage", ["build", "strength"])
+@pytest.mark.parametrize("slot", ["lift_a", "lift_b"])
+def test_a_step_is_what_the_next_plan_asks_for(stage, slot):
+    names = {name: 60 for name, _ in lifting.LIFTS[slot]}
+    sets = [
+        (name, getattr(lifting.STAGES[stage], role)[1], names[name], 4)
+        for name, role in lifting.LIFTS[slot]
+    ]
+    user, done = User(weight_unit="kg"), did(1, MONDAY, *sets, slot=slot, stage=stage)
+    found = lifting.find_steps(user, [done], {}, MONDAY)
+    assert len(found) == 4
+    for step in found:
+        lifting.take_step(user, step, stage, True, MONDAY)
+    known = usual_lifts(user, [done.workout], MONDAY)
+    assert weights(slot, stage, known) == {s.exercise: s.to_kg for s in found}
+    assert lifting.find_steps(user, [done], known, MONDAY) == []
+    # After six weeks away it's lighter again.
+    assert all(
+        w < names[name] for name, w in weights(slot, stage, known, MONDAY + 50 * DAY).items()
+    )
+
+
+def test_turning_a_step_down_keeps_the_weight():
+    user, done = User(weight_unit="kg"), did(1, MONDAY, ("Back squat", 5, 100, 4))
+    [step] = lifting.find_steps(user, [done], {}, MONDAY)
+    lifting.take_step(user, step, "strength", False, MONDAY)
+    assert "lift:back squat" not in user.usual_numbers
+    assert steps(done, user=user) == {}

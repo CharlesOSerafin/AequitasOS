@@ -186,8 +186,18 @@ def usual_lifts(user: User, workouts: list[Workout], day: date) -> dict[str, Lif
                 typed["exercise"], typed["weight_kg"], typed["reps"],
                 before.best_weight_kg if before else None, before.best_reps if before else None,
                 None,
+                # Only a step up or down that the user agreed to has a day.
+                max(
+                    date.fromisoformat(typed["day"]),
+                    before.last if before and before.last else date.min,
+                ) if "day" in typed else None,
             )
     return lifts
+
+
+def plate_kg(unit: str) -> float:
+    """The smallest change in weight, with a plate on each side of a bar."""
+    return 5 * KG_PER_LB if unit == "lb" else 2.5
 
 
 def weight_for(
@@ -201,7 +211,7 @@ def weight_for(
     if lift is None:
         return None
     weight = _strength(lift.weight_kg, lift.reps) / (1 + (reps + spare) / 30) * share
-    plate = 5 * KG_PER_LB if unit == "lb" else 2.5
+    plate = plate_kg(unit)
     return round(max(round(weight / plate), 1) * plate, 3)
 
 

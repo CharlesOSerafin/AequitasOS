@@ -196,6 +196,25 @@ class Advice(BaseModel):
     replaces_id: Optional[int] = None
 
 
+class LiftStep(BaseModel):
+    """A change in weight to offer after the last lift."""
+    exercise: str
+    # The workout it follows from.
+    workout_id: int
+    # up: every rep was done. down: reps were missed twice in a row.
+    direction: Literal["up", "down"]
+    from_kg: float
+    to_kg: float
+
+
+class LiftStepAnswer(BaseModel):
+    # The user's own date.
+    today: date
+    exercise: str = Field(max_length=80)
+    workout_id: int
+    accept: bool
+
+
 class OwnWorkout(BaseModel):
     """A planned workout the way the user wants it."""
     workout_type: Literal["rowing", "running", "biking", "lifting"]
@@ -255,3 +274,4 @@ class PlanRead(BaseModel):
     # Only in the week of today: what the user said about it, and advice.
     check: Optional[CheckRead] = None
     advice: Optional[Advice] = None
+    lift_steps: List[LiftStep] = []

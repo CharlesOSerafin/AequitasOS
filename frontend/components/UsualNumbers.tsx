@@ -153,7 +153,9 @@ function liftRows(usual: UsualNumbers, preferences: Preferences): Row[] {
     detail: [
       lift.count !== null && lift.count >= usual.enough
         ? `Your best ${lift.count} times lately`
-        : source(lift.count, usual.enough, "time"),
+        : lift.agreed
+          ? `You agreed to it ${formatDate(lift.agreed)}`
+          : source(lift.count, usual.enough, "time"),
       lift.best_weight_kg &&
         `best ${formatWeight(lift.best_weight_kg, unit)} × ${lift.best_reps}`,
     ]

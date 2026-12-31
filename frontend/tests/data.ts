@@ -121,6 +121,7 @@ export const week: PlanWeek = {
   // Answered already, so that the workout comes first.
   check: { feel: "ok", settled: false },
   advice: null,
+  lift_steps: [],
 };
 
 export const unplanned: PlanWeek = {
@@ -223,6 +224,7 @@ export async function fakeApi(page: Page, options: {
             best_weight_kg: 120,
             best_reps: 3,
             count: 6,
+            agreed: null,
           },
         ],
         enough: 3,

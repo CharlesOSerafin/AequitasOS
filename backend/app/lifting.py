@@ -23,13 +23,15 @@ of 30 (https://pmc.ncbi.nlm.nih.gov/articles/PMC7396593), and coaches mostly go
 heavy. This goes with heavy, because the rowing itself trains endurance.
 
 The exact sets and reps, the four weeks for each stage, and how much lighter to
-go with little history or after time away are judgment calls.
+go with little history or after time away are judgment calls. So are the size of
+a step up in weight, and backing off after reps were missed twice in a row.
 """
 from datetime import date
 from typing import NamedTuple, Optional
 
 from app.models.user import User
-from app.usual import ENOUGH, Lift, exercise_key, weight_for
+from app.models.workout import Workout
+from app.usual import ENOUGH, Lift, exercise_key, plate_kg, typed_numbers, weight_for
 
 STAGE_WEEKS = 4
 
@@ -138,12 +140,15 @@ def find(lifts: dict[str, Lift], exercise: str) -> Optional[Lift]:
 
 def start_share(lift: Lift, day: date) -> float:
     """How much of the usual weight to start with."""
-    if lift.count is None:
-        # Typed by the user.
-        return 1
-    share = LITTLE_HISTORY if lift.count < ENOUGH else 1
+    # The user typed or agreed to a weight without a count.
+    share = LITTLE_HISTORY if lift.count is not None and lift.count < ENOUGH else 1
     away = (day - lift.last).days if lift.last else 0
     return min(share, next((s for days, s in AWAY if away > days), 1))
+
+
+def _spare(plan: Stage, role: str) -> int:
+    """How many more reps than usual to leave. Fast lifts stay lighter."""
+    return plan.spare + (role == "fast") * 2
 
 
 def sets_for(
@@ -171,7 +176,7 @@ def sets_for(
         if lift:
             weight = weight_for(
                 lift, reps, unit, share=start_share(lift, day),
-                spare=plan.spare + LIGHT_SPARE * light + (role == "fast") * 2,
+                spare=_spare(plan, role) + LIGHT_SPARE * light,
             )
         found += [{"exercise": exercise, "reps": reps, "weight_kg": weight}] * count
     return found
@@ -188,3 +193,115 @@ def describe(slot: str, stage: Optional[str], sets: list[dict]) -> tuple[str, st
     if any(s["weight_kg"] is None and s["exercise"] != JUMP for s in sets):
         lines.append(NO_WEIGHT)
     return " ".join(lines), LIGHT_WHY if light else plan.why, LIGHT_SOURCE if light else plan.source
+
+
+class Done(NamedTuple):
+    """One of the app's lifts, and the workout that did it."""
+    workout: Workout
+    slot: str
+    stage: Optional[str]
+
+
+class Step(NamedTuple):
+    exercise: str
+    workout_id: int
+    # up after every rep was made, down after reps were missed twice in a row.
+    direction: str
+    from_kg: float
+    to_kg: float
+    reps: int
+
+
+# How long after a lift to still ask, and how hard it may have been to go up.
+ASK_DAYS = 7
+MOST_RPE = 8
+# 2 to 10% at a time is what the guideline says, more for the big muscles:
+# https://pubmed.ncbi.nlm.nih.gov/19204579/
+BACK_OFF = 0.95
+BIG = ("Back squat", "Trap bar deadlift", "Romanian deadlift")
+MOST_STEP = 0.1
+
+
+def _names(exercise: str) -> set[str]:
+    return {exercise_key(name) for name in (exercise, *ALIASES.get(exercise, ()))}
+
+
+def _outcome(done: Done, exercise: str, role: str) -> Optional[tuple[str, float]]:
+    """Whether every rep was made, reps were missed or neither, and the weight."""
+    if done.slot.startswith("light") or "quick" in done.slot and role != "main":
+        return None
+    sets = [s for s in done.workout.sets if s.weight_kg and exercise_key(s.exercise) in _names(exercise)]
+    if not sets:
+        return None
+    count, reps = getattr(STAGES[done.stage or "strength"], role)
+    if "quick" in done.slot:
+        count = min(count, 3)
+    # Lighter ones may have been to warm up.
+    top = max(s.weight_kg for s in sets)
+    at_top = [s for s in sets if s.weight_kg == top]
+    if any(s.reps < reps for s in at_top):
+        return "missed", top
+    made = len(at_top) >= count and (done.workout.intensity_rpe or 0) <= MOST_RPE
+    return "made" if made else "held", top
+
+
+def _step_up(exercise: str, weight: float, unit: str) -> float:
+    plate = plate_kg(unit)
+    step = plate * 2 if exercise in BIG else plate
+    return round(weight + (step if step <= weight * MOST_STEP else plate), 3)
+
+
+def find_steps(user: User, history: list[Done], lifts: dict[str, Lift], day: date) -> list[Step]:
+    """Changes in weight to offer after the last lift. `history` is newest first."""
+    if not history or not 0 <= (day - history[0].workout.workout_date).days <= ASK_DAYS:
+        return []
+    last = history[0]
+    # Fast lifts stay well under what the user could do, so they say nothing.
+    if last.stage == "power" or last.slot not in LIFTS and "quick" not in last.slot:
+        return []
+    found = []
+    for exercise, role in LIFTS[last.slot[-6:]]:
+        now = _outcome(last, exercise, role)
+        answered = typed_numbers(user).get(f"step:{exercise_key(exercise)}", {})
+        if now is None or now[0] == "held" or answered.get("workout_id") == last.workout.id:
+            continue
+        outcome, weight = now
+        plan = STAGES[last.stage or "strength"]
+        reps = getattr(plan, role)[1]
+        if outcome == "made":
+            direction, new = "up", _step_up(exercise, weight, user.weight_unit or "kg")
+        else:
+            before = next(
+                (o for d in history[1:] if (o := _outcome(d, exercise, role)) is not None), None
+            )
+            if before is None or before[0] != "missed":
+                continue
+            plate = plate_kg(user.weight_unit or "kg")
+            new = round(max(min(round(weight * BACK_OFF / plate) * plate, weight - plate), plate), 3)
+            direction = "down"
+        lift = find(lifts, exercise)
+        planned = lift and weight_for(
+            lift, reps, user.weight_unit or "kg", spare=_spare(plan, role), share=start_share(lift, day)
+        )
+        # Only if it changes what comes next.
+        if planned and (new <= planned if direction == "up" else new >= planned):
+            continue
+        found.append(Step(exercise, last.workout.id, direction, weight, new, reps))
+    return found
+
+
+def take_step(user: User, step: Step, stage: Optional[str], accept: bool, day: date) -> None:
+    """Remember the answer, and make the new weight the usual one if it's yes."""
+    numbers = dict(typed_numbers(user))
+    key = exercise_key(step.exercise)
+    numbers[f"step:{key}"] = {"workout_id": step.workout_id}
+    if accept:
+        # Saved under the app's own name, which is looked up first.
+        role = next(r for one in LIFTS.values() for name, r in one if name == step.exercise)
+        numbers[f"lift:{key}"] = {
+            "exercise": step.exercise, "weight_kg": step.to_kg,
+            # The reps it could be done for, so that the next plan asks for it.
+            "reps": step.reps + _spare(STAGES[stage or "strength"], role),
+            "day": day.isoformat(),
+        }
+    user.usual_numbers = numbers
