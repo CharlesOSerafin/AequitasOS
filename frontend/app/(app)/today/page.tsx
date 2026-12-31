@@ -6,12 +6,13 @@ import Link from "next/link";
 import { useAppData } from "@/components/AppData";
 import Figure from "@/components/Figure";
 import { KINDS } from "@/components/plan/MonthGrid";
-import { PlannedEditor, targetsOf, Why } from "@/components/plan/PlanRows";
-import { usePlans } from "@/components/plan/usePlans";
+import PlannedChanges, { AdjustOffer } from "@/components/plan/PlannedChanges";
+import { PlannedSets, targetsOf, Why } from "@/components/plan/PlanRows";
+import { usePlans, type Plans } from "@/components/plan/usePlans";
 import WeekStrip from "@/components/plan/WeekStrip";
 import WorkoutIcon from "@/components/WorkoutIcon";
 import { WorkoutFigures, WorkoutSets } from "@/components/WorkoutNumbers";
-import { dropPlanned, planWeek, updatePlanned } from "@/lib/api";
+import { planWeek } from "@/lib/api";
 import {
   doneName,
   formatHours,
@@ -27,8 +28,6 @@ import {
 import { addDays, formatDate, mondayOf } from "@/lib/training";
 import { formatDistance, unitFor } from "@/lib/units";
 import type { PlannedWorkout, PlanWeek } from "@/lib/types";
-
-type Run = (action: () => Promise<unknown>) => Promise<boolean>;
 
 function SessionList({ sessions }: { sessions: Session[] }) {
   return (
@@ -60,14 +59,13 @@ function SessionList({ sessions }: { sessions: Session[] }) {
 function Suggestion({
   workout,
   week,
-  run,
+  plans,
 }: {
   workout: PlannedWorkout;
   week: string;
-  run: Run;
+  plans: Plans;
 }) {
   const { preferences } = useAppData();
-  const [changing, setChanging] = useState(false);
   const { hardParts, speed, heartRate } = targetsOf(workout, preferences);
   const log = new URLSearchParams({
     type: workout.workout_type,
@@ -75,6 +73,9 @@ function Suggestion({
   });
   if (workout.distance_meters) {
     log.set("meters", String(workout.distance_meters));
+  }
+  if (workout.slot === "own" && workout.sets.length > 0) {
+    log.set("sets", JSON.stringify(workout.sets));
   }
 
   return (
@@ -106,31 +107,16 @@ function Suggestion({
         )}
         {heartRate && <Figure label="Heart rate" value={heartRate} />}
       </dl>
-      <p className="text-sm">{workout.detail}</p>
+      <p className="text-sm empty:hidden">{workout.detail}</p>
+      <PlannedSets workout={workout} />
       <Why workout={workout} />
-      <div className="flex gap-2">
-        <Link
-          href={`/log?${log}`}
-          className="button button-primary flex-1 sm:flex-none sm:px-10"
-        >
-          Log it
-        </Link>
-        <button
-          onClick={() => setChanging(!changing)}
-          aria-expanded={changing}
-          className="button flex-1 sm:flex-none sm:px-10"
-        >
-          Change it
-        </button>
-      </div>
-      {changing && (
-        <PlannedEditor
-          workout={workout}
-          week={week}
-          onChange={(data) => run(() => updatePlanned(workout.id, data))}
-          onDrop={() => run(() => dropPlanned(workout.id))}
-        />
-      )}
+      <Link
+        href={`/log?${log}`}
+        className="button button-primary w-full sm:max-w-md"
+      >
+        Log it
+      </Link>
+      <PlannedChanges workout={workout} week={week} plans={plans} />
     </>
   );
 }
@@ -185,7 +171,8 @@ function Message({
   );
 }
 
-function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
+function TodayCard({ plan, plans }: { plan: PlanWeek; plans: Plans }) {
+  const { run } = plans;
   const { user, workouts, today, preferences } = useAppData();
   const [planning, setPlanning] = useState(false);
 
@@ -205,7 +192,7 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
           key={workout.id}
           workout={workout}
           week={plan.week_start}
-          run={run}
+          plans={plans}
         />
       );
     }
@@ -279,7 +266,23 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
         </Message>
       );
     }
-    return done.length > 0 ? null : <Message title="Rest day" />;
+    if (done.length > 0) return null;
+    // A suggestion the user turned into rest.
+    const rest = plan.workouts.find(
+      (w) => w.planned_date === today && w.workout_type === "off"
+    );
+    return (
+      <Message title="Rest day">
+        {rest && (
+          <PlannedChanges
+            key={rest.id}
+            workout={rest}
+            week={plan.week_start}
+            plans={plans}
+          />
+        )}
+      </Message>
+    );
   }
 
   const main = content();
@@ -291,10 +294,20 @@ function TodayCard({ plan, run }: { plan: PlanWeek; run: Run }) {
     >
       {workout && (
         <p className="text-sm font-semibold text-muted">
-          Suggested <span aria-hidden="true">·</span> {kind}
+          {workout.slot === "own"
+            ? "Your own"
+            : workout.changed
+              ? "Changed by you"
+              : "Suggested"}{" "}
+          <span aria-hidden="true">·</span> {kind}
         </p>
       )}
       {main}
+      {plans.offer === plan.week_start && (
+        <div className="border-t border-line pt-4">
+          <AdjustOffer week={plan.week_start} plans={plans} />
+        </div>
+      )}
       {others.length > 0 && (
         <div className="space-y-3 border-t border-line pt-4">
           {workout && <h3 className="text-sm font-semibold text-muted">Also today</h3>}
@@ -403,7 +416,8 @@ export default function TodayPage() {
   const { today } = useAppData();
   const week = today && mondayOf(today);
   // Two weeks, because tomorrow can be in the next one.
-  const { weeks, error, run } = usePlans(week, 2);
+  const plans = usePlans(week, 2);
+  const { weeks, error } = plans;
   const plan = weeks.find((w) => w.week_start === week);
 
   if (!today) return null;
@@ -430,7 +444,7 @@ export default function TodayPage() {
         <>
           <WeekStrip plan={plan} />
           <div className="grid items-start gap-2 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-            <TodayCard plan={plan} run={run} />
+            <TodayCard plan={plan} plans={plans} />
             <div className="min-w-0 space-y-2 sm:space-y-4">
               <WeekCard plan={plan} />
               {tomorrowsPlan && (

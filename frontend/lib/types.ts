@@ -178,6 +178,14 @@ export type PlannedWorkout = {
   slot: string;
   title: string;
   detail: string | null;
+  // For a lift. The app's own have no weights.
+  sets: LiftingSet[];
+  // Whether the user changed it, so it can be put back.
+  changed: boolean;
+  can_ease: boolean;
+  can_harden: boolean;
+  // What to know about the change.
+  warning: string | null;
   why: string;
   source: string;
   minutes: number;
@@ -189,6 +197,18 @@ export type PlannedWorkout = {
   heart_rate_low: number | null;
   heart_rate_high: number | null;
   workout_id: number | null;
+};
+
+export type OwnWorkoutInput = {
+  workout_type: string;
+  title: string;
+  minutes: number;
+  distance_meters: number | null;
+  rpe: number;
+  detail: string | null;
+  // Meters per minute.
+  speed: number | null;
+  sets: LiftingSet[];
 };
 
 export type PlanEventInput = {

@@ -537,3 +537,209 @@ def test_events_are_private(client, ready, bob):
     assert client.put(url, json=EVENT, headers=bob).status_code == 404
     assert client.delete(url, headers=bob).status_code == 404
     assert client.get("/plan/events").status_code == 401
+
+
+# Changing what was suggested
+
+def planned(slot, sport="rowing", minutes=None):
+    return plan.make(slot, MONDAY, sport, targets(User(), [], MONDAY), minutes)
+
+
+def step(workout, direction, **options):
+    return plan.step(workout, direction, targets(User(), [], MONDAY), **options)
+
+
+def climb(workout, direction, **options):
+    """Every step in one direction, as pairs of what it is and its minutes."""
+    found = []
+    while len(found) < 20:
+        new = step(workout, direction, **options)
+        if new is None:
+            return found
+        plan.change(workout, plan.content(new))
+        found.append((workout.slot, workout.minutes))
+    raise AssertionError("It never ends")
+
+
+UP = [("easy", 30), ("easy", 50), ("long", 75), ("steady_hard", 40), ("short_intervals", 45), ("intervals", 50)]
+
+
+def test_steps_go_from_rest_to_intervals_and_back():
+    workout = planned("easy", minutes=50)
+    assert climb(workout, "harder") == UP[2:]
+    assert climb(workout, "easier") == [*reversed(UP[:-1]), ("rest", 0)]
+    assert workout.workout_type == "off"
+    # It still knows the sport it came from.
+    assert climb(workout, "harder") == UP
+    assert workout.workout_type == "rowing"
+
+
+@pytest.mark.parametrize("minutes", range(20, 95, 5))
+def test_a_step_changes_an_easy_session_enough_to_notice(minutes):
+    easier = step(planned("easy", minutes=minutes), "easier")
+    harder = step(planned("easy", minutes=minutes), "harder")
+    assert easier.minutes <= minutes - 5
+    assert harder.minutes >= minutes + 10 or harder.rpe >= plan.HARD_RPE
+
+
+@pytest.mark.parametrize("slot", ["race_pace", "race_sharp"])
+def test_race_practice_can_get_easier(slot):
+    assert step(planned(slot), "easier").rpe <= planned(slot).rpe
+
+
+def test_steps_keep_runs_and_rows_within_their_limits():
+    run = planned("easy", "running", 30)
+    assert climb(run, "harder", run_limit=35) == UP[3:]
+    assert max(m for slot, m in climb(run, "easier", run_limit=35) if slot in ("easy", "long")) == 35
+    row = planned("easy", minutes=60)
+    assert climb(row, "easier", shortest=45) == [("easy", 50), ("easy", 45), ("rest", 0)]
+
+
+@pytest.mark.parametrize("name", ["lift_a", "lift_b"])
+def test_steps_of_a_lift(name):
+    lift = planned(name)
+    assert step(lift, "harder") is None
+    assert [slot for slot, _ in climb(lift, "easier")] == [f"light_{name}", "rest"]
+    assert [slot for slot, _ in climb(lift, "harder")] == [f"light_{name}", name]
+    # Which is what was suggested, so nothing is changed any more.
+    assert lift.original is None
+
+
+@pytest.fixture
+def current(client, ready):
+    """This week, planned from today."""
+    week = plan.monday(TODAY)
+    save_profile(client, ready, plan_start=str(week - 3 * plan.WEEK))
+    planned = make(client, ready, week, focus="rowing")
+    assert planned.status_code == 200, planned.text
+    return ready
+
+
+OWN = {
+    "workout_type": "rowing", "title": "Pyramid", "minutes": 55, "distance_meters": 12000,
+    "rpe": 5, "detail": "1, 2, 3, 2, 1 minutes", "speed": 220,
+}
+
+
+def first(client, headers, week=NEXT, type="rowing", rpe=3):
+    return next(
+        w for w in read(client, headers, week)["workouts"] if w["workout_type"] == type and w["rpe"] == rpe
+    )
+
+
+def test_easier_harder_and_back(client, ready):
+    make(client, ready, focus="rowing")
+    row = first(client, ready)
+    assert (row["changed"], row["can_ease"], row["can_harden"], row["warning"]) == (False, True, True, None)
+    url = f"/plan/workouts/{row['id']}"
+    harder = client.post(f"{url}/step", json={"direction": "harder"}, headers=ready).json()
+    assert harder["changed"] and harder["minutes"] * harder["rpe"] > row["minutes"] * row["rpe"]
+    assert harder["planned_date"] == row["planned_date"]
+    assert client.post(f"{url}/restore", headers=ready).json() == row
+    # Nothing to put back is fine.
+    assert client.post(f"{url}/restore", headers=ready).json() == row
+
+    while row["can_ease"]:
+        row = client.post(f"{url}/step", json={"direction": "easier"}, headers=ready).json()
+    assert (row["title"], row["workout_type"], row["minutes"]) == ("Rest", "off", 0)
+    assert client.post(f"{url}/step", json={"direction": "easier"}, headers=ready).status_code == 400
+    assert client.post(f"{url}/step", json={"direction": "sideways"}, headers=ready).status_code == 422
+    assert client.patch(url, json={"workout_type": "running"}, headers=ready).status_code == 400
+
+
+def test_writing_your_own(client, ready):
+    make(client, ready, focus="rowing")
+    row = first(client, ready)
+    url = f"/plan/workouts/{row['id']}"
+    own = client.put(url, json=OWN, headers=ready)
+    assert own.status_code == 200, own.text
+    own = own.json()
+    assert (own["title"], own["minutes"], own["distance_meters"], own["detail"]) == (
+        "Pyramid", 55, 12000, "1, 2, 3, 2, 1 minutes",
+    )
+    assert own["speed_low"] == own["speed_high"] == 220
+    assert own["heart_rate_low"] < own["heart_rate_high"]
+    assert own["changed"] and own["slot"] == "own"
+    assert first(client, ready, rpe=5) == own
+
+    sets = [{"exercise": "Front squat", "reps": 5, "weight_kg": 80}] * 3
+    lift = client.put(url, json={**OWN, "workout_type": "lifting", "sets": sets}, headers=ready).json()
+    assert lift["sets"] == sets
+    assert lift["distance_meters"] is lift["speed_low"] is lift["heart_rate_low"] is None
+    # From a lift, one step down is a light one.
+    light = client.post(f"{url}/step", json={"direction": "easier"}, headers=ready).json()
+    assert light["slot"] == "light_lift_a" and light["sets"][0]["exercise"] == "Back squat"
+    assert client.post(f"{url}/restore", headers=ready).json() == row
+
+
+@pytest.mark.parametrize("change", [
+    {"title": " "}, {"minutes": 0}, {"rpe": 11}, {"rpe": None}, {"workout_type": "off"}, {"speed": -1},
+    {"sets": [{"exercise": "", "reps": 5}]},
+])
+def test_a_bad_workout_is_refused(client, ready, change):
+    make(client, ready, focus="rowing")
+    url = f"/plan/workouts/{first(client, ready)['id']}"
+    assert client.put(url, json={**OWN, **change}, headers=ready).status_code == 422
+
+
+def test_swapping_the_sport_can_be_put_back(client, ready):
+    make(client, ready, focus="rowing")
+    row = first(client, ready)
+    url = f"/plan/workouts/{row['id']}"
+    assert client.patch(url, json={"workout_type": "biking"}, headers=ready).json()["changed"]
+    assert client.post(f"{url}/restore", headers=ready).json() == row
+
+
+def test_a_change_says_what_it_does_to_the_week(client, ready):
+    save_profile(client, ready, plan_start=str(NEXT - plan.WEEK))
+    make(client, ready, focus="rowing")
+    row, hard_one = first(client, ready), first(client, ready, rpe=7)
+    url = f"/plan/workouts/{row['id']}"
+    next_to = date.fromisoformat(hard_one["planned_date"]) + DAY
+    if next_to >= NEXT + plan.WEEK:
+        next_to -= 2 * DAY
+    client.patch(url, json={"planned_date": str(next_to)}, headers=ready)
+    client.put(url, json={**OWN, "rpe": 8}, headers=ready)
+    warned = next(w for w in read(client, ready)["workouts"] if w["id"] == row["id"])
+    assert warned["warning"] == "That makes two hard days in a row."
+    client.put(url, json={**OWN, "minutes": 600}, headers=ready)
+    warned = next(w for w in read(client, ready)["workouts"] if w["id"] == row["id"])
+    assert warned["warning"] == "Your week is now past your maximum of 10 hours."
+
+
+def test_adjusting_keeps_what_was_changed(client, ready):
+    save_profile(client, ready, plan_start=str(NEXT - plan.WEEK))
+    before = make(client, ready, focus="rowing").json()
+    row = first(client, ready)
+    client.put(f"/plan/workouts/{row['id']}", json={**OWN, "minutes": 150}, headers=ready)
+    after = make(client, ready, adjust=True).json()
+    mine = next(w for w in after["workouts"] if w["id"] == row["id"])
+    assert mine["title"] == "Pyramid"
+    assert (after["kind"], after["share"], after["focus"]) == (before["kind"], before["share"], "rowing")
+
+    def rest_load(week):
+        return sum(w["minutes"] * w["rpe"] for w in week["workouts"] if w["id"] != row["id"])
+
+    # More on one day leaves less for the others.
+    assert rest_load(after) < rest_load(before)
+    assert make(client, ready, NEXT + plan.WEEK, adjust=True).status_code == 400
+    # Planning from scratch starts over.
+    assert not any(w["changed"] for w in make(client, ready, focus="rowing").json()["workouts"])
+
+
+@pytest.mark.skipif(TODAY.weekday() == 6, reason="Nothing is left of the week on a Sunday")
+def test_adjusting_leaves_today_alone(client, current):
+    week = plan.monday(TODAY)
+    todays = [w for w in read(client, current, week)["workouts"] if w["planned_date"] == str(TODAY)]
+    after = make(client, current, week, adjust=True).json()
+    assert [w for w in after["workouts"] if w["planned_date"] == str(TODAY)] == todays
+    days = [w["planned_date"] for w in after["workouts"]]
+    assert days == sorted(days)
+
+
+def test_changes_are_private(client, ready, bob):
+    make(client, ready, focus="rowing")
+    url = f"/plan/workouts/{first(client, ready)['id']}"
+    assert client.post(f"{url}/step", json={"direction": "harder"}, headers=bob).status_code == 404
+    assert client.post(f"{url}/restore", headers=bob).status_code == 404
+    assert client.put(url, json=OWN, headers=bob).status_code == 404

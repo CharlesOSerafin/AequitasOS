@@ -1,7 +1,8 @@
 """The weekly plan: team practices the user types in, and workouts the app
 proposes around them. See app/plan.py."""
 from sqlalchemy import ( # type: ignore
-    Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint,
+    Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, JSON, String,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship # type: ignore
 from sqlalchemy.sql import false, func # type: ignore
@@ -100,3 +101,10 @@ class PlannedWorkout(Base):
     speed_high = Column(Float, nullable=True)
     heart_rate_low = Column(Float, nullable=True)
     heart_rate_high = Column(Float, nullable=True)
+    # Only for a workout the user wrote: its name, and the sets of a lift in
+    # the same shape as logged ones.
+    title = Column(String(100), nullable=True)
+    sets = Column(JSON(none_as_null=True), nullable=True)
+    # What the app first suggested, once the user has changed it. It has the
+    # fields in CONTENT in app/plan.py.
+    original = Column(JSON(none_as_null=True), nullable=True)

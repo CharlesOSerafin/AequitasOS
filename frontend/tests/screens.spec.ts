@@ -243,11 +243,105 @@ test("Log it fills in the suggestion and saves it", async ({ page }) => {
   });
 });
 
-test("Change it swaps the sport", async ({ page }) => {
+test("Easier and Harder change the suggestion", async ({ page }) => {
   const sent = await fakeApi(page);
   await page.goto("/today");
-  await page.getByRole("button", { name: "Change it" }).click();
-  await page.getByLabel("Sport").selectOption("running");
+  await page.getByRole("button", { name: "Harder" }).click();
+  await expect.poll(() => sent).toHaveLength(1);
+  await page.getByRole("button", { name: "Easier" }).click();
+  await expect.poll(() => sent).toHaveLength(2);
+
+  expect(sent.map(({ path, body }) => [path, body])).toEqual([
+    ["/plan/workouts/1/step", { direction: "harder" }],
+    ["/plan/workouts/1/step", { direction: "easier" }],
+  ]);
+});
+
+test("a harder day offers to adjust the week", async ({ page }) => {
+  const sent = await fakeApi(page, {
+    changed: { ...planned, slot: "steady_hard", rpe: 6, minutes: 40, changed: true },
+  });
+  await page.goto("/today");
+  await page.getByRole("button", { name: "Harder" }).click();
+  await page.getByRole("button", { name: "Adjust it" }).click();
+
+  await expect(page.getByText("Week adjusted")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Adjust it" })).toHaveCount(0);
+  expect(sent[1]).toMatchObject({
+    method: "PUT",
+    path: "/plan/weeks/2026-06-08",
+    body: { adjust: true },
+  });
+});
+
+test("a changed workout says so and can be put back", async ({ page }) => {
+  const sent = await fakeApi(page, {
+    thisWeek: {
+      ...week,
+      workouts: [
+        {
+          ...planned,
+          changed: true,
+          can_harden: false,
+          warning: "That makes two hard days in a row.",
+        },
+      ],
+    },
+  });
+  await page.goto("/today");
+
+  const card = todayCard(page);
+  await expect(card).toContainText("Changed by you");
+  await expect(card).toContainText("two hard days in a row");
+  await expect(card.getByRole("button", { name: "Harder" })).toBeDisabled();
+  await card.getByRole("button", { name: "Put it back" }).click();
+  await expect.poll(() => sent).toHaveLength(1);
+  expect(sent[0].path).toBe("/plan/workouts/1/restore");
+});
+
+test("Edit changes everything about a workout", async ({ page }) => {
+  const sent = await fakeApi(page);
+  await page.goto("/today");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+
+  const form = page.getByRole("form", { name: "Edit the workout" });
+  await expect(form.getByLabel("Name")).toHaveValue("Easy row");
+  await expect(form.getByLabel("Split (/500m)")).toHaveValue("2:30.0");
+  await form.getByRole("button", { name: "Clear it" }).click();
+  await form.getByLabel("Name").fill("Pyramid");
+  await form.getByLabel("Minutes").fill("55");
+  await form.getByLabel("RPE, 1–10").fill("7");
+  await form.getByLabel("Split (/500m)").fill("2.05");
+  await expect(form.getByRole("alert")).toBeVisible();
+  await form.getByLabel("Split (/500m)").fill("2:05");
+  await form.getByRole("button", { name: "Save" }).click();
+
+  await expect.poll(() => sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    method: "PUT",
+    path: "/plan/workouts/1",
+    body: {
+      workout_type: "rowing",
+      title: "Pyramid",
+      minutes: 55,
+      distance_meters: null,
+      rpe: 7,
+      detail: null,
+      speed: 240,
+    },
+  });
+  await expect(form).toHaveCount(0);
+});
+
+test("Edit keeps the app's targets when only the sport changes", async ({
+  page,
+}) => {
+  const sent = await fakeApi(page);
+  await page.goto("/today");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const form = page.getByRole("form", { name: "Edit the workout" });
+  await form.getByLabel("Sport").selectOption("running");
+  await form.getByRole("button", { name: "Save" }).click();
 
   await expect.poll(() => sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({
@@ -255,6 +349,61 @@ test("Change it swaps the sport", async ({ page }) => {
     path: "/plan/workouts/1",
     body: { workout_type: "running" },
   });
+});
+
+test("a lift the user wrote opens filled in", async ({ page }) => {
+  const sets = [1, 2, 3].map(() => ({
+    exercise: "Front squat",
+    reps: 5,
+    weight_kg: 80,
+  }));
+  await fakeApi(page, {
+    thisWeek: {
+      ...week,
+      workouts: [
+        {
+          ...planned,
+          workout_type: "lifting",
+          slot: "own",
+          title: "Legs",
+          distance_meters: null,
+          speed_low: null,
+          speed_high: null,
+          changed: true,
+          sets,
+        },
+      ],
+    },
+  });
+  await page.goto("/today");
+  await expect(todayCard(page)).toContainText("Front squat 3 × 5 at 80 kg");
+  await page.getByRole("link", { name: "Log it" }).click();
+  await expect(page.getByLabel("Exercise")).toHaveValue("Front squat");
+  await expect(page.getByLabel(/^Weight in kg/)).toHaveCount(3);
+});
+
+test("a day turned into rest can be put back", async ({ page }) => {
+  await fakeApi(page, {
+    thisWeek: {
+      ...week,
+      workouts: [
+        {
+          ...planned,
+          workout_type: "off",
+          slot: "rest",
+          title: "Rest",
+          minutes: 0,
+          rpe: 0,
+          distance_meters: null,
+          changed: true,
+          can_ease: false,
+        },
+      ],
+    },
+  });
+  await page.goto("/today");
+  await expect(todayCard(page)).toContainText("Rest day");
+  await expect(todayCard(page).getByRole("button", { name: "Put it back" })).toBeVisible();
 });
 
 test("an unplanned week can be planned from Today", async ({ page }) => {

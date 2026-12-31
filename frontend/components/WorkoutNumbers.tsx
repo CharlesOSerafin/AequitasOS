@@ -41,7 +41,11 @@ export function WorkoutFigures({ workout }: { workout: Workout }) {
 }
 
 // The exercises of a lift, a line each.
-export function WorkoutSets({ workout }: { workout: Workout }) {
+export function WorkoutSets({
+  workout,
+}: {
+  workout: Pick<Workout, "sets">;
+}) {
   const { preferences } = useAppData();
   if (workout.sets.length === 0) return null;
 

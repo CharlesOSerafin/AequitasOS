@@ -3,7 +3,22 @@ import { useRouter } from "next/navigation";
 import { errorMessage, isLoggedOut, useAppData } from "@/components/AppData";
 import { getPlans, isUnreachable } from "@/lib/api";
 import { readLastPlans, writeLastPlans } from "@/lib/lastLoaded";
-import type { PlanWeek } from "@/lib/types";
+import { addDays } from "@/lib/training";
+import type { PlannedWorkout, PlanWeek } from "@/lib/types";
+
+const HARD_RPE = 6;
+// Minutes times RPE, about 10 easy minutes.
+const NOTICEABLE_LOAD = 30;
+
+// Whether a change leaves the days after it with too much, or without a hard
+// session that could still fit.
+function matters(before: PlannedWorkout, now: PlannedWorkout) {
+  const added = now.minutes * now.rpe - before.minutes * before.rpe;
+  const wasHard = before.rpe >= HARD_RPE && now.rpe < HARD_RPE;
+  return added >= NOTICEABLE_LOAD || wasHard;
+}
+
+export type Plans = ReturnType<typeof usePlans>;
 
 // Loads that many weeks of the plan from `start`, a Monday. Until new ones
 // have loaded, the ones before are still in `weeks`.
@@ -12,6 +27,8 @@ export function usePlans(start: string, count: number) {
   const { user, workouts, today } = useAppData();
   const [weeks, setWeeks] = useState<PlanWeek[]>([]);
   const [error, setError] = useState("");
+  // The week that a change was made in, to offer adjusting the rest of it.
+  const [offer, setOffer] = useState<string | null>(null);
 
   const fail = useCallback(
     (err: unknown) => {
@@ -56,5 +73,25 @@ export function usePlans(start: string, count: number) {
     }
   }
 
-  return { weeks, error, run };
+  // The same for one planned workout.
+  async function change(
+    workout: PlannedWorkout,
+    week: string,
+    action: () => Promise<PlannedWorkout>
+  ): Promise<boolean> {
+    let now = workout;
+    const done = await run(async () => {
+      now = await action();
+    });
+    if (!done) return false;
+    // Nothing is left to adjust on the last day of the week.
+    const daysLeft = addDays(today, 1) < addDays(week, 7);
+    if (!now.changed) setOffer(null);
+    else if (daysLeft && matters(workout, now)) setOffer(week);
+    return true;
+  }
+
+  const dismissOffer = () => setOffer(null);
+
+  return { weeks, error, run, change, offer, dismissOffer };
 }

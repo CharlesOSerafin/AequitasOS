@@ -5,9 +5,12 @@ import { useAppData } from "@/components/AppData";
 import EditButton from "@/components/EditButton";
 import EventForm from "@/components/plan/EventForm";
 import TeamSessionForm from "@/components/plan/TeamSessionForm";
+import PlannedChanges from "@/components/plan/PlannedChanges";
+import type { Plans } from "@/components/plan/usePlans";
 import WorkoutIcon from "@/components/WorkoutIcon";
+import { WorkoutSets } from "@/components/WorkoutNumbers";
 import { plannedName } from "@/lib/today";
-import { addDays, effortOf, formatDate } from "@/lib/training";
+import { effortOf, formatDate } from "@/lib/training";
 import { formatDistance, formatTime, unitFor, workoutSpeed } from "@/lib/units";
 import type {
   PlanEvent,
@@ -18,8 +21,6 @@ import type {
   TeamSessionInput,
   Workout,
 } from "@/lib/types";
-
-const SPORTS = ["rowing", "running", "biking"];
 
 // The pace, speed or power and the heart rate to aim for. In a session with
 // hard parts, that's what they are for.
@@ -51,7 +52,12 @@ export function targetsOf(workout: PlannedWorkout, preferences: Preferences) {
         ? {
             label: slow.label,
             // A pace counts down as it gets faster.
-            value: slow.label === "Pace" ? `${high}–${low}` : `${low}–${high}`,
+            value:
+              slow.value === fast.value
+                ? slow.value.split(" ")[0]
+                : slow.label === "Pace"
+                  ? `${high}–${low}`
+                  : `${low}–${high}`,
             unit: slow.value.split(" ")[1],
           }
         : null,
@@ -62,8 +68,15 @@ export function targetsOf(workout: PlannedWorkout, preferences: Preferences) {
   };
 }
 
+// The sets of a lift the user wrote. The app's own are in its text.
+export function PlannedSets({ workout }: { workout: PlannedWorkout }) {
+  return workout.slot === "own" ? <WorkoutSets workout={workout} /> : null;
+}
+
 // The reason for a workout, for whoever wants it.
 export function Why({ workout }: { workout: PlannedWorkout }) {
+  if (!workout.why) return null;
+
   return (
     <details className="text-sm text-muted">
       <summary className="-my-2 inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-semibold text-primary [&::-webkit-details-marker]:hidden">
@@ -270,86 +283,30 @@ export function TeamRow({
   );
 }
 
-type PlannedActions = {
-  workout: PlannedWorkout;
-  week: string;
-  onChange: (data: {
-    planned_date?: string;
-    workout_type?: string;
-  }) => Promise<boolean>;
-  onDrop: () => void;
-};
-
-// Moves a planned workout, swaps its sport or takes it out.
-export function PlannedEditor({
-  workout,
-  week,
-  onChange,
-  onDrop,
-}: PlannedActions) {
-  return (
-    <div className="flex flex-wrap items-end gap-3">
-      <label className="field-label">
-        <span>Day</span>
-        <select
-          className="field"
-          value={workout.planned_date}
-          onChange={(e) => onChange({ planned_date: e.target.value })}
-        >
-          {[0, 1, 2, 3, 4, 5, 6].map((n) => {
-            const day = addDays(week, n);
-            return (
-              <option key={day} value={day}>
-                {formatDate(day)}
-              </option>
-            );
-          })}
-        </select>
-      </label>
-      {workout.workout_type !== "lifting" && (
-        <label className="field-label">
-          <span>Sport</span>
-          <select
-            className="field capitalize"
-            value={workout.workout_type}
-            onChange={(e) => onChange({ workout_type: e.target.value })}
-          >
-            {SPORTS.map((sport) => (
-              <option key={sport}>{sport}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      <button
-        onClick={onDrop}
-        className="button button-quiet button-danger"
-      >
-        Drop it
-      </button>
-    </div>
-  );
-}
-
 export function PlannedRow({
   workout,
   week,
-  onChange,
-  onDrop,
-}: PlannedActions) {
+  plans,
+}: {
+  workout: PlannedWorkout;
+  week: string;
+  plans: Plans;
+}) {
   const { preferences } = useAppData();
   const [editing, setEditing] = useState(false);
   const { hardParts, speed, heartRate } = targetsOf(workout, preferences);
+  const resting = workout.workout_type === "off";
 
   return (
-    <Row type={workout.workout_type}>
+    <Row type={resting ? "recovery" : workout.workout_type}>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <h4 className="leading-tight font-semibold break-words">
               {plannedName(workout)}
             </h4>
-            <p className="text-sm text-muted tabular-nums">
-              {[
+            <p className="text-sm text-muted tabular-nums empty:hidden">
+              {!resting && [
                 workout.distance_meters &&
                   formatDistance(
                     workout.distance_meters,
@@ -382,18 +339,16 @@ export function PlannedRow({
                   .join(" · ")}
               </p>
             )}
-            <p className="text-sm">{workout.detail}</p>
+            <p className="text-sm empty:hidden">{workout.detail}</p>
+            <PlannedSets workout={workout} />
             <Why workout={workout} />
           </>
         )}
 
         {editing && (
-          <PlannedEditor
-            workout={workout}
-            week={week}
-            onChange={onChange}
-            onDrop={onDrop}
-          />
+          <div className="pt-1">
+            <PlannedChanges workout={workout} week={week} plans={plans} />
+          </div>
         )}
       </div>
     </Row>

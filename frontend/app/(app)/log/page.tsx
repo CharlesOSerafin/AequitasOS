@@ -11,7 +11,7 @@ import WorkoutIcon from "@/components/WorkoutIcon";
 import { WorkoutFigures, WorkoutSets } from "@/components/WorkoutNumbers";
 import { searchWorkouts } from "@/lib/search";
 import { formatDate } from "@/lib/training";
-import { DISTANCE_TYPES, WORKOUT_TYPES, type Workout } from "@/lib/types";
+import { DISTANCE_TYPES, WORKOUT_TYPES, type LiftingSet, type Workout } from "@/lib/types";
 
 // Where a workout came from or went to, in as few words as it takes.
 function sourcesOf(workout: Workout): string[] {
@@ -232,6 +232,22 @@ function History() {
   );
 }
 
+// The sets of a planned lift, as Today puts them in the link.
+function readSets(text: string | null): LiftingSet[] {
+  try {
+    const sets: unknown = JSON.parse(text ?? "[]");
+    if (!Array.isArray(sets)) return [];
+    return sets.filter(
+      (s) =>
+        typeof s?.exercise === "string" &&
+        typeof s.reps === "number" &&
+        (s.weight_kg === null || typeof s.weight_kg === "number")
+    );
+  } catch {
+    return [];
+  }
+}
+
 function LogPage() {
   const router = useRouter();
   const params = useSearchParams();
@@ -245,6 +261,7 @@ function LogPage() {
           type,
           minutes: Number(params.get("minutes")) || null,
           meters: Number(params.get("meters")) || null,
+          sets: readSets(params.get("sets")),
         }
       : undefined;
 

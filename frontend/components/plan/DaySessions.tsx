@@ -2,12 +2,11 @@
 
 import { useAppData } from "@/components/AppData";
 import { EventRow, LoggedRow, PlannedRow, TeamRow } from "@/components/plan/PlanRows";
+import type { Plans } from "@/components/plan/usePlans";
 import {
   deleteEvent,
   deleteTeamSession,
-  dropPlanned,
   updateEvent,
-  updatePlanned,
   updateTeamSession,
 } from "@/lib/api";
 import { formatDate } from "@/lib/training";
@@ -31,13 +30,13 @@ export function sessionsOn(plan: PlanWeek, day: string, workouts: Workout[]) {
 export default function DaySessions({
   plan,
   day,
-  run,
+  plans,
 }: {
   plan: PlanWeek;
   day: string;
-  // Makes a change, then loads the plan again.
-  run: (action: () => Promise<unknown>) => Promise<boolean>;
+  plans: Plans;
 }) {
+  const { run } = plans;
   const { workouts, today } = useAppData();
   const { events, team, planned, logged } = sessionsOn(plan, day, workouts);
   const empty =
@@ -79,8 +78,7 @@ export default function DaySessions({
               key={`planned ${workout.id}`}
               workout={workout}
               week={plan.week_start}
-              onChange={(data) => run(() => updatePlanned(workout.id, data))}
-              onDrop={() => run(() => dropPlanned(workout.id))}
+              plans={plans}
             />
           ))}
           {logged.map((workout) => (

@@ -66,6 +66,11 @@ export const planned: PlannedWorkout = {
   slot: "easy",
   title: "Easy",
   detail: "Steady the whole way.",
+  sets: [],
+  changed: false,
+  can_ease: true,
+  can_harden: true,
+  warning: null,
   why: "Most of the training is easy.",
   source: "https://example.com",
   minutes: 50,
@@ -143,7 +148,12 @@ const goal: Goal = {
 };
 
 // Stands in for the API. Returns what the page sent to change something.
-export async function fakeApi(page: Page, options: { thisWeek?: PlanWeek; logged?: Workout[] } = {}) {
+export async function fakeApi(page: Page, options: {
+    thisWeek?: PlanWeek;
+    logged?: Workout[];
+    // The answer to changing a planned workout.
+    changed?: PlannedWorkout;
+  } = {}) {
   // Set `down` to make the server stop answering.
   const state = { down: false };
   const sent: { method: string; path: string; body: unknown }[] = [];
@@ -158,6 +168,9 @@ export async function fakeApi(page: Page, options: { thisWeek?: PlanWeek; logged
     if (state.down) return route.fulfill({ status: 500, body: "Internal Server Error" });
     if (request.method() !== "GET") {
       sent.push({ method: request.method(), path, body: request.postDataJSON() });
+      if (path.startsWith("/plan/workouts/")) {
+        return route.fulfill({ json: options.changed ?? planned });
+      }
       return route.fulfill({ json: { ...workouts[0], id: 99 } });
     }
     if (path === "/plan/weeks") {

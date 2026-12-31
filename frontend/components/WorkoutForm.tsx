@@ -13,6 +13,7 @@ import { formatDistance, unitFor } from "@/lib/units";
 import {
   DISTANCE_TYPES,
   WORKOUT_TYPES,
+  type LiftingSet,
   type Workout,
   type WorkoutInput,
 } from "@/lib/types";
@@ -30,7 +31,12 @@ export default function WorkoutForm({
   workout?: Workout;
   today: string;
   // Fills in a new workout. One that isn't saved yet comes first.
-  start?: { type: string; minutes: number | null; meters: number | null };
+  start?: {
+    type: string;
+    minutes: number | null;
+    meters: number | null;
+    sets: LiftingSet[];
+  };
   // Whether to offer sending a new row to Concept2.
   offerConcept2?: boolean;
   onSave: (data: WorkoutInput) => Promise<boolean>;
@@ -64,7 +70,7 @@ export default function WorkoutForm({
   );
   const [notes, setNotes] = useState(workout?.notes ?? draft?.notes ?? "");
   const [exercises, setExercises] = useState(() =>
-    workout ? toDrafts(workout.sets) : (draft?.exercises ?? [])
+    workout ? toDrafts(workout.sets) : (draft?.exercises ?? toDrafts(start?.sets ?? []))
   );
   const [sendToConcept2, setSendToConcept2] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -124,7 +130,7 @@ export default function WorkoutForm({
     setMeters(from?.meters ?? null);
     setRpe("");
     setNotes("");
-    setExercises([]);
+    setExercises(toDrafts(from?.sets ?? []));
   }
 
   // Keep a type that isn't in the list, so editing doesn't change it.
