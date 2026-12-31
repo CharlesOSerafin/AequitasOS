@@ -11,10 +11,12 @@ import WorkoutIcon from "@/components/WorkoutIcon";
 import { WorkoutSets } from "@/components/WorkoutNumbers";
 import {
   doneName,
+  formatClock,
   plannedInstead,
   plannedName,
   practiceSession,
   suggestedSession,
+  timingOf,
   type Session,
 } from "@/lib/today";
 import { effortOf, formatDate } from "@/lib/training";
@@ -29,6 +31,7 @@ import type {
   PlanEvent,
   PlanEventInput,
   PlannedWorkout,
+  PlanWeek,
   Preferences,
   TeamSession,
   TeamSessionInput,
@@ -289,6 +292,7 @@ export function TeamRow({
             </h4>
             <p className="text-sm text-muted">
               {[
+                session.start_time && formatClock(session.start_time),
                 session.title && name,
                 !off &&
                   (session.minutes
@@ -312,11 +316,11 @@ export function TeamRow({
 
 export function PlannedRow({
   workout,
-  week,
+  plan,
   plans,
 }: {
   workout: PlannedWorkout;
-  week: string;
+  plan: PlanWeek;
   plans: Plans;
 }) {
   const { preferences, workouts } = useAppData();
@@ -339,6 +343,7 @@ export function PlannedRow({
                 </h4>
                 <p className="text-sm text-muted tabular-nums empty:hidden">
                   {!resting && [
+                    workout.start_time && formatClock(workout.start_time),
                     workout.distance_meters &&
                       formatDistance(
                         workout.distance_meters,
@@ -374,6 +379,9 @@ export function PlannedRow({
               </p>
             )}
             <p className="text-sm empty:hidden">{workout.detail}</p>
+            <p className="text-sm text-muted empty:hidden">
+              {timingOf(workout, plan)}
+            </p>
             <WorkoutSets workout={workout} />
             <Why workout={workout} />
           </>
@@ -381,7 +389,7 @@ export function PlannedRow({
 
         {editing && (
           <div className="pt-1">
-            <PlannedChanges workout={workout} week={week} plans={plans} />
+            <PlannedChanges workout={workout} week={plan.week_start} plans={plans} />
           </div>
         )}
       </div>

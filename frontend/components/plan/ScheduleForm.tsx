@@ -6,7 +6,7 @@ import { readSchedule } from "@/lib/schedule";
 import { formatDate } from "@/lib/training";
 import type { TeamSessionInput } from "@/lib/types";
 
-const EXAMPLE = `Jan 5, rowing, 90 min, easy, Steady state
+const EXAMPLE = `Jan 5, 6:00 AM, rowing, 90 min, easy, Steady state
 Jan 6, lifting, 45 min
 Jan 7, off`;
 

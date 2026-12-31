@@ -9,6 +9,7 @@ import {
   updateEvent,
   updateTeamSession,
 } from "@/lib/api";
+import { byStart } from "@/lib/today";
 import { formatDate } from "@/lib/training";
 import type { PlanWeek, Workout } from "@/lib/types";
 
@@ -65,22 +66,34 @@ export default function DaySessions({
               onDelete={() => run(() => deleteEvent(event.id))}
             />
           ))}
-          {team.map((session) => (
-            <TeamRow
-              key={`team ${session.id}`}
-              session={session}
-              onSave={(data) => run(() => updateTeamSession(session.id, data))}
-              onDelete={() => run(() => deleteTeamSession(session.id))}
-            />
-          ))}
-          {planned.map((workout) => (
-            <PlannedRow
-              key={`planned ${workout.id}`}
-              workout={workout}
-              week={plan.week_start}
-              plans={plans}
-            />
-          ))}
+          {[
+            ...team.map((session) => ({
+              start: session.start_time,
+              row: (
+                <TeamRow
+                  key={`team ${session.id}`}
+                  session={session}
+                  onSave={(data) =>
+                    run(() => updateTeamSession(session.id, data))
+                  }
+                  onDelete={() => run(() => deleteTeamSession(session.id))}
+                />
+              ),
+            })),
+            ...planned.map((workout) => ({
+              start: workout.start_time,
+              row: (
+                <PlannedRow
+                  key={`planned ${workout.id}`}
+                  workout={workout}
+                  plan={plan}
+                  plans={plans}
+                />
+              ),
+            })),
+          ]
+            .sort((a, b) => byStart(a.start, b.start))
+            .map(({ row }) => row)}
           {logged.map((workout) => (
             <LoggedRow key={`logged ${workout.id}`} workout={workout} />
           ))}

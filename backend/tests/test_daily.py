@@ -1,9 +1,10 @@
 """How the plan answers what the user says about a day, for a made-up person."""
+import re
 from datetime import date, timedelta
 
 import pytest
 
-from app import plan
+from app import lifting, plan
 from app.db.session import SessionLocal
 from app.effort import targets
 from app.models.daily import Pause
@@ -358,3 +359,44 @@ def test_a_new_plan_starts_light_after_time_off(client, someone, sport):
         assert sum(w["minutes"] for w in after["workouts"]) < sum(w["minutes"] for w in before["workouts"])
     assert "lighter" in after["note"]
     assert after["comeback"] is None
+
+
+@pytest.mark.parametrize("slot", [
+    "intervals", "short_intervals", "steady_hard", "race_sharp", "quick_intervals", "quick_steady",
+])
+def test_the_text_adds_up_to_the_planned_time(slot):
+    kind = plan.SLOTS[slot]
+    warm_up, finish = (
+        int(re.search(pattern, kind.detail)[1])
+        for pattern in (r"Warm up for (\d+)", r"Finish with (\d+) minutes easy")
+    )
+    assert warm_up + kind.work_minutes + kind.rest_minutes + finish == kind.minutes
+
+
+def test_lifts_say_how_to_warm_up():
+    for slot in plan.SLOTS:
+        if not lifting.is_lift(slot):
+            continue
+        for stage in lifting.STAGES:
+            text = lifting.describe(slot, stage, lifting.sets_for(slot, stage, {}, "kg", MONDAY))[0]
+            assert "Warm up for 8 minutes" in text and "End with" in text
+            # The most that can be saved when the user edits it.
+            assert len(text) <= 300, (slot, stage, len(text))
+
+
+def test_start_times(client, someone):
+    row, = add_week(client, someone, (0, "easy", 50))
+    url = f"/plan/workouts/{row}"
+    changed = client.patch(url, json={"start_time": "16:30"}, headers=someone).json()
+    assert (changed["start_time"], changed["changed"]) == ("16:30", False)
+    # Moving it keeps the time, and null removes it.
+    moved = client.patch(url, json={"planned_date": str(TUESDAY)}, headers=someone).json()
+    assert moved["start_time"] == "16:30"
+    assert client.patch(url, json={"start_time": None}, headers=someone).json()["start_time"] is None
+    for bad in ("24:00", "6:00", "noon"):
+        assert client.patch(url, json={"start_time": bad}, headers=someone).status_code == 422
+
+    practice = {"session_date": str(MONDAY), "workout_type": "rowing", "start_time": "06:00"}
+    client.post("/plan/team", json={**practice, "weeks": 2}, headers=someone)
+    client.post("/plan/team/schedule", json={"sessions": [practice]}, headers=someone)
+    assert [s["start_time"] for s in read(client, someone, MONDAY)["team"]] == ["06:00"]

@@ -74,6 +74,8 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 **Weekly plan**
 - Set your usual hours, the most you want, your free days and a start date under **Settings > Background** or on the Plan page. The plan proposes workouts with a target RPE, and with a pace and heart rate range if your background is filled in.
 - Weeks go easy, hard, easy, medium, at 75, 115, 75 and 100% of your usual load. Load is minutes × RPE.
+- Give practices and workouts a start time. With a lift and a row on one day, the lift says when to do it, 6 hours apart where that fits. A [7-week study](https://pubmed.ncbi.nlm.nih.gov/25546450/) advises against less.
+- Every workout the app suggests spells out its warm-up and cool-down, inside the planned time.
 - Add team practices, once or for several weeks in a row. They go in first and count toward your hours. The app only fills what's left, so it adds nothing when the team fills the week.
 - Pick a focus if you want one. It changes what the workouts are, not how much there is.
 - Hard sessions never go next to another hard day, there are two lifts a week with the team's counted, and one day stays free. A run is at most 10% longer than your longest from the last 30 days.

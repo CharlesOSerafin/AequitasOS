@@ -17,12 +17,14 @@ import { WorkoutFigures, WorkoutSets } from "@/components/WorkoutNumbers";
 import { planWeek } from "@/lib/api";
 import {
   doneName,
+  formatClock,
   formatHours,
   kindOfDay,
   plannedInstead,
   plannedName,
   sessionsFor,
   splitDay,
+  timingOf,
   weekProgress,
   type DoneWorkout,
   type Session,
@@ -60,11 +62,11 @@ function SessionList({ sessions }: { sessions: Session[] }) {
 // One workout with everything needed to go and do it.
 function Suggestion({
   workout,
-  week,
+  plan,
   plans,
 }: {
   workout: PlannedWorkout;
-  week: string;
+  plan: PlanWeek;
   plans: Plans;
 }) {
   const { preferences } = useAppData();
@@ -111,6 +113,9 @@ function Suggestion({
       </dl>
       <WorkoutSets workout={workout} />
       <p className="text-sm empty:hidden">{workout.detail}</p>
+      <p className="text-sm text-muted empty:hidden">
+        {timingOf(workout, plan)}
+      </p>
       <Why workout={workout} />
       <Link
         href={`/log?${log}`}
@@ -118,7 +123,7 @@ function Suggestion({
       >
         Log it
       </Link>
-      <PlannedChanges workout={workout} week={week} plans={plans} />
+      <PlannedChanges workout={workout} week={plan.week_start} plans={plans} />
     </>
   );
 }
@@ -196,7 +201,7 @@ function TodayCard({ plan, plans }: { plan: PlanWeek; plans: Plans }) {
         <Suggestion
           key={workout.id}
           workout={workout}
-          week={plan.week_start}
+          plan={plan}
           plans={plans}
         />
       );
@@ -316,6 +321,7 @@ function TodayCard({ plan, plans }: { plan: PlanWeek; plans: Plans }) {
               ? "Changed by you"
               : "Suggested"}{" "}
           <span aria-hidden="true">·</span> {kind}
+          {workout.start_time && ` · ${formatClock(workout.start_time)}`}
         </p>
       )}
       <DailyCheck plan={plan} workout={workout} plans={plans} />
