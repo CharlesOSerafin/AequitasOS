@@ -37,7 +37,7 @@ struct ContentView: View {
             Section {
                 Text("Can't reach your Mac").font(.title2.bold())
                 Text("Check that your Mac is awake, both devices are on your home Wi-Fi, and the backend and phone server are running.")
-                Text("Also check that Settings > Apps > AequitasOS > Local Network is on.")
+                Text("Also check that Settings > Apps > Argo > Local Network is on.")
                 Text(reason).font(.footnote).foregroundStyle(.secondary)
             }
             Section("Mac address") {

@@ -1,4 +1,4 @@
-# Deploying AequitasOS
+# Deploying Argo
 
 This puts the app online with three free services:
 

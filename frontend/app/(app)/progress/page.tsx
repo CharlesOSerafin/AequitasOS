@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useAppData } from "@/components/AppData";
 import { TypeChart, WeeklyChart } from "@/components/Charts";
 import Figure from "@/components/Figure";
-import GoalProgress from "@/components/GoalProgress";
+import GoalsCard from "@/components/GoalsCard";
+import EventsCard from "@/components/plan/EventsCard";
 import { bestLifts } from "@/lib/lifting";
 import { formatDistance, fromMeters } from "@/lib/units";
 import { effortOf, formatDate, summarizeLoad, weeklyTotals, workoutLoad } from "@/lib/training";
 
-export default function DashboardPage() {
-  const { workouts, goals, today, preferences } = useAppData();
+export default function ProgressPage() {
+  const { workouts, today, preferences } = useAppData();
   const unit = preferences.distance_unit;
 
   // Until today is known there is nothing to compare against.
@@ -47,19 +48,19 @@ export default function DashboardPage() {
 
   return (
     <>
-      <h1 className="sr-only">Dashboard</h1>
+      <h1 className="sr-only">Progress</h1>
 
       {workouts.length === 0 ? (
         <div className="card flex flex-wrap items-center justify-between gap-4 p-4">
           <p className="text-muted">
             Log your first workout and your training will show up here.
           </p>
-          <Link href="/workouts" className="button button-primary">
+          <Link href="/log" className="button button-primary">
             Log a workout
           </Link>
         </div>
       ) : (
-        <section className="on-brand grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 rounded-xl bg-brand p-4 text-white sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-10 sm:px-6">
+        <section className="on-brand grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 rounded-xl bg-brand p-4 text-white sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-10 sm:px-6">
           <div className="max-sm:col-span-2">
             <p className="text-xl font-bold sm:text-2xl">{load.status}</p>
             {load.changePercent !== null && (
@@ -83,58 +84,34 @@ export default function DashboardPage() {
               }
             />
           </dl>
-          <Link
-            href="/workouts"
-            className="button border-white bg-white text-[#0e3a5a] max-sm:px-3"
-          >
-            Log workout
-          </Link>
         </section>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {workouts.length > 0 && (
-          <>
-            <WeeklyChart
-              title="Weekly load"
-              data={weeks.map(({ week, load }) => ({ week, value: load }))}
-              name="Load"
-              color="var(--chart)"
-              format={(value) => value.toFixed(0)}
-            />
-            <WeeklyChart
-              title="Weekly distance"
-              data={weeks.map(({ week, distanceMeters }) => ({
-                week,
-                value: fromMeters(distanceMeters, unit),
-              }))}
-              name="Distance"
-              color="var(--good)"
-              format={(value) => `${value.toFixed(1)} ${unit}`}
-            />
-          </>
-        )}
+      {workouts.length > 0 && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <WeeklyChart
+            title="Weekly load"
+            data={weeks.map(({ week, load }) => ({ week, value: load }))}
+            name="Load"
+            color="var(--chart)"
+            format={(value) => value.toFixed(0)}
+          />
+          <WeeklyChart
+            title="Weekly distance"
+            data={weeks.map(({ week, distanceMeters }) => ({
+              week,
+              value: fromMeters(distanceMeters, unit),
+            }))}
+            name="Distance"
+            color="var(--good)"
+            format={(value) => `${value.toFixed(1)} ${unit}`}
+          />
+        </div>
+      )}
 
-        {goals.length > 0 && (
-          <section className="card card-wide min-w-0 p-4 md:max-lg:col-span-2">
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="font-bold">Goals</h2>
-              <Link
-                href="/goals"
-                className="-my-3 py-3 text-sm font-semibold text-primary"
-              >
-                Manage goals
-              </Link>
-            </div>
-            <ul className="divide-y divide-line">
-              {goals.map((goal) => (
-                <li key={goal.id} className="py-3 last:pb-0">
-                  <GoalProgress goal={goal} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+      <div className="grid items-start gap-4 md:grid-cols-2">
+        <GoalsCard />
+        <EventsCard />
       </div>
 
       {lifts.length > 0 && (

@@ -5,18 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAppData } from "@/components/AppData";
 import Logo from "@/components/Logo";
+import { NAME } from "@/lib/brand";
 
 // `icon` is the path of a 24 by 24 line icon.
 const PAGES = [
   {
-    href: "/dashboard",
-    label: "Dashboard",
-    icon: "M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z",
-  },
-  {
-    href: "/workouts",
-    label: "Workouts",
-    icon: "M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l2.5 2M9.5 2h5",
+    href: "/today",
+    label: "Today",
+    icon: "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
   },
   {
     href: "/plan",
@@ -24,14 +20,14 @@ const PAGES = [
     icon: "M5 5.5h14V20H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4",
   },
   {
-    href: "/goals",
-    label: "Goals",
-    icon: "M6 21V4M6 5h12l-3 4 3 4H6",
+    href: "/log",
+    label: "Log",
+    icon: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 8v8M8 12h8",
   },
   {
-    href: "/settings",
-    label: "Settings",
-    icon: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+    href: "/progress",
+    label: "Progress",
+    icon: "M4 20h16M7 16v-4M12 16V5M17 16V9",
   },
 ];
 
@@ -40,7 +36,9 @@ const PAGES = [
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, loading, error, clearError } = useAppData();
-  const onDashboard = pathname === "/dashboard";
+  const onToday = pathname === "/today";
+  const inSettings = pathname.startsWith("/settings");
+  const title = PAGES.find((page) => pathname.startsWith(page.href))?.label;
   const errorBox = useRef<HTMLDivElement>(null);
 
   // The message sits above the forms, so bring it into view on a phone.
@@ -52,20 +50,34 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     // Pages only scroll up and down. Everything should fit, and clipping keeps
     // one thing that doesn't from moving the whole page.
     <div className="min-h-screen overflow-x-clip">
-      {/* On a phone the logo only shows on the dashboard, which leaves more
-          room on the other pages. The iPhone app fills the strip beside the
-          notch with the page color, so the logo sits on that color too. */}
+      {/* On a phone the logo only shows on Today, and the other pages have
+          their name there. Settings screens have a header of their own. The
+          iPhone app fills the strip beside the notch with the page color, so
+          this sits on that color too. */}
       <header className="on-brand-wide sm:bg-brand sm:text-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-8 sm:px-8 sm:py-3">
+        <div
+          className={`mx-auto flex max-w-6xl items-center gap-8 px-4 sm:px-8 sm:py-3 ${
+            inSettings ? "max-sm:contents" : ""
+          }`}
+        >
           <Link
-            href="/dashboard"
-            className={`min-h-11 items-center gap-2.5 text-lg font-bold max-sm:px-4 sm:flex sm:min-h-0 ${
-              onDashboard ? "flex" : "hidden"
+            href="/today"
+            className={`min-h-13 items-center gap-2.5 text-xl font-bold sm:flex sm:min-h-0 ${
+              onToday ? "flex" : "hidden"
             }`}
           >
-            <Logo className="size-8 sm:size-9" />
-            AequitasOS
+            <Logo className="size-9" />
+            {NAME}
           </Link>
+          {!onToday && !inSettings && (
+            // Each page has its own heading for screen readers.
+            <p
+              aria-hidden="true"
+              className="flex min-h-13 items-center text-xl font-bold sm:hidden"
+            >
+              {title}
+            </p>
+          )}
 
           <nav
             aria-label="Main"
@@ -104,17 +116,31 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          {user && (
-            <p className="ml-auto hidden min-w-0 truncate text-sm text-white/80 md:block">
-              {user.first_name || user.email}
-            </p>
-          )}
+          <Link
+            href="/settings"
+            aria-label="Settings"
+            title="Settings"
+            aria-current={inSettings ? "page" : undefined}
+            className={`-mr-1 ml-auto flex size-11 shrink-0 items-center justify-center ${
+              inSettings ? "max-sm:hidden" : ""
+            }`}
+          >
+            <span
+              className={`flex size-9 items-center justify-center rounded-full font-bold ${
+                inSettings
+                  ? "bg-white text-[#0e3a5a]"
+                  : "bg-brand text-white sm:bg-white/15"
+              }`}
+            >
+              {(user?.first_name || user?.email || "?")[0].toUpperCase()}
+            </span>
+          </Link>
         </div>
       </header>
 
       <main
         className={`mx-auto max-w-6xl space-y-4 px-4 pb-24 sm:pt-5 sm:px-8 sm:pb-12 ${
-          onDashboard ? "pt-1" : "pt-3"
+          inSettings ? "pt-3" : "pt-1"
         }`}
       >
         {error && (

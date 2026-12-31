@@ -1,35 +1,35 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import { NAME, TAGLINE } from "@/lib/brand";
 import { redirect } from "next/navigation";
 
 const FEATURES = [
   {
-    title: "Log every session",
-    text: "Record rows, runs, rides and lifts with time, distance, effort and notes. Forgot one? Give it the right date later.",
+    title: "Know what to do today",
+    text: "Get one workout that fits your week, with a target and the reason for it. Change it if you'd rather do something else.",
   },
   {
-    title: "See your training load",
-    text: "Compare your last 7 days with your 28 day average, and check load and distance week by week.",
+    title: "Plan around your practices",
+    text: "Add team practices and races, and the app fills in the days between them.",
   },
   {
-    title: "Set goals that fill themselves in",
-    text: "Pick a distance, time or load target and your logged workouts count toward it.",
+    title: "See your progress",
+    text: "Log rows, runs, rides and lifts, or bring them in from Concept2 and Garmin. Follow your load, best lifts and goals.",
   },
 ];
 
 export default async function Home() {
   // Someone who is already signed in goes straight to their training.
-  if ((await cookies()).has("aequitas_session")) redirect("/dashboard");
+  if ((await cookies()).has("aequitas_session")) redirect("/today");
 
   return (
     <main className="brand-page on-brand mx-auto flex min-h-screen w-full max-w-4xl flex-col justify-center gap-12 px-4 py-12 text-white sm:px-8">
       <div className="space-y-6">
         <Logo className="size-20" />
-        <h1 className="text-4xl font-bold sm:text-5xl">Aequitas</h1>
+        <h1 className="text-4xl font-bold sm:text-5xl">{NAME}</h1>
         <p className="max-w-xl text-lg text-white/80">
-          A training log for rowers, runners, cyclists and lifters. Record what
-          you did and see how this week compares with your usual.
+          {TAGLINE}
         </p>
         <div className="flex flex-wrap gap-3">
           <Link href="/register" className="button border-white bg-white text-[#0e3a5a]">

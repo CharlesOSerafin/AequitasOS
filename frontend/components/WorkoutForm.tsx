@@ -18,6 +18,7 @@ import {
 export default function WorkoutForm({
   workout,
   today,
+  start,
   offerConcept2 = false,
   onSave,
   onCancel,
@@ -25,6 +26,8 @@ export default function WorkoutForm({
 }: {
   workout?: Workout;
   today: string;
+  // Fills in a new workout. A lift that isn't saved yet comes first.
+  start?: { type: string; minutes: number | null; meters: number | null };
   // Whether to offer sending a new row to Concept2.
   offerConcept2?: boolean;
   onSave: (data: WorkoutInput) => Promise<boolean>;
@@ -35,14 +38,16 @@ export default function WorkoutForm({
   const draftOwner = workout ? null : user?.email;
   const [draft] = useState(() => (draftOwner ? loadDraft(draftOwner) : null));
   const [type, setType] = useState(
-    workout?.workout_type ?? (draft ? "lifting" : "rowing")
+    workout?.workout_type ?? (draft ? "lifting" : (start?.type ?? "rowing"))
   );
   // Empty means today for a new workout, or the saved date for an edit.
   const [date, setDate] = useState(workout?.workout_date ?? draft?.date ?? "");
   const [duration, setDuration] = useState(
-    workout ? String(workout.duration_minutes) : (draft?.duration ?? "")
+    workout ? String(workout.duration_minutes) : (draft ? draft.duration : String(start?.minutes ?? ""))
   );
-  const [meters, setMeters] = useState(workout?.distance_meters || null);
+  const [meters, setMeters] = useState(
+    workout?.distance_meters || (!draft && start?.meters) || null
+  );
   const unit = unitFor(type, preferences);
   const [rpe, setRpe] = useState(
     workout?.intensity_rpe ? String(workout.intensity_rpe) : (draft?.rpe ?? "")

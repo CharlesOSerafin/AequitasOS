@@ -1,0 +1,187 @@
+import type { Page } from "@playwright/test";
+import type {
+  Goal,
+  PlanEvent,
+  PlannedWorkout,
+  PlanWeek,
+  User,
+  Workout,
+} from "@/lib/types";
+
+// Everything here is made up. The tests always run on this Wednesday.
+export const TODAY = "2026-06-10";
+
+export const user: User = {
+  email: "alex@example.com",
+  first_name: "Alex",
+  last_name: "Doe",
+  created_at: "2026-01-01T00:00:00Z",
+  distance_unit: "km",
+  weight_unit: "kg",
+  rowing_display: "pace",
+  running_display: "pace",
+  week_start: "monday",
+  birth_year: 2000,
+  sex: "male",
+  weight_kg: 80,
+  fitness_level: "good",
+  max_heart_rate: null,
+  resting_heart_rate: null,
+  weekly_hours: 6,
+  max_weekly_hours: 9,
+  easy_row_meters: null,
+  free_days: null,
+  plan_start: "2026-05-04",
+};
+
+function workout(id: number, day: string, type: string, minutes: number): Workout {
+  return {
+    id,
+    workout_type: type,
+    duration_minutes: minutes,
+    distance_meters: type === "rowing" ? minutes * 200 : null,
+    estimated_rpe: 3,
+    workout_date: day,
+    created_at: `${day}T12:00:00Z`,
+    sets:
+      type === "lifting"
+        ? [{ exercise: "Back squat", reps: 5, weight_kg: 100 }]
+        : [],
+  };
+}
+
+// Newest first, like the API returns them.
+export const workouts = [
+  workout(12, "2026-06-09", "lifting", 45),
+  workout(11, "2026-06-08", "rowing", 45),
+  ...[...Array(10).keys()].map((n) =>
+    workout(10 - n, `2026-05-${28 - n * 2}`, n % 2 ? "lifting" : "rowing", 45)
+  ),
+];
+
+const planned: PlannedWorkout = {
+  id: 1,
+  planned_date: TODAY,
+  workout_type: "rowing",
+  slot: "easy",
+  title: "Easy",
+  detail: "Steady the whole way.",
+  why: "Most of the training is easy.",
+  source: "https://example.com",
+  minutes: 50,
+  distance_meters: 10_000,
+  rpe: 3,
+  speed_low: 197,
+  speed_high: 203,
+  heart_rate_low: 130,
+  heart_rate_high: 145,
+  workout_id: null,
+};
+
+const week: PlanWeek = {
+  week_start: "2026-06-08",
+  kind: "medium",
+  share: 1,
+  team: [
+    {
+      id: 1,
+      session_date: "2026-06-11",
+      workout_type: "rowing",
+      title: "Morning practice",
+      minutes: 90,
+      rpe: 6,
+      is_own: false,
+      workout_id: null,
+    },
+  ],
+  team_minutes: 90,
+  events: [],
+  event_minutes: 0,
+  planned: true,
+  focus: null,
+  note: null,
+  out_of_date: false,
+  workouts: [
+    { ...planned, id: 2, planned_date: "2026-06-08", minutes: 45, workout_id: 11 },
+    planned,
+  ],
+  warnings: [],
+  question: null,
+};
+
+export const unplanned: PlanWeek = {
+  ...week,
+  team: [],
+  team_minutes: 0,
+  planned: false,
+  workouts: [],
+};
+
+const event: PlanEvent = {
+  id: 1,
+  event_date: "2026-08-01",
+  title: "Summer 5k",
+  sport: "running",
+  distance_meters: 5000,
+  target_minutes: 20,
+  priority: "secondary",
+  predicted_minutes: 21,
+  workout_id: null,
+};
+
+const goal: Goal = {
+  id: 1,
+  goal_type: "distance",
+  title: "Row 100 km",
+  target_value: 100_000,
+  current_value: 54_000,
+  unit: "meters",
+  tracking: "auto",
+  workout_type: "rowing",
+  start_date: "2026-05-01",
+  created_at: "2026-05-01T00:00:00Z",
+};
+
+// Stands in for the API. Returns what the page sent to change something.
+export async function fakeApi(page: Page, options: { thisWeek?: PlanWeek } = {}) {
+  const sent: { method: string; path: string; body: unknown }[] = [];
+  const app = { connected: false, last_synced_at: null, error: null, changed: false };
+
+  await page.clock.setFixedTime(new Date(`${TODAY}T09:00:00-04:00`));
+  await page.route("**/backend/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.replace("/backend", "");
+
+    if (request.method() !== "GET") {
+      sent.push({ method: request.method(), path, body: request.postDataJSON() });
+      return route.fulfill({ json: { ...workouts[0], id: 99 } });
+    }
+    if (path === "/plan/weeks") {
+      const start = Date.parse(url.searchParams.get("start")!);
+      const count = Number(url.searchParams.get("count"));
+      const weeks = [...Array(count).keys()].map((n) => {
+        const monday = new Date(start + n * 7 * 86_400_000)
+          .toISOString()
+          .slice(0, 10);
+        return monday === week.week_start
+          ? (options.thisWeek ?? week)
+          : { ...unplanned, week_start: monday };
+      });
+      return route.fulfill({ json: weeks });
+    }
+    const answers: Record<string, unknown> = {
+      "/me": user,
+      "/workouts/": workouts,
+      "/goals/": [goal],
+      "/plan/events": [event],
+      "/concept2": { ...app, sending_allowed: false, weight_class: null },
+      "/garmin": app,
+      "/me/heart-rates": { max: 200, max_from: "age", resting: null, resting_from: null },
+    };
+    return path in answers
+      ? route.fulfill({ json: answers[path] })
+      : route.fulfill({ status: 404, json: { detail: `No answer for ${path}` } });
+  });
+  return sent;
+}

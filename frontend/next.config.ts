@@ -49,6 +49,14 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  // Where these pages were before, for bookmarks and open tabs.
+  async redirects() {
+    return [
+      { source: "/dashboard", destination: "/today", permanent: false },
+      { source: "/workouts", destination: "/log", permanent: false },
+      { source: "/goals", destination: "/progress", permanent: false },
+    ];
+  },
   // The API's list routes end in a slash. Keep it, or every call redirects.
   skipTrailingSlashRedirect: true,
   async rewrites() {

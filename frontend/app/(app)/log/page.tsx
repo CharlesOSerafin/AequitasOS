@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAppData } from "@/components/AppData";
 import EditButton from "@/components/EditButton";
 import EstimateNote from "@/components/EstimateNote";
@@ -10,7 +11,7 @@ import WorkoutIcon, { typeColor } from "@/components/WorkoutIcon";
 import { describeSets, groupSets } from "@/lib/lifting";
 import { formatDate } from "@/lib/training";
 import { formatDistance, unitFor, workoutSpeed } from "@/lib/units";
-import { DISTANCE_TYPES, type Workout } from "@/lib/types";
+import { DISTANCE_TYPES, WORKOUT_TYPES, type Workout } from "@/lib/types";
 
 const CONCEPT2_LABELS = {
   imported: "From Concept2",
@@ -181,12 +182,30 @@ function ConnectedAppsNote() {
   );
 }
 
-export default function WorkoutsPage() {
+// How much of the history shows at first.
+const RECENT = 8;
+
+function LogPage() {
+  const router = useRouter();
+  const params = useSearchParams();
   const { user, workouts, today, addWorkout, concept2 } = useAppData();
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? workouts : workouts.slice(0, RECENT);
+
+  // Today's suggestion, when the user came here to log it.
+  const type = params.get("type");
+  const start =
+    type && WORKOUT_TYPES.includes(type)
+      ? {
+          type,
+          minutes: Number(params.get("minutes")) || null,
+          meters: Number(params.get("meters")) || null,
+        }
+      : undefined;
 
   return (
     <>
-      <h1 className="sr-only">Workouts</h1>
+      <h1 className="sr-only">Log</h1>
 
       {/* The form comes first on a phone and sits beside the list on a
           computer. */}
@@ -196,9 +215,15 @@ export default function WorkoutsPage() {
             <h2 className="font-bold">Log a workout</h2>
             <WorkoutForm
               // Start over once the user is known, to pick up their draft.
-              key={user?.email}
+              key={`${user?.email} ${params}`}
               today={today}
-              onSave={addWorkout}
+              start={start}
+              onSave={async (data) => {
+                const saved = await addWorkout(data);
+                // So that a reload doesn't fill the suggestion in again.
+                if (saved && start) router.replace("/log");
+                return saved;
+              }}
               offerConcept2={
                 !!concept2?.sending_allowed && !!concept2.weight_class
               }
@@ -209,19 +234,39 @@ export default function WorkoutsPage() {
         </div>
 
         <section className="min-w-0 space-y-2">
-          <h2 className="font-bold">History</h2>
+          <h2 className="font-bold">
+            {workouts.length > RECENT && !showAll
+              ? "Recent workouts"
+              : "All workouts"}
+          </h2>
 
           {workouts.length === 0 ? (
             <p className="text-muted">No workouts logged yet.</p>
           ) : (
             <ul className="@container card card-wide divide-y divide-line overflow-hidden">
-              {workouts.map((workout) => (
+              {shown.map((workout) => (
                 <WorkoutRow key={workout.id} workout={workout} />
               ))}
             </ul>
           )}
+          {workouts.length > RECENT && (
+            <button
+              onClick={() => setShowAll(!showAll)}
+              className="button w-full"
+            >
+              {showAll ? "Show fewer" : `Show all ${workouts.length} workouts`}
+            </button>
+          )}
         </section>
       </div>
     </>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense>
+      <LogPage />
+    </Suspense>
   );
 }

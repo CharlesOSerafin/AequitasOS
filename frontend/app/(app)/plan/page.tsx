@@ -1,25 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { errorMessage, isLoggedOut, useAppData } from "@/components/AppData";
+import { Suspense, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useAppData } from "@/components/AppData";
 import DaySessions from "@/components/plan/DaySessions";
-import EventsCard from "@/components/plan/EventsCard";
 import MonthGrid, { KINDS } from "@/components/plan/MonthGrid";
 import ScheduleForm from "@/components/plan/ScheduleForm";
 import TeamSessionForm from "@/components/plan/TeamSessionForm";
 import TrainingWeekForm from "@/components/plan/TrainingWeekForm";
+import { usePlans } from "@/components/plan/usePlans";
 import {
-  addEvent,
   addSchedule,
   addTeamSession,
   clearPlan,
-  getEvents,
-  getPlans,
   planWeek,
 } from "@/lib/api";
 import { addDays, formatDate, mondayOf } from "@/lib/training";
-import type { PlanEvent, PlanWeek } from "@/lib/types";
+import type { PlanWeek } from "@/lib/types";
 
 const FOCUSES = [
   ["", "No focus"],
@@ -211,61 +209,26 @@ function WeekSummary({
   );
 }
 
-export default function PlanPage() {
-  const router = useRouter();
-  const { user, workouts, today } = useAppData();
+function PlanPage() {
+  const params = useSearchParams();
+  const { user, today } = useAppData();
   const [view, setView] = useState<"month" | "week">("month");
   // Null for today, also after midnight.
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(() => {
+    const asked = params.get("day") ?? "";
+    return /^\d{4}-\d{2}-\d{2}$/.test(asked) && !isNaN(Date.parse(asked))
+      ? asked
+      : null;
+  });
   const [adding, setAdding] = useState<"one" | "many">("one");
-  const [weeks, setWeeks] = useState<PlanWeek[]>([]);
-  const [events, setEvents] = useState<PlanEvent[]>([]);
-  const [error, setError] = useState("");
 
   const day = picked ?? today;
   const week = day && mondayOf(day);
   const monthly = view === "month";
   const start = monthly && day ? mondayOf(shiftMonth(day, 0)) : week;
   const count = monthly && day ? weeksBetween(start, endOfMonth(day)) : 1;
+  const { weeks, error, run } = usePlans(start, count);
   const ready = Boolean(user?.weekly_hours && user.plan_start);
-
-  // Logged workouts tick off the plan, so look again when they change.
-  useEffect(() => {
-    if (!start) return;
-    let current = true;
-    Promise.all([getPlans(start, count, today), getEvents()])
-      .then(([foundWeeks, foundEvents]) => {
-        if (!current) return;
-        setWeeks(foundWeeks);
-        setEvents(foundEvents);
-      })
-      .catch((err) => {
-        if (!current) return;
-        if (isLoggedOut(err)) router.push("/login");
-        else setError(errorMessage(err));
-      });
-    return () => {
-      current = false;
-    };
-  }, [start, count, today, user, workouts, router]);
-
-  async function run(action: () => Promise<unknown>): Promise<boolean> {
-    setError("");
-    try {
-      await action();
-      const [foundWeeks, foundEvents] = await Promise.all([
-        getPlans(start, count, today),
-        getEvents(),
-      ]);
-      setWeeks(foundWeeks);
-      setEvents(foundEvents);
-      return true;
-    } catch (err) {
-      if (isLoggedOut(err)) router.push("/login");
-      else setError(errorMessage(err));
-      return false;
-    }
-  }
 
   if (!day) return null;
 
@@ -386,13 +349,6 @@ export default function PlanPage() {
               </div>
             )}
 
-            <EventsCard
-              events={events}
-              day={day}
-              onSelect={setPicked}
-              onAdd={(data) => run(() => addEvent(data))}
-            />
-
             <section className="card card-wide space-y-3 p-4">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="font-bold">
@@ -433,6 +389,13 @@ export default function PlanPage() {
               )}
             </section>
 
+            <p className="text-sm">
+              <Link href="/progress" className="font-semibold text-primary">
+                Races and events
+              </Link>{" "}
+              are added under Progress and show up here on their day.
+            </p>
+
             <p className="text-sm text-muted">
               The app&apos;s workouts are suggestions from fixed rules, not
               medical advice. Your coach and athletic trainer come first. Stop
@@ -443,5 +406,13 @@ export default function PlanPage() {
         </div>
       )}
     </>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense>
+      <PlanPage />
+    </Suspense>
   );
 }

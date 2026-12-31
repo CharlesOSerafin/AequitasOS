@@ -20,8 +20,12 @@ import type {
 
 const SPORTS = ["rowing", "running", "biking"];
 
-// The pace, speed or power and the heart rate that the target RPE stands for.
-function targetText(workout: PlannedWorkout, preferences: Preferences): string {
+// The pace, speed or power and the heart rate that the target RPE stands for,
+// after what they're for. Null if there's nothing to go by.
+export function targetText(
+  workout: PlannedWorkout,
+  preferences: Preferences
+): [string, string] | null {
   const parts = [];
   const speeds = [workout.speed_low, workout.speed_high].map(
     (speed) =>
@@ -42,7 +46,12 @@ function targetText(workout: PlannedWorkout, preferences: Preferences): string {
   if (workout.heart_rate_low && workout.heart_rate_high) {
     parts.push(`${workout.heart_rate_low} to ${workout.heart_rate_high} bpm`);
   }
-  return parts.join(", ");
+  if (parts.length === 0) return null;
+  const intervals =
+    workout.slot.includes("intervals") ||
+    workout.slot.startsWith("race") ||
+    workout.slot === "steady_hard";
+  return [intervals ? "Hard parts: " : "Aim for: ", parts.join(", ")];
 }
 
 // "Done", with how hard it was when that's known.
@@ -236,12 +245,7 @@ export function TeamRow({
   );
 }
 
-export function PlannedRow({
-  workout,
-  week,
-  onChange,
-  onDrop,
-}: {
+type PlannedActions = {
   workout: PlannedWorkout;
   week: string;
   onChange: (data: {
@@ -249,15 +253,68 @@ export function PlannedRow({
     workout_type?: string;
   }) => Promise<boolean>;
   onDrop: () => void;
-}) {
+};
+
+// Moves a planned workout, swaps its sport or takes it out.
+export function PlannedEditor({
+  workout,
+  week,
+  onChange,
+  onDrop,
+}: PlannedActions) {
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="field-label">
+        <span>Day</span>
+        <select
+          className="field"
+          value={workout.planned_date}
+          onChange={(e) => onChange({ planned_date: e.target.value })}
+        >
+          {[0, 1, 2, 3, 4, 5, 6].map((n) => {
+            const day = addDays(week, n);
+            return (
+              <option key={day} value={day}>
+                {formatDate(day)}
+              </option>
+            );
+          })}
+        </select>
+      </label>
+      {workout.workout_type !== "lifting" && (
+        <label className="field-label">
+          <span>Sport</span>
+          <select
+            className="field capitalize"
+            value={workout.workout_type}
+            onChange={(e) => onChange({ workout_type: e.target.value })}
+          >
+            {SPORTS.map((sport) => (
+              <option key={sport}>{sport}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button
+        onClick={onDrop}
+        className="button button-quiet button-danger"
+      >
+        Drop it
+      </button>
+    </div>
+  );
+}
+
+export function PlannedRow({
+  workout,
+  week,
+  onChange,
+  onDrop,
+}: PlannedActions) {
   const { preferences } = useAppData();
   const [editing, setEditing] = useState(false);
   const target = targetText(workout, preferences);
   const cardio = workout.workout_type !== "lifting";
-  const intervals =
-    workout.slot.includes("intervals") ||
-    workout.slot.startsWith("race") ||
-    workout.slot === "steady_hard";
 
   return (
     <Row type={workout.workout_type}>
@@ -301,10 +358,8 @@ export function PlannedRow({
             <p className="text-sm">{workout.detail}</p>
             {target && (
               <p className="text-sm tabular-nums">
-                <span className="font-semibold">
-                  {intervals ? "Hard parts: " : "Aim for: "}
-                </span>
-                {target}
+                <span className="font-semibold">{target[0]}</span>
+                {target[1]}
               </p>
             )}
             <p className="text-sm text-muted">
@@ -322,45 +377,12 @@ export function PlannedRow({
         )}
 
         {editing && (
-          <div className="flex flex-wrap items-end gap-3 pt-1">
-            <label className="field-label">
-              <span>Day</span>
-              <select
-                className="field"
-                value={workout.planned_date}
-                onChange={(e) => onChange({ planned_date: e.target.value })}
-              >
-                {[0, 1, 2, 3, 4, 5, 6].map((n) => {
-                  const day = addDays(week, n);
-                  return (
-                    <option key={day} value={day}>
-                      {formatDate(day)}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-            {cardio && (
-              <label className="field-label">
-                <span>Sport</span>
-                <select
-                  className="field capitalize"
-                  value={workout.workout_type}
-                  onChange={(e) => onChange({ workout_type: e.target.value })}
-                >
-                  {SPORTS.map((sport) => (
-                    <option key={sport}>{sport}</option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <button
-              onClick={onDrop}
-              className="button button-quiet button-danger"
-            >
-              Drop it
-            </button>
-          </div>
+          <PlannedEditor
+            workout={workout}
+            week={week}
+            onChange={onChange}
+            onDrop={onDrop}
+          />
         )}
       </div>
     </Row>

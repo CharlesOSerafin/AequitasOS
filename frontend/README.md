@@ -1,6 +1,6 @@
-# AequitasOS frontend
+# Argo frontend
 
-Next.js app for AequitasOS. Setup, configuration, and the rest of the docs are in the [main README](../README.md).
+Next.js app for Argo. Setup, configuration, and the rest of the docs are in the [main README](../README.md).
 
 ```bash
 npm install

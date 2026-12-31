@@ -1,8 +1,12 @@
-# AequitasOS
+# Argo
 
-AequitasOS is a full-stack training log and analytics app for endurance and strength athletes. You log workouts, see your volume and training load over time, and set goals that fill in automatically from the workouts you log.
+**Athletic Training, Performance and Recovery**
 
-It's also my portfolio project. I'm a college athlete and computer science student focused on software security, and I built it to be something I'd actually use for training and an example of how I build software.
+Argo is a training app for endurance and strength athletes. It suggests a workout for today and plans the week around your practices. You log what you did, see your training load over time, and set goals that fill in from your workouts.
+
+I'm a D1 athlete, and I started Argo because I wanted a better way to handle my training and recovery over breaks. It's a personal project I build for fun, and it isn't affiliated with or endorsed by my school or athletic program.
+
+The app used to be called AequitasOS. The repository, the database and the Xcode project still use that name.
 
 ---
 
@@ -14,9 +18,14 @@ It's also my portfolio project. I'm a college athlete and computer science stude
 - On a lifting workout, log exercises with sets, reps and weight. A new set copies the one before it, and each exercise shows what you did last time.
 - A lifting workout you haven't saved yet stays on your device if the page reloads. Logging out clears it.
 - Edit and delete past workouts
-- Workout history, newest first
+- Recent workouts first, with the full history one tap away
 
-**Dashboard**
+**Today**
+- The week at a glance, with a dot for every session that's filled in once it's done
+- One suggested workout with its distance or time, target pace and heart rate, and the reason for it. Log it with the numbers filled in, or change its day or sport.
+- How much of the week is done, and what's on tomorrow
+
+**Progress**
 - Totals for workouts, distance, training time, average RPE, and training load (duration × RPE)
 - Recent training load compared with your longer-term average
 - Charts for training load, distance volume, and the workout type breakdown
@@ -177,7 +186,7 @@ make test         # run the backend tests
 
 ## On your iPhone
 
-A small iPhone app in `ios/` opens AequitasOS from your Mac over your home Wi-Fi. Nothing is hosted publicly. You need Xcode with your Apple ID added, and an iPhone with Developer Mode on.
+A small iPhone app in `ios/` opens Argo from your Mac over your home Wi-Fi. Nothing is hosted publicly. You need Xcode with your Apple ID added, and an iPhone with Developer Mode on.
 
 1. Start the database and `make backend`.
 2. In a second terminal, run `make phone`. It builds the frontend and serves it on port 3002. Leave it running while you use the app.
@@ -202,7 +211,7 @@ The tests use a temporary SQLite database, so they need no setup. To run them ag
 TEST_DATABASE_URL=postgresql://aequitas:strongpassword@localhost:5432/aequitas_test python -m pytest
 ```
 
-On every push and pull request, GitHub Actions applies all migrations to a fresh Postgres database and runs the tests there. It also type checks, lints, and builds the frontend.
+On every push and pull request, GitHub Actions applies all migrations to a fresh Postgres database and runs the tests there. It also type checks, lints, and builds the frontend, and opens the main screens in a browser at phone and computer size.
 
 ---
 
@@ -306,7 +315,7 @@ AequitasOS/
 │   ├── requirements.txt
 │   └── requirements-dev.txt
 ├── frontend/
-│   ├── app/                  pages: home, login, register, dashboard, workouts, goals, settings and its screens
+│   ├── app/                  pages: home, login, register, today, plan, log, progress, settings and its screens
 │   ├── lib/api.ts            API client
 │   └── package.json
 ├── .github/workflows/ci.yml

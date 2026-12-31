@@ -22,7 +22,7 @@ function LoginForm() {
 
     try {
       await loginUser(email, password);
-      router.push("/dashboard");
+      router.push("/today");
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 400

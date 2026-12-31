@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { NAME, TAGLINE } from "@/lib/brand";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AequitasOS",
-  description: "Training log and analytics for athletes",
+  title: NAME,
+  description: `${NAME}: ${TAGLINE}`,
 };
 
 export default function RootLayout({
