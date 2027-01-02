@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, selectinload # type: ignore
 from app.concept2 import can_send
 from app.db.session import get_db
 from app.effort import refresh_estimates
+from app.retarget import update_paces
 from app.models.lifting_set import LiftingSet
 from app.models.user import User
 from app.models.workout import Workout
@@ -46,6 +47,7 @@ def create_workout(
 
     db.add(workout)
     refresh_estimates(db, current_user.id)
+    update_paces(db, current_user)
     db.commit()
     db.refresh(workout)
 
@@ -95,6 +97,7 @@ def update_workout(
         workout.concept2_status = None
 
     refresh_estimates(db, current_user.id)
+    update_paces(db, current_user)
     db.commit()
     db.refresh(workout)
 
@@ -119,6 +122,7 @@ def answer_estimate(
 
     workout.estimate_answer = data.answer
     refresh_estimates(db, current_user.id)
+    update_paces(db, current_user)
     db.commit()
     db.refresh(workout)
     return workout
@@ -142,6 +146,7 @@ def delete_workout(
 
     db.delete(workout)
     refresh_estimates(db, current_user.id)
+    update_paces(db, current_user)
     db.commit()
 
     return {"message": "Workout deleted"}

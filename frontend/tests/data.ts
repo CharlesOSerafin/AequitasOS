@@ -187,7 +187,7 @@ export async function fakeApi(page: Page, options: {
         return route.fulfill({ json: options.changed ?? planned });
       }
       // Answers with all of the numbers, like the GET below.
-      if (path !== "/me/usual") {
+      if (path !== "/me/usual" && !path.startsWith("/me/tests")) {
         return route.fulfill({ json: { ...workouts[0], id: 99 } });
       }
     }
@@ -206,19 +206,14 @@ export async function fakeApi(page: Page, options: {
     }
     const answers: Record<string, unknown> = {
       "/me": options.user ?? user,
-      "/me/usual": {
+      [path.startsWith("/me/tests") ? path : "/me/usual"]: {
         paces: [{ key: "easy_row", speed: 200, count: 2 }],
         tests: [
-          {
-            key: "test_2000",
-            meters: 2000,
-            latest_minutes: 7.1,
-            latest_day: "2026-05-20",
-            best_minutes: 7,
-            best_day: "2026-03-01",
-            typed: false,
-          },
+          { id: 2, workout_id: null, key: "test_2000", day: "2026-05-20", minutes: 7, rest_minutes: null },
+          { id: null, workout_id: 8, key: "test_2000", day: "2026-03-01", minutes: 7.1, rest_minutes: null },
+          { id: 1, workout_id: null, key: "test_4x500", day: "2026-04-10", minutes: 6.8, rest_minutes: 6 },
         ],
+        hard_rows_from: { key: "test_2000", day: "2026-05-20", speed: 270 },
         lifts: [
           {
             key: "lift:back squat",

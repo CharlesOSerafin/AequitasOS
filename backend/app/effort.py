@@ -430,23 +430,24 @@ def _swap(curve):
     return [(y, x) for x, y in curve]
 
 
-def targets(user: User, entries: list[Entry], day: date, tests: list[tuple] = ()):
+def targets(
+    user: User, entries: list[Entry], day: date, test: Optional[tuple[date, float]] = None
+):
     """A function from a planned workout to its Target.
 
     It runs the same formulas as the estimates the other way around, so a
-    workout done at its target gets about the RPE that was planned. `tests` are
-    rowing results that aren't in the log, as a day, meters and minutes.
+    workout done at its target gets about the RPE that was planned. `test` is the
+    user's latest rowing test, as its day and its output over the reference time.
+    It says more than older rows or a typical profile, also when it's slower.
     """
     if not has_profile(user):
         return lambda kind, rpe, minutes, rest_minutes=0: Target()
     bests = _find_bests(user, entries)
-    ceiling = expected_best("rowing", WORLD_CLASS_VO2MAX, user)
-    typed = [
-        (when, _at_reference("rowing", _watts(meters, minutes), minutes))
-        for when, meters, minutes in tests if minutes >= BEST_MINUTES[0]
-    ]
-    rows = sorted([*zip(*bests["rowing"]), *(t for t in typed if t[1] <= ceiling)])
-    bests["rowing"] = ([when for when, _ in rows], [best for _, best in rows])
+    best = {kind: _best(user, bests, kind, day) for kind in FADE}
+    if test:
+        best["rowing"] = max([
+            test[1], *(value for when, value in zip(*bests["rowing"]) if test[0] < when <= day),
+        ])
     max_heart_rate = _max_heart_rate(
         user, day.year, [e.max_heart_rate for e in entries if e.max_heart_rate]
     )
@@ -454,7 +455,7 @@ def targets(user: User, entries: list[Entry], day: date, tests: list[tuple] = ()
 
     def speed(kind: str, rpe: float, effective: float) -> float:
         share = _interpolate(_swap(OUTPUT_CURVE), rpe)
-        output = share * _best(user, bests, kind, day)
+        output = share * best[kind]
         output /= (effective / REFERENCE_MINUTES) ** FADE[kind]
         if kind == "running":
             return output

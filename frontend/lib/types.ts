@@ -210,19 +210,30 @@ export type PlannedWorkout = {
   workout_id: number | null;
 };
 
+export type RowingTestInput = {
+  // See TESTS in lib/tests.ts.
+  key: string;
+  day: string;
+  // Only the rowing, and all of the rest between pieces.
+  minutes: number;
+  rest_minutes: number | null;
+};
+
+// Has one of the ids: its own if it was typed, or that of its workout.
+export type RowingTest = RowingTestInput & {
+  id: number | null;
+  workout_id: number | null;
+};
+
 // Counts are null for a number the user typed.
 export type UsualNumbers = {
   // In meters per minute.
   paces: { key: string; speed: number; count: number | null }[];
-  tests: {
-    key: string;
-    meters: number;
-    latest_minutes: number;
-    latest_day: string;
-    best_minutes: number;
-    best_day: string;
-    typed: boolean;
-  }[];
+  // The latest first.
+  tests: RowingTest[];
+  // The test that hard rows take their pace from, in meters per minute. Null
+  // once there are enough of them from after it.
+  hard_rows_from: { key: string; day: string; speed: number } | null;
   lifts: {
     key: string;
     exercise: string;
@@ -242,7 +253,6 @@ export type UsualNumbers = {
 export type UsualInput = {
   key: string;
   speed?: number;
-  minutes?: number;
   exercise?: string;
   weight_kg?: number;
   reps?: number;

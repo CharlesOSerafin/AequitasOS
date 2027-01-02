@@ -6,6 +6,7 @@ import { useAppData } from "@/components/AppData";
 import { TypeChart, WeeklyChart } from "@/components/Charts";
 import Figure from "@/components/Figure";
 import GoalsCard from "@/components/GoalsCard";
+import TestsCard from "@/components/TestsCard";
 import EventsCard from "@/components/plan/EventsCard";
 import { bestLifts } from "@/lib/lifting";
 import { formatDistance, fromMeters, unitFor } from "@/lib/units";
@@ -120,8 +121,11 @@ export default function ProgressPage() {
       )}
 
       <div className="grid items-start gap-2 sm:gap-4 md:grid-cols-2">
-        <GoalsCard />
-        <EventsCard />
+        <TestsCard />
+        <div className="grid gap-2 sm:gap-4">
+          <GoalsCard />
+          <EventsCard />
+        </div>
       </div>
 
       {lifts.length > 0 && (

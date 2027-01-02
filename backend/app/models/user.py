@@ -1,6 +1,8 @@
 from sqlalchemy import Column, Date, Float, JSON, Integer, String, DateTime, Boolean # type: ignore
+from sqlalchemy.orm import relationship # type: ignore
 from sqlalchemy.sql import false, func # type: ignore
 from app.db.session import Base
+from app.models.rowing_test import RowingTest
 
 class User(Base):
     __tablename__ = "users"
@@ -35,7 +37,7 @@ class User(Base):
     resting_heart_rate = Column(Float, nullable=True)
     garmin_resting_heart_rate = Column(Float, nullable=True)
 
-    # Usual paces, tests and weights the user typed. See app/usual.py.
+    # Usual paces and weights the user typed. See app/usual.py.
     usual_numbers = Column(JSON(none_as_null=True), nullable=True)
 
     # What the weekly plan starts from. Nothing is planned until the first and
@@ -49,3 +51,7 @@ class User(Base):
     plan_start = Column(Date, nullable=True)
     # Whether the two weeks before that ease back in after a break.
     plan_eases_in = Column(Boolean, nullable=False, server_default=false())
+
+    rowing_tests = relationship(
+        RowingTest, order_by=RowingTest.day, cascade="all, delete-orphan", passive_deletes=True
+    )
