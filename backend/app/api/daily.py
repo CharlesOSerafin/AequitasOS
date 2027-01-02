@@ -11,13 +11,14 @@ from app.api.plan import (
     describe,
     find_comeback,
     find_lift_steps,
+    find_review,
     get_owned_workout,
     get_pauses,
     read_week,
 )
 from app.db.session import get_db
 from app.effort import load_entries
-from app.models.daily import DailyCheck, Pause
+from app.models.daily import DailyCheck, Pause, WeekReview
 from app.models.user import User
 from app.schemas.common import RowId
 from app.schemas.plan import (
@@ -27,6 +28,7 @@ from app.schemas.plan import (
     PauseInput,
     PauseRead,
     PlannedWorkoutRead,
+    ReviewAnswer,
     VersionRequest,
 )
 from app.security.dependencies import get_current_user
@@ -133,6 +135,27 @@ def ease_back_in(
         plan.change(workout, plan.content(eased))
     db.commit()
     return {"message": "Workouts changed"}
+
+
+@router.post("/review")
+def answer_review(
+    data: ReviewAnswer,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Close the look back at a week, and change the usual week if that's a yes."""
+    found = find_review(db, current_user, check_today(data.today))
+    if found is None or found.week_start != data.week_start:
+        raise HTTPException(400, "That week was reviewed already")
+    if data.hours not in (found.hours, found.new_hours):
+        raise HTTPException(400, "Something was logged since. Look at the week again.")
+    db.merge(WeekReview(
+        user_id=current_user.id, week_start=found.week_start, reason=found.reason,
+        hours_before=found.hours, hours_after=data.hours,
+    ))
+    current_user.weekly_hours = data.hours
+    db.commit()
+    return {"message": "Saved"}
 
 
 @router.post("/pauses", response_model=List[PauseRead], status_code=201)

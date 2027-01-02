@@ -11,6 +11,7 @@ import LiftSteps from "@/components/plan/LiftSteps";
 import PlannedChanges, { AdjustOffer } from "@/components/plan/PlannedChanges";
 import { targetsOf, Why } from "@/components/plan/PlanRows";
 import { usePlans, type Plans } from "@/components/plan/usePlans";
+import Review from "@/components/plan/Review";
 import WeekStrip from "@/components/plan/WeekStrip";
 import WorkoutIcon from "@/components/WorkoutIcon";
 import { WorkoutFigures, WorkoutSets } from "@/components/WorkoutNumbers";
@@ -470,6 +471,7 @@ export default function TodayPage() {
         <>
           <WeekStrip plan={plan} />
           <Pauses plan={plan} plans={plans} />
+          <Review plan={plan} plans={plans} />
           <div className="grid items-start gap-2 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <TodayCard plan={plan} plans={plans} />
             <div className="min-w-0 space-y-2 sm:space-y-4">

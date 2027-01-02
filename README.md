@@ -81,6 +81,7 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Hard sessions never go next to another hard day, there are two lifts a week with the team's counted, and one day stays free. A run is at most 10% longer than your longest from the last 30 days.
 - Planned lifts follow what's published for competitive rowers: cleans, squats, bench pulls and trap bar deadlifts, four weeks each of building, strength and power. Weights start from your own lifts, lighter with little history or after time away. The lift on or right before a hard day is a light one. `backend/app/lifting.py` lists the sources, where they disagree, and what's a judgment call.
 - After 4 days without a workout, or a pause of 3 days or more, Today offers to ease you back in: lighter days, as many as you missed but 3 to 7, with hard sessions after them. It asks first, because the log can miss workouts.
+- On Sunday, once the day is done, Today looks back at the week: what was planned, what you did and how it felt. After a hard or medium week that went well it offers about 5% more hours for your usual week, and less when the week felt too hard or you did much less than planned twice in a row. Your hours only change when you say so. The rules are in `backend/app/review.py`.
 - After a planned lift, Today offers a small step up for each exercise where you did every rep, unless you rated it harder than 8. Missing reps twice in a row offers about 5% less. Your weights only change when you say so.
 - A gap in your log isn't treated as rest. After two weeks with nothing logged, or a week with little, the app asks first.
 - Add a race or event with its date, sport, distance and the time you hope for. A main event gets race practice in the weeks before, a lighter two weeks up to the day, and an easy week after. A smaller one gets three lighter days. One for fun changes only its own day.
@@ -274,6 +275,7 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | DELETE | `/plan/weeks/{date}` | Remove that week's plan. Practices stay. |
 | PATCH | `/plan/workouts/{id}` | Move a planned workout to another day of its week, or swap its sport |
 | DELETE | `/plan/workouts/{id}` | Drop a planned workout |
+| POST | `/plan/review` | Close the review of a week (`today`, `week_start`, `hours` for a usual week) |
 | GET | `/plan/events` | Your races and events |
 | POST | `/plan/events` | Add an event |
 | PUT | `/plan/events/{id}` | Change an event |

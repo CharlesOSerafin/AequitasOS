@@ -334,6 +334,30 @@ export type PlanWeek = {
     until: string;
   } | null;
   lift_steps: LiftStep[];
+  // On Sunday once the day is done, and until Wednesday.
+  review: WeekReview | null;
+};
+
+// How a week went, and the change to a usual week to offer.
+export type WeekReview = {
+  week_start: string;
+  planned_minutes: number;
+  done_minutes: number;
+  // The load that was done as a share of the planned one.
+  share: number;
+  sessions: number;
+  sessions_done: number;
+  // Days that felt good, OK and rough.
+  good: number;
+  ok: number;
+  rough: number;
+  // See REASONS in components/plan/Review.tsx.
+  reason: string;
+  // Nothing changes if these are the same.
+  hours: number;
+  new_hours: number;
+  // Whether the week after it is planned already.
+  next_planned: boolean;
 };
 
 // A change in weight to offer after the last lift.

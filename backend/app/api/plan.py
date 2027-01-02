@@ -6,13 +6,14 @@ from math import inf
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query # type: ignore
+from sqlalchemy import or_ # type: ignore
 from sqlalchemy.exc import IntegrityError # type: ignore
 from sqlalchemy.orm import Session, selectinload # type: ignore
 
-from app import lifting, plan
+from app import lifting, plan, review
 from app.db.session import get_db
 from app.effort import Target, load_entries
-from app.models.daily import DailyCheck, Pause
+from app.models.daily import DailyCheck, Pause, WeekReview
 from app.models.plan import Event, PlannedWorkout, PlanWeek, TeamSession
 from app.models.user import User
 from app.models.workout import Workout
@@ -31,6 +32,7 @@ from app.schemas.plan import (
     PlanRead,
     PlanRequest,
     Question,
+    ReviewRead,
     StepRequest,
     TeamSchedule,
     TeamSessionBase,
@@ -189,6 +191,94 @@ def find_comeback(db: Session, user: User, today: date):
     target = get_targets(db, user, today)
     changes = [(w, eased) for w in to_do if (eased := plan.ease_back(w, back, target))]
     return back, last_logged, changes
+
+
+def look_back(db: Session, user: User, saved: PlanWeek):
+    """A week for app/review.py, what's shown of it, and its sessions that weren't done."""
+    week, end = saved.week_start, saved.week_start + plan.WEEK
+    logged = get_logged(db, user, week, end)
+    team = [s for s in get_team(db, user, week, end) if s.workout_type != "off"]
+    team_done, planned_done = plan.match(logged, team, saved.workouts, saved.planned_from)
+    done = {w.id: w for w in logged}
+
+    # What the app first suggested. Making it easier is part of how it went.
+    first = [
+        (w, w.original["minutes"], w.original["rpe"]) if w.original else (w, w.minutes, w.rpe)
+        for w in saved.workouts if w.original or w.workout_type != "off"
+    ]
+    # Done before the rest of the week was planned around it.
+    early = [
+        w for w in logged
+        if saved.planned_from and w.workout_date < saved.planned_from and w.id not in team_done.values()
+    ]
+    planned_load = (
+        sum(map(plan.team_load, team)) + sum(minutes * rpe for _, minutes, rpe in first)
+        + sum(map(load_of, early))
+    )
+    efforts = [
+        done[workout_id].intensity_rpe - session.rpe
+        for sessions, matched in ((team, team_done), (saved.workouts, planned_done))
+        for session in sessions if (workout_id := matched.get(session.id))
+        and session.rpe and done[workout_id].intensity_rpe
+    ]
+    feels = Counter(feel for feel, in db.query(DailyCheck.feel).filter(
+        DailyCheck.user_id == user.id, DailyCheck.day >= week, DailyCheck.day < end,
+    ))
+
+    odd = None
+    if saved.kind not in ("easy", "hard", "medium") or db.query(Event.id).filter(
+        Event.user_id == user.id, Event.event_date >= week, Event.event_date < end,
+    ).first():
+        odd = "special"
+    elif get_comebacks(db, user, week) or db.query(Pause.id).filter(
+        Pause.user_id == user.id, Pause.started < end, or_(Pause.ended.is_(None), Pause.ended > week),
+    ).first():
+        odd = "off"
+    elif saved.planned_from and saved.planned_from > week + 2 * DAY:
+        odd = "part"
+    found = review.Week(
+        saved.kind, planned_load, sum(map(load_of, logged)), feels["good"], feels["rough"],
+        sum(efforts) / len(efforts) if len(efforts) >= review.RATED else None, odd,
+    )
+    shown = {
+        "planned_minutes": sum(map(plan.team_minutes, team)) + sum(m for _, m, _ in first)
+        + sum(w.duration_minutes for w in early),
+        "done_minutes": sum(w.duration_minutes for w in logged),
+        "share": found.share,
+        "sessions": len(team) + len(first),
+        "sessions_done": len(team_done) + sum(w.id in planned_done for w, _, _ in first),
+        "good": feels["good"], "ok": feels["ok"], "rough": feels["rough"],
+    }
+    left = [s.session_date for s in team if s.id not in team_done]
+    left += [
+        w.planned_date for w, _, _ in first if w.workout_type != "off" and w.id not in planned_done
+    ]
+    return found, shown, left
+
+
+def find_review(db: Session, user: User, today: date) -> Optional[ReviewRead]:
+    """The week to look back at: this one once Sunday is done, and the last one
+    until Wednesday."""
+    week = plan.monday(today)
+    is_sunday = today == week + 6 * DAY
+    if not is_sunday:
+        if today > week + 2 * DAY:
+            return None
+        week -= plan.WEEK
+    saved = find_week(db, user, week)
+    if not saved or not user.weekly_hours or db.get(WeekReview, (user.id, week)):
+        return None
+    found, shown, left = look_back(db, user, saved)
+    if not found.planned_load or is_sunday and today in left:
+        return None
+    last = find_week(db, user, week - plan.WEEK)
+    reason, hours = review.judge(
+        found, look_back(db, user, last)[0] if last else None, user.weekly_hours, user.max_weekly_hours
+    )
+    return ReviewRead(
+        week_start=week, **shown, reason=reason, hours=user.weekly_hours, new_hours=hours,
+        next_planned=find_week(db, user, week + plan.WEEK) is not None,
+    )
 
 
 def check_not_paused(db: Session, user: User, sport: str):
@@ -527,6 +617,7 @@ def read_week(db: Session, user: User, week: date, today: date) -> PlanRead:
         lift_steps=[
             LiftStep(**step._asdict()) for step in find_lift_steps(db, user, today)[0]
         ] if is_now else [],
+        review=find_review(db, user, today) if is_now else None,
     )
 
 
