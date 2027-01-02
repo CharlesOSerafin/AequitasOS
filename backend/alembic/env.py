@@ -11,7 +11,7 @@ from app.db.session import Base
 # Import every model so its table is registered on Base.metadata.
 from app.models.user import User  # noqa: F401
 from app.models.workout import Workout  # noqa: F401
-from app.models.daily import DailyCheck, Pause  # noqa: F401
+from app.models.daily import DailyCheck, Pause, WeekReview  # noqa: F401
 from app.models.goal import Goal  # noqa: F401
 from app.models.concept2 import Concept2Connection, Concept2Result  # noqa: F401
 from app.models.garmin import GarminActivity, GarminConnection  # noqa: F401

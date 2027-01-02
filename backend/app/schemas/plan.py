@@ -213,6 +213,45 @@ class ComebackRead(BaseModel):
     until: date
 
 
+class ReviewRead(BaseModel):
+    """How a week went, and the change to a usual week to offer."""
+    week_start: date
+    planned_minutes: float
+    done_minutes: float
+    # The load that was done as a share of the planned one.
+    share: float
+    sessions: int
+    sessions_done: int
+    # Days that felt good, OK and rough.
+    good: int
+    ok: int
+    rough: int
+    # See app/review.py. Nothing changes if the hours are the same.
+    reason: str
+    hours: float
+    new_hours: float
+    # Whether the week after it is planned, with the hours from before.
+    next_planned: bool
+
+
+class ReviewAnswer(BaseModel):
+    # The user's own date.
+    today: date
+    week_start: date
+    # The hours for a usual week: the same ones, or the new ones that were shown.
+    hours: float
+
+
+class WeekReviewRead(BaseModel):
+    week_start: date
+    reason: str
+    hours_before: float
+    hours_after: float
+
+    class Config:
+        from_attributes = True
+
+
 class LiftStep(BaseModel):
     """A change in weight to offer after the last lift."""
     exercise: str
@@ -293,3 +332,4 @@ class PlanRead(BaseModel):
     advice: Optional[Advice] = None
     comeback: Optional[ComebackRead] = None
     lift_steps: List[LiftStep] = []
+    review: Optional[ReviewRead] = None

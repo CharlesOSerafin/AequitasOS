@@ -1,5 +1,5 @@
 """What the user says about a day, and what they've stopped for now."""
-from sqlalchemy import Boolean, Column, Date, ForeignKey, Integer, String # type: ignore
+from sqlalchemy import Boolean, Column, Date, Float, ForeignKey, Integer, String # type: ignore
 from sqlalchemy.sql import false # type: ignore
 
 from app.db.session import Base
@@ -31,3 +31,17 @@ class Pause(Base):
     sport = Column(String(50), nullable=True)
     started = Column(Date, nullable=False)
     ended = Column(Date, nullable=True)
+
+
+class WeekReview(Base):
+    """A look back at a week that the user has answered."""
+    __tablename__ = "week_reviews"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    # A Monday.
+    week_start = Column(Date, primary_key=True)
+    # See app/review.py.
+    reason = Column(String(10), nullable=False)
+    # The hours of a usual week. The same if nothing changed.
+    hours_before = Column(Float, nullable=False)
+    hours_after = Column(Float, nullable=False)

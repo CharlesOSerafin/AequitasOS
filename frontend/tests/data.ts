@@ -125,6 +125,7 @@ export const week: PlanWeek = {
   advice: null,
   comeback: null,
   lift_steps: [],
+  review: null,
 };
 
 export const unplanned: PlanWeek = {

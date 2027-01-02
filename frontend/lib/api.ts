@@ -303,6 +303,15 @@ export function catchUp(today: string) {
   return request("POST", "/plan/catch-up", CHANGE_FAILED, { today });
 }
 
+// Closes the review of a week, with the hours a usual week has from now on.
+export function answerReview(week: string, hours: number, today: string) {
+  return request("POST", "/plan/review", "Couldn't save that", {
+    today,
+    week_start: week,
+    hours,
+  });
+}
+
 // Makes the first days after time off lighter.
 export function easeBackIn(today: string) {
   return request("POST", "/plan/comeback", CHANGE_FAILED, { today });
