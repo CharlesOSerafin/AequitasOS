@@ -71,7 +71,10 @@ function Suggestion({
   plans: Plans;
 }) {
   const { preferences } = useAppData();
-  const { hardParts, speed, heartRate } = targetsOf(workout, preferences);
+  const { hardParts, speed, heartRate, strokeRate } = targetsOf(
+    workout,
+    preferences
+  );
   const log = new URLSearchParams({
     type: workout.workout_type,
     minutes: String(workout.minutes),
@@ -109,6 +112,9 @@ function Suggestion({
               unit={speed.unit}
             />
           </div>
+        )}
+        {strokeRate && (
+          <Figure label="Stroke rate" value={strokeRate} unit="spm" />
         )}
         {heartRate && <Figure label="Heart rate" value={heartRate} />}
       </dl>

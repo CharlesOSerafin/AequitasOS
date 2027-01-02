@@ -111,6 +111,7 @@ test("Today shows the workout, the week and tomorrow", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Easy row" })).toBeVisible();
   await expect(page.getByText("10,000 m")).toBeVisible();
   await expect(page.getByText("2:27–2:32 /500m")).toBeVisible();
+  await expect(page.getByText("18–20 spm")).toBeVisible();
   // 45 rowed and 45 lifted, of 45 + 50 planned, a 90 practice and the lift.
   await expect(page.getByText("of 3h 50m")).toBeVisible();
   await expect(page.getByText("1h 30m")).toBeVisible();
@@ -355,8 +356,10 @@ test("Edit changes everything about a workout", async ({ page }) => {
   const form = page.getByRole("form", { name: "Edit the workout" });
   await expect(form.getByLabel("Name")).toHaveValue("Easy row");
   await expect(form.getByLabel("Split (/500m)")).toHaveValue("2:30.0");
+  await expect(form.getByLabel("Rate (spm)")).toHaveValue("19");
   await form.getByRole("button", { name: "Clear it" }).click();
   await form.getByLabel("Name").fill("Pyramid");
+  await form.getByLabel("Rate (spm)").fill("28");
   await form.getByLabel("Minutes").fill("55");
   await form.getByLabel("RPE, 1–10").fill("7");
   await form.getByLabel("Split (/500m)").fill("2.05");
@@ -376,6 +379,7 @@ test("Edit changes everything about a workout", async ({ page }) => {
       rpe: 7,
       detail: null,
       speed: 240,
+      stroke_rate: 28,
     },
   });
   await expect(form).toHaveCount(0);

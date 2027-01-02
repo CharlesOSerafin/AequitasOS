@@ -526,6 +526,8 @@ def describe(
     read.has_easy, read.has_short = (
         plan.version(workout, kind, lambda *_: Target()) is not None for kind in ("easy", "short")
     )
+    if workout.workout_type == "rowing":
+        read.stroke_rate_low, read.stroke_rate_high = slot.stroke_rate or (workout.stroke_rate,) * 2
     read.paused = paused
     read.can_harden = read.can_harden and not paused
     read.workout_id, read.warning = workout_id, warning
@@ -911,6 +913,7 @@ def write_planned(
         "sets": [s.model_dump() for s in data.sets] if lifting and data.sets else None,
         "speed_low": None if lifting else data.speed,
         "speed_high": None if lifting else data.speed,
+        "stroke_rate": data.stroke_rate if data.workout_type == "rowing" else None,
     })
     db.commit()
     return describe(workout)

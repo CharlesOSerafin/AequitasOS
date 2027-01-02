@@ -26,6 +26,11 @@ Sources:
   https://dxpprod.nsca.com/contentassets/202023e9d6c440dab582d9d87c0f3729/cscca_and_nsca_joint_consensus_guidelines_for.1.pdf
 - A taper that cuts 41 to 60% of the volume over 8 to 14 days, and keeps the
   intensity and the number of sessions: https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/
+- Stroke rates: 18 to 22 in easy rows and 26 to 30 near the threshold in
+  https://rowtj.github.io/files/sieke.pdf, and 18 to 20 for endurance and 30 to 36
+  or more for sprints in
+  https://www.wolfson.cam.ac.uk/sites/default/files/2019-11/wcbc_erging_0.pdf
+  Crews differ by a few strokes, so the ranges in between are judgment calls.
 How to come back after a few days off is a judgment call too. The research on it
 is thin: https://www.up.ac.za/Sport-Exercise-Medicine-and-Lifestyle-Institute/news/post_3042925-medical-guidance-for-athletes-returning-to-sport-after-an-acute-respiratory-illness
 The shares, session lengths, race practice and the numbers assumed for practices without
@@ -134,6 +139,8 @@ class Slot(NamedTuple):
     # The hard part, and the rest inside it, for the target pace.
     work_minutes: float = 0
     rest_minutes: float = 0
+    # Strokes a minute if it's a row, in the hard part if it has one.
+    stroke_rate: Optional[tuple[int, int]] = None
 
 
 _HARD = "Hard sessions raise your fitness, and recovering from one can take two days."
@@ -147,36 +154,36 @@ EASY_ENDS = "Take the first 5 minutes gently and ease off for the last 5."
 SLOTS = {
     "easy": Slot(
         "Easy", "Steady, at a pace where you can talk in full sentences. " + EASY_ENDS,
-        _EASY, _EASY_SOURCE, rpe=EASY_RPE,
+        _EASY, _EASY_SOURCE, rpe=EASY_RPE, stroke_rate=(18, 20),
     ),
     "long": Slot(
         "Long and easy", "The longest one of the week, just as easy as the others. " + EASY_ENDS,
-        _EASY, _EASY_SOURCE, rpe=EASY_RPE,
+        _EASY, _EASY_SOURCE, rpe=EASY_RPE, stroke_rate=(18, 20),
     ),
     "intervals": Slot(
         "Intervals", "Warm up for 12 minutes, then 5 x 4 minutes hard with 3 minutes easy "
         "between. Finish with 6 minutes easy.",
-        _HARD, _HARD_SOURCE, 50, 7, 20, 12,
+        _HARD, _HARD_SOURCE, 50, 7, 20, 12, (26, 30),
     ),
     "short_intervals": Slot(
         "Intervals", "Warm up for 12 minutes, then 4 x 4 minutes hard with 3 minutes easy "
         "between. Finish with 8 minutes easy.",
-        _HARD, _HARD_SOURCE, 45, 7, 16, 9,
+        _HARD, _HARD_SOURCE, 45, 7, 16, 9, (26, 30),
     ),
     "steady_hard": Slot(
         "Steady hard", "Warm up for 10 minutes, then hold a strong, even effort for 20 "
         "minutes. Finish with 10 minutes easy.",
-        _HARD, _HARD_SOURCE, 40, 6, 20,
+        _HARD, _HARD_SOURCE, 40, 6, 20, stroke_rate=(24, 26),
     ),
     "race_pace": Slot(
         "Race practice", "", "In the last weeks, hard sessions move toward the pace of the race.",
-        _HARD_SOURCE, 50, 7, 20, 12,
+        _HARD_SOURCE, 50, 7, 20, 12, (28, 34),
     ),
     "race_sharp": Slot(
         "Short and sharp", "Warm up for 12 minutes, then 4 x 1 minute at race pace with 3 "
         "minutes easy between. Finish with 5 minutes easy.",
         "In a taper the training gets shorter but stays fast.",
-        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/", 30, 6, 4, 9,
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/", 30, 6, 4, 9, (32, 36),
     ),
     # The exercises, and what the text says about them, are in app/lifting.py.
     "lift_a": Slot("Lift A", "", "", "", LIFT_MINUTES, 5),
@@ -187,12 +194,12 @@ SLOTS = {
     "quick_intervals": Slot(
         "Short intervals", "Warm up for 8 minutes, then 4 x 3 minutes hard with 2 minutes easy "
         "between. Finish with 4 minutes easy.",
-        _HARD, _HARD_SOURCE, SHORT_MINUTES, 7, 12, 6,
+        _HARD, _HARD_SOURCE, SHORT_MINUTES, 7, 12, 6, (26, 30),
     ),
     "quick_steady": Slot(
         "Short and steady", "Warm up for 8 minutes, then hold a strong, even effort for 15 "
         "minutes. Finish with 7 minutes easy.",
-        _HARD, _HARD_SOURCE, SHORT_MINUTES, 6, 15,
+        _HARD, _HARD_SOURCE, SHORT_MINUTES, 6, 15, stroke_rate=(24, 26),
     ),
     "quick_lift_a": Slot("Short lift A", "", "", "", SHORT_MINUTES, 5),
     "quick_lift_b": Slot("Short lift B", "", "", "", SHORT_MINUTES, 5),
@@ -210,7 +217,7 @@ HARD_STEPS = ("steady_hard", "short_intervals", "intervals")
 # Everything about a planned workout but its day.
 CONTENT = (
     "workout_type", "slot", "title", "minutes", "distance_meters", "rpe", "detail", "sets",
-    "speed_low", "speed_high", "heart_rate_low", "heart_rate_high",
+    "speed_low", "speed_high", "heart_rate_low", "heart_rate_high", "stroke_rate",
 )
 
 
@@ -650,7 +657,9 @@ def change(workout: PlannedWorkout, new: dict) -> None:
     first = workout.original or content(workout)
     for field in CONTENT:
         setattr(workout, field, new.get(field))
-    workout.original = None if content(workout) == first else first
+    # One from before a field was kept doesn't have it.
+    same = all(getattr(workout, field) == first.get(field) for field in CONTENT)
+    workout.original = None if same else first
 
 
 def _spread(day: date, others) -> int:

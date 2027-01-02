@@ -207,6 +207,9 @@ export type PlannedWorkout = {
   speed_high: number | null;
   heart_rate_low: number | null;
   heart_rate_high: number | null;
+  // Strokes a minute, only for rows.
+  stroke_rate_low: number | null;
+  stroke_rate_high: number | null;
   workout_id: number | null;
 };
 
@@ -267,6 +270,7 @@ export type OwnWorkoutInput = {
   detail: string | null;
   // Meters per minute.
   speed: number | null;
+  stroke_rate: number | null;
   sets: LiftingSet[];
 };
 

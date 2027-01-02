@@ -108,6 +108,8 @@ class PlannedWorkout(Base):
     speed_high = Column(Float, nullable=True)
     heart_rate_low = Column(Float, nullable=True)
     heart_rate_high = Column(Float, nullable=True)
+    # Only for a row the user wrote. The app's own have the one of their slot.
+    stroke_rate = Column(Float, nullable=True)
     # Only for a workout the user wrote: its name, and the sets of a lift in
     # the same shape as logged ones.
     title = Column(String(100), nullable=True)

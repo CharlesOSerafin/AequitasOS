@@ -86,6 +86,8 @@ export const planned: PlannedWorkout = {
   speed_high: 203,
   heart_rate_low: 130,
   heart_rate_high: 145,
+  stroke_rate_low: 18,
+  stroke_rate_high: 20,
   workout_id: null,
 };
 
