@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { errorMessage, useAppData } from "@/components/AppData";
 import EditButton from "@/components/EditButton";
 import TimeField from "@/components/TimeField";
 import { getUsualNumbers, setUsualNumber } from "@/lib/api";
 import { formatWeight, fromKg, toKg } from "@/lib/lifting";
+import { TESTS, testName, testTime } from "@/lib/tests";
 import { formatDate } from "@/lib/training";
-import { formatPace, formatTime, paceMeters, unitFor } from "@/lib/units";
+import { formatPace, paceMeters, unitFor } from "@/lib/units";
 import type { Preferences, UsualInput, UsualNumbers } from "@/lib/types";
 
 const LIFTS_SHOWN = 6;
@@ -21,6 +23,7 @@ type Row = {
   detail: string;
   typed: boolean;
   // What the fields start with, and what they turn into. Null if it's wrong.
+  // Without any, it can't be changed here.
   // A time is in minutes, as text.
   fields: { label: string; text: string; isTime?: boolean }[];
   read: (texts: string[]) => Omit<UsualInput, "key"> | null;
@@ -49,7 +52,11 @@ function paceRows(usual: UsualNumbers, preferences: Preferences): Row[] {
       ["hard_run", "Hard runs", "running", "run"],
     ] as const
   ).map(([key, label, sport, noun]) => {
-    const pace = usual.paces.find((p) => p.key === key);
+    // A test says more than a few hard rows do.
+    const test = key === "hard_row" ? usual.hard_rows_from : null;
+    const pace = test
+      ? { speed: test.speed, count: 0 }
+      : usual.paces.find((p) => p.key === key);
     const meters = paceMeters(sport, preferences);
     // A tenth in a running pace is only worth showing if the user typed it.
     const hasTenth =
@@ -67,7 +74,11 @@ function paceRows(usual: UsualNumbers, preferences: Preferences): Row[] {
       key,
       label,
       value: pace ? `${text} ${per}` : null,
-      detail: pace ? source(pace.count, usual.enough, noun) : "None logged yet",
+      detail: test
+        ? `From your ${testName(test.key)} on ${formatDate(test.day)}`
+        : pace
+          ? source(pace.count, usual.enough, noun)
+          : "None logged yet",
       typed: pace?.count === null,
       fields: [
         {
@@ -84,42 +95,21 @@ function paceRows(usual: UsualNumbers, preferences: Preferences): Row[] {
   });
 }
 
+// Tests have a history of their own, so they're changed there.
 function testRows(usual: UsualNumbers): Row[] {
-  return (
-    [
-      ["test_500", "500 m"],
-      ["test_2000", "2k"],
-      ["test_5000", "5k"],
-    ] as const
-  ).map(([key, label]) => {
+  return TESTS.flatMap(({ key, label }) => {
     const test = usual.tests.find((t) => t.key === key);
-    const better = test && test.best_minutes < test.latest_minutes;
-    return {
-      key,
-      label,
-      value: test ? formatTime(test.latest_minutes, 1) : null,
-      detail: test
-        ? [
-            formatDate(test.latest_day),
-            better && `best ${formatTime(test.best_minutes, 1)}`,
-            test.typed && "typed by you",
-          ]
-            .filter(Boolean)
-            .join(" · ")
-        : "No test yet",
-      typed: test?.typed ?? false,
-      fields: [
-        {
-          label: "Time",
-          text: test ? timeText(test.latest_minutes) : "",
-          isTime: true,
-        },
-      ],
-      read: ([typed]) => {
-        const minutes = Number(typed);
-        return minutes ? { minutes } : null;
-      },
-    };
+    return test
+      ? {
+          key,
+          label,
+          value: testTime(test),
+          detail: formatDate(test.day),
+          typed: false,
+          fields: [],
+          read: () => null,
+        }
+      : [];
   });
 }
 
@@ -203,14 +193,19 @@ function NumberRow({
         <p className="shrink-0 font-semibold tabular-nums">
           {row.value ?? <span className="text-muted">–</span>}
         </p>
-        <EditButton
-          label={`Edit ${row.label}`}
-          onClick={() => {
-            setTexts(row.fields.map((f) => f.text));
-            setWrong(false);
-            setEditing(!editing);
-          }}
-        />
+        {row.fields.length > 0 ? (
+          <EditButton
+            label={`Edit ${row.label}`}
+            onClick={() => {
+              setTexts(row.fields.map((f) => f.text));
+              setWrong(false);
+              setEditing(!editing);
+            }}
+          />
+        ) : (
+          // So that the numbers line up.
+          <span className="-mr-3 w-11" />
+        )}
       </div>
       {editing && (
         <form
@@ -417,7 +412,15 @@ export default function UsualNumbersSection() {
       )}
       {usual && (
         <>
-          {group("Rowing", [...paces.slice(0, 2), ...testRows(usual)])}
+          {group(
+            "Rowing",
+            [...paces.slice(0, 2), ...testRows(usual)],
+            <li className="px-4 py-3">
+              <Link href="/progress#tests" className="link">
+                Add a test
+              </Link>
+            </li>
+          )}
           {group("Running", paces.slice(2))}
           {group(
             "Lifting",

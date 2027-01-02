@@ -20,6 +20,7 @@ from app.models.garmin import GarminActivity
 from app.models.strava import StravaActivity
 from app.models.user import User
 from app.models.workout import Workout
+from app.retarget import update_paces
 
 # Which Concept2 results to bring in, and the workout type each becomes.
 WORKOUT_TYPES = {
@@ -264,7 +265,10 @@ def import_rows(db: Session, connection: Concept2Connection, rows: List[LogbookR
         db.flush()
         changed = True
 
-    return refresh_estimates(db, user_id) or changed
+    changed = refresh_estimates(db, user_id) or changed
+    if changed:
+        update_paces(db, db.get(User, user_id))
+    return changed
 
 
 def can_send(workout) -> bool:

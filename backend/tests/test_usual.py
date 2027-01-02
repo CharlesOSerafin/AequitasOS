@@ -6,6 +6,7 @@ import pytest
 from app import plan, usual
 from app.effort import Entry, targets
 from app.models.lifting_set import LiftingSet
+from app.models.rowing_test import RowingTest
 from app.models.user import User
 from app.models.workout import Workout
 from tests.test_plan import DAY, NEXT, TODAY, make, ready  # noqa: F401
@@ -71,21 +72,63 @@ def test_what_the_user_types_wins():
     assert aim.speed_low < 230 < aim.speed_high and aim.heart_rate_low is None
 
 
-def test_a_typed_test_changes_hard_targets():
-    fast = User(**PERSON, usual_numbers={"test_2000": {"minutes": 6.2, "day": str(NOW)}})
-    assert usual.personal_targets(fast, [], NOW)("rowing", 7, 20).speed_low > (
-        usual.personal_targets(User(**PERSON), [], NOW)("rowing", 7, 20).speed_low
-    )
+def with_tests(*tests):
+    return User(**PERSON, rowing_tests=[
+        RowingTest(key=key, day=NOW - ago * DAY, minutes=minutes, rest_minutes=rest)
+        for key, ago, minutes, rest in tests
+    ])
 
 
-def test_tests_are_only_the_all_out_ones():
+def hard(user, entries=()):
+    aim = usual.personal_targets(user, list(entries), NOW)("rowing", 7, 20, 12)
+    return (aim.speed_low + aim.speed_high) / 2
+
+
+def test_hard_rows_follow_the_latest_test():
+    plain = hard(User(**PERSON))
+    first = hard(with_tests(("test_2000", 60, 7.0, None)))
+    faster = hard(with_tests(("test_2000", 60, 7.0, None), ("test_2000", 1, 6.5, None)))
+    slower = hard(with_tests(("test_2000", 60, 7.0, None), ("test_2000", 1, 7.5, None)))
+    assert slower < first < faster
+    # It says more than a typical profile, either way. 2000 m under 6 minutes counts too.
+    assert hard(with_tests(("test_2000", 1, 11, None))) < plain < hard(with_tests(("test_2000", 1, 5.9, None)))
+    # One from long ago, a 500, or one that's faster than anyone doesn't.
+    for odd in (("test_2000", 200, 6.5, None), ("test_500", 1, 1.5, None), ("test_2000", 1, 5, None)):
+        assert hard(with_tests(odd)) == plain
+    # Of two tests near each other, the better one counts.
+    assert hard(with_tests(("test_2000", 10, 6.5, None), ("test_5000", 1, 22, None))) == faster
+
+
+def test_four_by_500_says_about_what_a_2k_does():
+    two_k = with_tests(("test_2000", 1, 6.5, None))
+    # The same pace with rest is worth less, and with more rest even less.
+    assert hard(two_k) > hard(with_tests(("test_4x500", 1, 6.5, 6))) > hard(with_tests(("test_4x500", 1, 6.5, 15)))
+    # Going 3 or 4 seconds a split faster than the 2k makes up for two minutes of rest.
+    assert hard(with_tests(("test_4x500", 1, 6.5 - 4 * 4 / 60, 6))) > hard(two_k)
+
+
+def test_hard_rows_after_a_test_take_over():
+    user = with_tests(("test_2000", 10, 6.5, None))
+    before = [entry(n, 20, 4500, 7) for n in range(11, 16)]
+    assert hard(user, before) == hard(user)
+    after = [entry(n, 20, 5000, 7, rest=12) for n in range(1, 4)]
+    assert hard(user, before + after[:2]) == pytest.approx(hard(user))
+    assert usual.hard_row_test(user, before + after[:2], NOW).key == "test_2000"
+    assert hard(user, before + after) == pytest.approx(250, abs=1)
+    assert usual.hard_row_test(user, before + after, NOW) is None
+
+
+def test_tests_are_found_in_the_log_too():
     entries = [
         entry(30, 7.0, 2000, 9), entry(10, 7.2, 2000, 9), entry(5, 10, 2000, 3), entry(4, 20, 5000, 9, rest=5),
     ]
-    results = usual.test_results(User(), entries)
-    assert list(results) == ["test_2000"]
-    latest, best, typed = results["test_2000"]
-    assert (latest.minutes, best.minutes, typed) == (7.2, 7.0, False)
+    typed = RowingTest(id=3, key="test_2000", day=NOW - 10 * DAY, minutes=7.1)
+    for user, last in ((User(), 7.2), (User(rowing_tests=[typed]), 7.1)):
+        results = usual.test_results(user, entries)
+        assert list(results) == ["test_2000"]
+        assert [(r.minutes, r.workout_id) for r in results["test_2000"]] == [
+            (last, None if user.rowing_tests else 10), (7.0, 30),
+        ]
 
 
 def test_usual_weights():
@@ -113,28 +156,26 @@ def put(client, headers, **data):
 
 
 def test_typing_and_removing_numbers(client, alice, bob):
-    assert client.get("/me/usual", headers=alice).json() == {"paces": [], "tests": [], "lifts": [], "enough": 3}
+    assert client.get("/me/usual", headers=alice).json() == {"paces": [], "tests": [], "hard_rows_from": None, "lifts": [], "enough": 3}
     assert put(client, alice, key="easy_row", speed=200).json()["paces"] == [
         {"key": "easy_row", "speed": 200, "count": None}
     ]
-    test = put(client, alice, key="test_2000", minutes=7).json()["tests"][0]
-    assert test["typed"] and test["latest_minutes"] == test["best_minutes"] == 7
     lifted = put(client, alice, key="lift:", exercise=" Bench  pull", weight_kg=70, reps=6).json()["lifts"]
     assert [(one["key"], one["exercise"], one["weight_kg"]) for one in lifted] == [
         ("lift:bench pull", "Bench pull", 70)
     ]
     assert set(client.get("/me/export", headers=alice).json()["usual_numbers"]) == {
-        "easy_row", "test_2000", "lift:bench pull",
+        "easy_row", "lift:bench pull",
     }
     assert client.get("/me/usual", headers=bob).json()["paces"] == []
-    for key in ("easy_row", "test_2000", "lift:bench pull"):
+    for key in ("easy_row", "lift:bench pull"):
         last = put(client, alice, key=key).json()
-    assert last == {"paces": [], "tests": [], "lifts": [], "enough": 3}
+    assert last == {"paces": [], "tests": [], "hard_rows_from": None, "lifts": [], "enough": 3}
 
 
 @pytest.mark.parametrize("data, status", [
     ({"key": "other", "speed": 200}, 400), ({"key": "easy_row", "speed": 5000}, 422),
-    ({"key": "test_2000", "minutes": 2}, 400), ({"key": "lift:", "weight_kg": 5, "reps": 5}, 400),
+    ({"key": "test_2000", "speed": 200}, 400), ({"key": "lift:", "weight_kg": 5, "reps": 5}, 400),
     ({"key": "lift:x", "weight_kg": 5, "reps": 50}, 422),
 ])
 def test_bad_numbers_are_refused(client, alice, data, status):
@@ -157,3 +198,62 @@ def test_the_plan_uses_them(client, ready):  # noqa: F811
     assert squats and {s["weight_kg"] for s in squats} == {80}
     pulls = [s for w in workouts for s in w["sets"] if s["exercise"] == "Bench pull"]
     assert pulls and {s["weight_kg"] for s in pulls} == {None}
+
+
+def add(client, headers, key="test_2000", ago=1, minutes=7.0, **data):
+    return client.post("/me/tests", headers=headers, json={
+        "key": key, "day": str(TODAY - ago * DAY), "minutes": minutes, **data,
+    })
+
+
+def test_tests_are_kept_and_can_be_deleted(client, alice, bob):
+    add(client, alice, ago=40, minutes=7.2)
+    add(client, alice, minutes=7.3)
+    found = add(client, alice).json()
+    # A second one on the same day replaces the first.
+    assert [t["minutes"] for t in found["tests"]] == [7.0, 7.2]
+    assert found["hard_rows_from"] is None  # Needs a profile.
+    add(client, alice, "test_4x500", minutes=6.5, rest_minutes=6)
+    assert len(client.get("/me/export", headers=alice).json()["rowing_tests"]) == 3
+    first = found["tests"][0]["id"]
+    assert client.delete(f"/me/tests/{first}", headers=bob).status_code == 404
+    left = client.delete(f"/me/tests/{first}", headers=alice).json()["tests"]
+    assert [t["minutes"] for t in left if t["key"] == "test_2000"] == [7.2]
+
+
+@pytest.mark.parametrize("data", [
+    {"minutes": 2}, {"ago": -3}, {"rest_minutes": 6}, {"key": "test_4x500", "minutes": 6.5},
+])
+def test_odd_tests_are_refused(client, alice, data):
+    assert add(client, alice, **data).status_code == 400
+
+
+def test_a_new_test_moves_the_hard_rows_already_planned(client, ready):  # noqa: F811
+    client.patch("/me", json={"plan_start": str(NEXT - plan.WEEK)}, headers=ready)
+
+    def rows():
+        week = client.get(f"/plan/weeks/{NEXT}", params={"today": str(TODAY)}, headers=ready).json()
+        return {
+            w["id"]: w["speed_low"] for w in week["workouts"]
+            if w["workout_type"] == "rowing" and (w["rpe"] >= 6) == hard_ones
+        }
+    make(client, ready, focus="rowing")
+    hard_ones = False
+    easy = rows()
+    hard_ones = True
+    planned = rows()
+    assert planned
+    found = add(client, ready, minutes=6.0).json()
+    assert found["hard_rows_from"]["key"] == "test_2000"
+    faster = rows()
+    assert all(faster[id] > planned[id] for id in planned)
+    client.delete(f"/me/tests/{found['tests'][0]['id']}", headers=ready)
+    assert rows() == planned
+    # One that's logged as a workout works too.
+    client.post("/workouts/", headers=ready, json={
+        "workout_type": "rowing", "duration_minutes": 6, "distance_meters": 2000, "intensity_rpe": 10,
+        "workout_date": str(TODAY - DAY),
+    })
+    assert rows() == faster
+    hard_ones = False
+    assert rows() == easy

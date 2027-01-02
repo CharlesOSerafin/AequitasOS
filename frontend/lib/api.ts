@@ -19,6 +19,7 @@ import type {
   TeamSession,
   TeamSessionInput,
   TrainingWeek,
+  RowingTestInput,
   UsualInput,
   UsualNumbers,
   User,
@@ -136,6 +137,14 @@ export function getHeartRates() {
 
 export function getUsualNumbers() {
   return request<UsualNumbers>("GET", "/me/usual", "Couldn't load your usual numbers");
+}
+
+export function addTest(data: RowingTestInput) {
+  return request<UsualNumbers>("POST", "/me/tests", "Couldn't save the test", data);
+}
+
+export function deleteTest(id: number) {
+  return request<UsualNumbers>("DELETE", `/me/tests/${id}`, "Couldn't delete the test");
 }
 
 export function setUsualNumber(data: UsualInput) {

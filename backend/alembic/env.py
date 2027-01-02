@@ -16,6 +16,7 @@ from app.models.goal import Goal  # noqa: F401
 from app.models.concept2 import Concept2Connection, Concept2Result  # noqa: F401
 from app.models.garmin import GarminActivity, GarminConnection  # noqa: F401
 from app.models.strava import StravaActivity  # noqa: F401
+from app.models.rowing_test import RowingTest  # noqa: F401
 from app.models.login_session import LoginSession  # noqa: F401
 from app.models.plan import Event, PlannedWorkout, PlanWeek, TeamSession  # noqa: F401
 

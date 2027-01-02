@@ -15,8 +15,12 @@ from app.effort import PROFILE_FIELDS, heart_rates, load_entries, refresh_estima
 from app.models.daily import DailyCheck, Pause, WeekReview
 from app.models.goal import Goal
 from app.models.plan import Event, PlannedWorkout, PlanWeek, TeamSession
+from app.models.rowing_test import RowingTest
 from app.models.user import User
 from app.models.workout import Workout
+from app.plan import SLOTS
+from app.retarget import update_paces
+from app.schemas.common import RowId
 from app.schemas.goal import GoalRead
 from app.schemas.plan import (
     CheckRead,
@@ -36,8 +40,10 @@ from app.schemas.user import (
     UsualInput,
     UsualLift,
     UsualPace,
+    TestInput,
+    TestPace,
+    TestRead,
     UsualRead,
-    UsualTest,
 )
 from app.schemas.workout import WorkoutRead
 from app.security.dependencies import get_current_user, session_cookie
@@ -97,6 +103,11 @@ def read_usual_numbers(db: Session, user: User) -> UsualRead:
     # The app has no idea of the user's own day here. A day ahead of UTC is fine.
     today = datetime.now(timezone.utc).date() + timedelta(days=1)
     paces = usual.usual_paces(user, entries, today)
+    test = usual.hard_row_test(user, entries, today)
+    intervals = SLOTS["intervals"]
+    aim = usual.personal_targets(user, entries, today)(
+        "rowing", intervals.rpe, intervals.work_minutes, intervals.rest_minutes
+    )
     lifts = usual.usual_lifts(user, [entry.workout for entry in entries], today)
     return UsualRead(
         paces=[
@@ -104,12 +115,10 @@ def read_usual_numbers(db: Session, user: User) -> UsualRead:
             for key in usual.PACES if key in paces
         ],
         tests=[
-            UsualTest(
-                key=key, meters=usual.TESTS[key], typed=typed,
-                latest_minutes=latest.minutes, latest_day=latest.day,
-                best_minutes=best.minutes, best_day=best.day,
-            ) for key, (latest, best, typed) in usual.test_results(user, entries).items()
+            TestRead.model_validate(result)
+            for results in usual.test_results(user, entries).values() for result in results
         ],
+        hard_rows_from=test and TestPace(key=test.key, day=test.day, speed=sum(aim[:2]) / 2),
         lifts=[
             UsualLift(
                 key=f"lift:{key}", **lift._asdict(),
@@ -136,12 +145,6 @@ def set_usual_number(
     key, value = data.key, None
     if key in usual.PACES:
         value = data.speed and {"speed": data.speed}
-    elif key in usual.TESTS:
-        value = data.minutes and {
-            "minutes": data.minutes, "day": datetime.now(timezone.utc).date().isoformat(),
-        }
-        if value and usual.TESTS[key] / data.minutes >= usual.TOO_FAST:
-            raise HTTPException(400, "That time looks too fast")
     elif key.startswith("lift:"):
         name = usual.exercise_key(data.exercise or key[5:])
         if not name:
@@ -159,6 +162,46 @@ def set_usual_number(
     if len(numbers) > 200:
         raise HTTPException(400, "That's too many exercises")
     current_user.usual_numbers = numbers or None
+    db.commit()
+    return read_usual_numbers(db, current_user)
+
+@router.post("/tests", response_model=UsualRead)
+def add_test(
+    data: TestInput,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Keep a rowing test, and move the paces of hard rows to it."""
+    if data.day > datetime.now(timezone.utc).date() + timedelta(days=1) or data.day.year < 2000:
+        raise HTTPException(400, "Check the date")
+    if usual.TESTS[data.key] / data.minutes >= usual.TOO_FAST:
+        raise HTTPException(400, "That time looks too fast")
+    if (data.key in usual.RESTS) != (data.rest_minutes is not None):
+        raise HTTPException(400, "Only a test with several pieces has rest, and it needs it")
+    same_day = next((
+        t for t in current_user.rowing_tests if (t.key, t.day) == (data.key, data.day)
+    ), None)
+    if same_day:
+        same_day.minutes, same_day.rest_minutes = data.minutes, data.rest_minutes
+    elif len(current_user.rowing_tests) >= 1000:
+        raise HTTPException(400, "That's too many tests")
+    else:
+        current_user.rowing_tests.append(RowingTest(**data.model_dump()))
+    update_paces(db, current_user)
+    db.commit()
+    return read_usual_numbers(db, current_user)
+
+@router.delete("/tests/{test_id}", response_model=UsualRead)
+def delete_test(
+    test_id: RowId,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    test = next((t for t in current_user.rowing_tests if t.id == test_id), None)
+    if test is None:
+        raise HTTPException(404, "Test not found")
+    current_user.rowing_tests.remove(test)
+    update_paces(db, current_user)
     db.commit()
     return read_usual_numbers(db, current_user)
 
@@ -219,6 +262,10 @@ def export_data(
         "exported_at": datetime.now(timezone.utc),
         "account": AccountRead.model_validate(current_user),
         "usual_numbers": usual.typed_numbers(current_user),
+        "rowing_tests": [
+            {"key": t.key, "day": t.day, "minutes": t.minutes, "rest_minutes": t.rest_minutes}
+            for t in current_user.rowing_tests
+        ],
         "workouts": [
             WorkoutRead.model_validate(workout)
             for workout in get_workouts(db=db, current_user=current_user)

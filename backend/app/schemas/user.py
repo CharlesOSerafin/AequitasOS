@@ -115,14 +115,33 @@ class UsualPace(BaseModel):
     # How many workouts it's the average of. Null if the user typed it.
     count: Optional[int]
 
-class UsualTest(BaseModel):
+class TestRead(BaseModel):
+    """A rowing test. It has one of the ids: its own if it was typed, or that of
+    the workout it was logged as."""
+    id: Optional[int]
+    workout_id: Optional[int]
     key: str
-    meters: float
-    latest_minutes: float
-    latest_day: date
-    best_minutes: float
-    best_day: date
-    typed: bool
+    day: date
+    minutes: float
+    rest_minutes: Optional[float]
+
+    class Config:
+        from_attributes = True
+
+class TestInput(BaseModel):
+    key: Literal["test_500", "test_2000", "test_4x500", "test_5000"]
+    day: date
+    # Only the rowing.
+    minutes: float = Field(gt=0, le=120)
+    # All of the rest in a test with several pieces.
+    rest_minutes: Optional[float] = Field(default=None, gt=0, le=60)
+
+class TestPace(BaseModel):
+    """The test that hard rows take their pace from, until there are enough of them."""
+    key: str
+    day: date
+    # Meters a minute in hard intervals.
+    speed: float
 
 class UsualLift(BaseModel):
     key: str
@@ -137,7 +156,9 @@ class UsualLift(BaseModel):
 
 class UsualRead(BaseModel):
     paces: List[UsualPace]
-    tests: List[UsualTest]
+    # The latest first.
+    tests: List[TestRead]
+    hard_rows_from: Optional[TestPace]
     lifts: List[UsualLift]
     # With fewer workouts than this behind it, a number is a guess.
     enough: int
@@ -146,7 +167,6 @@ class UsualInput(BaseModel):
     """One number, typed by the user. With only the key it's removed again."""
     key: str = Field(max_length=100)
     speed: Optional[float] = Field(default=None, ge=30, lt=420)
-    minutes: Optional[float] = Field(default=None, gt=0, le=120)
     exercise: Optional[str] = Field(default=None, min_length=1, max_length=80)
     weight_kg: Optional[float] = Field(default=None, gt=0, le=1000)
     reps: Optional[int] = Field(default=None, ge=1, le=12)

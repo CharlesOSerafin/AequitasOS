@@ -5,6 +5,9 @@ plan takes its targets from them, so a suggestion looks like something the user
 really does. Easy and hard sessions are kept apart, because one average of both
 would be too fast for one and too slow for the other.
 
+A rowing test moves the hard paces at once, up or down. They follow it until
+there are enough hard rows from after it to say more.
+
 How far back to look, and how many workouts are enough, are judgment calls.
 """
 from collections import defaultdict
@@ -12,8 +15,9 @@ from datetime import date, timedelta
 from typing import NamedTuple, Optional
 
 from app.effort import (
-    LIFTING_MAX_REPS, OUTPUT_CURVE, SPEED_FADE, Entry, Target, _effective_minutes, _interpolate,
-    _swap, targets,
+    BEST_WINDOW, LIFTING_MAX_REPS, OUTPUT_CURVE, SPEED_FADE, WORLD_CLASS_VO2MAX, Entry, Target,
+    _at_reference, _effective_minutes, _interpolate, _swap, _watts, expected_best, has_profile,
+    targets,
 )
 from app.models.user import User
 from app.models.workout import Workout
@@ -33,8 +37,17 @@ PACES = ("easy_row", "hard_row", "easy_run", "hard_run")
 # What a typed pace is for, as an RPE.
 TYPED_RPE = {"easy": 3, "hard": 7}
 
-TESTS = {"test_500": 500, "test_2000": 2000, "test_5000": 5000}
-TEST_RPE = 7
+# The meters of each rowing test.
+TESTS = {"test_500": 500, "test_2000": 2000, "test_4x500": 2000, "test_5000": 5000}
+# How often it's rested in. The log can't tell 4 x 500 from other intervals, so
+# those tests have to be typed.
+RESTS = {"test_4x500": 3}
+# An easier row over the same distance is no test.
+TEST_RPE = 8.5
+# 500 m says too little about longer work.
+PACE_TESTS = {"test_2000", "test_4x500", "test_5000"}
+# Tests this close together are about the same fitness, so the best one counts.
+SAME_FITNESS = timedelta(days=28)
 
 # Meters a minute. Nobody holds this, so it's a mistake in the log.
 TOO_FAST = 420
@@ -55,8 +68,19 @@ class Pace(NamedTuple):
 
 
 class Result(NamedTuple):
-    minutes: float
+    key: str
     day: date
+    minutes: float
+    rest_minutes: Optional[float] = None
+    # One of these, for a typed or a logged one.
+    id: Optional[int] = None
+    workout_id: Optional[int] = None
+
+    @property
+    def output(self) -> float:
+        """What it comes to over the reference time, to compare tests by."""
+        minutes = _effective_minutes(self.minutes, self.rest_minutes)
+        return _at_reference("rowing", _watts(TESTS[self.key], self.minutes), minutes)
 
 
 class Lift(NamedTuple):
@@ -88,6 +112,7 @@ def _speed(entry: Entry) -> Optional[float]:
 
 def usual_paces(user: User, entries: list[Entry], day: date) -> dict[str, Pace]:
     found = defaultdict(list)
+    test = newest_test(user, entries, day)
     for entry in sorted(entries, key=lambda e: e.workout.workout_date, reverse=True):
         workout, rpe, speed = entry.workout, _rpe(entry.workout), _speed(entry)
         if not speed or not rpe or not timedelta(0) <= day - workout.workout_date <= RECENT:
@@ -99,6 +124,9 @@ def usual_paces(user: User, entries: list[Entry], day: date) -> dict[str, Pace]:
         else:
             continue
         key = f"{effort}_{SPORTS[workout.workout_type]}"
+        # Hard rows from before a test, and the test, say less than the test does.
+        if key == "hard_row" and test and workout.workout_date <= test.day:
+            continue
         if len(found[key]) < LATEST:
             minutes = _effective_minutes(workout.duration_minutes, entry.rest_minutes)
             found[key].append((speed, minutes, rpe))
@@ -113,27 +141,56 @@ def usual_paces(user: User, entries: list[Entry], day: date) -> dict[str, Pace]:
     return paces
 
 
-def test_results(user: User, entries: list[Entry]) -> dict[str, tuple[Result, Result, bool]]:
-    """The latest and the best time for each distance, and whether the latest was typed."""
+def test_results(user: User, entries: list[Entry]) -> dict[str, list[Result]]:
+    """All of the user's tests by their key, the latest first."""
+    # A typed one wins over a logged one of the same day.
     found = {}
     for key, meters in TESTS.items():
-        results = [
-            Result(entry.workout.duration_minutes * meters / entry.workout.distance_meters,
-                   entry.workout.workout_date)
-            for entry in entries
-            if entry.workout.workout_type == "rowing" and _speed(entry) and not entry.rest_minutes
-            and abs(entry.workout.distance_meters - meters) <= meters * 0.005
-            and (_rpe(entry.workout) or 0) >= TEST_RPE
-        ]
-        typed = typed_numbers(user).get(key)
-        if typed:
-            latest = Result(typed["minutes"], date.fromisoformat(typed["day"]))
-            results.append(latest)
-        elif results:
-            latest = max(results, key=lambda r: r.day)
-        if results:
-            found[key] = (latest, min(results, key=lambda r: r.minutes), bool(typed))
-    return found
+        if key in RESTS:
+            continue
+        for entry in entries:
+            workout = entry.workout
+            if (
+                workout.workout_type == "rowing" and _speed(entry) and not entry.rest_minutes
+                and abs(workout.distance_meters - meters) <= meters * 0.005
+                and (_rpe(workout) or 0) >= TEST_RPE
+            ):
+                result = Result(
+                    key, workout.workout_date,
+                    workout.duration_minutes * meters / workout.distance_meters,
+                    workout_id=workout.id,
+                )
+                same_day = found.get((key, result.day))
+                if same_day is None or result.minutes < same_day.minutes:
+                    found[key, result.day] = result
+    for typed in user.rowing_tests:
+        found[typed.key, typed.day] = Result(
+            typed.key, typed.day, typed.minutes, typed.rest_minutes, typed.id
+        )
+    results = defaultdict(list)
+    for result in sorted(found.values(), key=lambda r: r.day, reverse=True):
+        results[result.key].append(result)
+    return results
+
+
+def newest_test(user: User, entries: list[Entry], day: date) -> Optional[Result]:
+    """The test that says the most about the user's fitness on this day."""
+    if not has_profile(user):
+        return None
+    ceiling = expected_best("rowing", WORLD_CLASS_VO2MAX, user)
+    latest = []
+    for key, results in test_results(user, entries).items():
+        usable = (
+            r for r in results
+            # Faster than anyone is a mistake.
+            if timedelta(0) <= day - r.day <= BEST_WINDOW and r.output <= ceiling
+        )
+        if key in PACE_TESTS and (result := next(usable, None)):
+            latest.append(result)
+    if not latest:
+        return None
+    last = max(result.day for result in latest)
+    return max((r for r in latest if last - r.day <= SAME_FITNESS), key=lambda r: r.output)
 
 
 def exercise_key(name: str) -> str:
@@ -215,13 +272,18 @@ def weight_for(
     return round(max(round(weight / plate), 1) * plate, 3)
 
 
+def hard_row_test(user: User, entries: list[Entry], day: date) -> Optional[Result]:
+    """The test that hard rows get their pace from, if one does."""
+    test = newest_test(user, entries, day)
+    pace = usual_paces(user, entries, day).get("hard_row")
+    follows_rows = pace and (pace.count is None or pace.count >= ENOUGH)
+    return None if follows_rows else test
+
+
 def personal_targets(user: User, entries: list[Entry], day: date):
     """Like app.effort.targets, but at the user's usual pace where that's known."""
-    tests = [
-        (date.fromisoformat(typed["day"]), TESTS[key], typed["minutes"])
-        for key, typed in typed_numbers(user).items() if key in TESTS
-    ]
-    general = targets(user, entries, day, tests)
+    test = newest_test(user, entries, day)
+    general = targets(user, entries, day, test and (test.day, test.output))
     paces = usual_paces(user, entries, day)
     share = _swap(OUTPUT_CURVE)
 

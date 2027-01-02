@@ -441,20 +441,20 @@ test("usual numbers say where they come from and can be typed", async ({
     "A guess, from 2 rows"
   );
   await expect(rows.filter({ hasText: "Easy rows" })).toContainText("2:30.0 /500m");
-  await expect(rows.filter({ hasText: "2k" })).toContainText("best 7:00");
+  await expect(rows.filter({ hasText: "Hard rows" })).toContainText("From your 2k on");
   await expect(rows.filter({ hasText: "Back squat" })).toContainText("100 kg × 5");
   await expect(rows.filter({ hasText: "Hard runs" })).toContainText("None logged yet");
 
-  await page.getByRole("button", { name: "Edit 2k" }).click();
-  await expect(page.getByLabel("Minutes")).toHaveValue("7");
-  await expect(page.getByLabel("Seconds")).toHaveValue("06");
+  await page.getByRole("button", { name: "Edit Easy rows" }).click();
+  await expect(page.getByLabel("Minutes")).toHaveValue("2");
+  await expect(page.getByLabel("Seconds")).toHaveValue("30");
   await page.getByLabel("Minutes").fill("0");
   await page.getByLabel("Seconds").fill("0");
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page.getByText("Type the minutes and seconds.")).toBeVisible();
   // Key by key, so that a point on its own isn't lost.
   await page.getByLabel("Minutes").fill("");
-  await page.getByLabel("Minutes").pressSequentially("6");
+  await page.getByLabel("Minutes").pressSequentially("2");
   await page.getByLabel("Seconds").fill("");
   await page.getByLabel("Seconds").pressSequentially("10.9");
   await expect(page.getByLabel("Seconds")).toHaveValue("10.9");
@@ -464,7 +464,7 @@ test("usual numbers say where they come from and can be typed", async ({
   expect(sent[0]).toMatchObject({
     method: "PUT",
     path: "/me/usual",
-    body: { key: "test_2000", minutes: expect.closeTo(370.9 / 60, 8) },
+    body: { key: "easy_row", speed: expect.closeTo((500 * 60) / 130.9, 8) },
   });
 
   await page.getByRole("button", { name: "Edit Easy rows" }).click();
