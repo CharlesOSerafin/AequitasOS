@@ -1,11 +1,13 @@
 from datetime import date
-from typing import List, Literal, Optional
+from typing import Annotated, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator # type: ignore
 
 from app.schemas.workout import SetInput, SetRead
 
 Sport = Literal["rowing", "running", "biking"]
+# "06:00", where the user is.
+StartTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 
 
 class TeamSessionBase(BaseModel):
@@ -15,6 +17,7 @@ class TeamSessionBase(BaseModel):
     # Left out when the schedule doesn't say.
     minutes: Optional[float] = Field(default=None, gt=0, le=24 * 60)
     rpe: Optional[float] = Field(default=None, ge=1, le=10)
+    start_time: Optional[StartTime] = None
     # Set by the user for themselves, and not by the team.
     is_own: bool = False
 
@@ -47,6 +50,7 @@ class TeamSessionRead(BaseModel):
     title: Optional[str]
     minutes: Optional[float]
     rpe: Optional[float]
+    start_time: Optional[str]
     is_own: bool
     # The logged workout that did it.
     workout_id: Optional[int] = None
@@ -96,6 +100,7 @@ class EventRead(BaseModel):
 class PlannedWorkoutRead(BaseModel):
     id: int
     planned_date: date
+    start_time: Optional[str]
     workout_type: str
     slot: str
     title: Optional[str] = None
@@ -138,6 +143,8 @@ class PlannedWorkoutUpdate(BaseModel):
     """Fields left out stay as they are."""
     planned_date: Optional[date] = None
     workout_type: Optional[Sport] = None
+    # Null removes it.
+    start_time: Optional[StartTime] = None
 
 
 class StepRequest(BaseModel):

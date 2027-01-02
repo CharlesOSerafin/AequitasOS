@@ -44,6 +44,7 @@ export default function TeamSessionForm({
   const [title, setTitle] = useState(session?.title ?? "");
   const [minutes, setMinutes] = useState(String(session?.minutes ?? ""));
   const [rpe, setRpe] = useState(String(session?.rpe ?? ""));
+  const [start, setStart] = useState(session?.start_time ?? "");
   const [weeks, setWeeks] = useState("1");
   const [own, setOwn] = useState(session?.is_own ?? false);
   const [saving, setSaving] = useState(false);
@@ -63,6 +64,7 @@ export default function TeamSessionForm({
         title: title || null,
         minutes: !off && minutes ? Number(minutes) : null,
         rpe: !off && rpe ? Number(rpe) : null,
+        start_time: (!off && start) || null,
         is_own: own,
       },
       Number(weeks) || 1
@@ -106,6 +108,15 @@ export default function TeamSessionForm({
       {!off && (
         <>
           <label className="field-label">
+            <span>Starts at</span>
+            <input
+              className="field"
+              type="time"
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </label>
+          <label className="field-label">
             <span>Minutes</span>
             <input
               className="field"
@@ -145,7 +156,7 @@ export default function TeamSessionForm({
           <option value="me">Me</option>
         </select>
       </label>
-      <label className={`field-label ${session ? "" : "col-span-2 order-last"}`}>
+      <label className="field-label order-last col-span-2">
         <span>What it is</span>
         <input
           className="field"

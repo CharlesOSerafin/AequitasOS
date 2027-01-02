@@ -57,7 +57,7 @@ STAGES = {
         main=(3, 8), fast=(3, 5), support=(3, 10), spare=1,
     ),
     "strength": Stage(
-        "strength", "Heavy. Stop each set with 2 reps left, and rest 2 to 3 minutes after the big lifts.",
+        "strength", "Heavy. Stop each set with 2 reps left. Rest 2 to 3 minutes after the big lifts.",
         "Leg strength and the bench pull go with a faster 2k in elite rowers.",
         "https://openrepository.aut.ac.nz/handle/10292/4599",
         main=(4, 5), fast=(3, 3), support=(2, 8), spare=0,
@@ -91,6 +91,11 @@ LIFTS = {
         ("Split squat", "support"),
     ),
 }
+# Part of the planned time, like the rest between sets.
+WARM_UP = (
+    "Warm up for 8 minutes: 5 easy on the erg, then 5 reps at half weight and 3 at three quarters."
+)
+COOL_DOWN = "End with 3 easy minutes."
 FINISH = {
     "lift_a": "Finish with a plank, 3 x 45 seconds.",
     "lift_b": "Do the row and the split squat on each side.",
@@ -114,7 +119,7 @@ ALIASES = {
 LITTLE_HISTORY = 0.9
 AWAY = ((42, 0.8), (21, 0.9))
 
-NO_WEIGHT = "Where there's no weight, start light with 5 reps to spare and log it."
+NO_WEIGHT = "No weight shown? Start light, with 5 reps to spare."
 
 
 def is_lift(slot: str) -> bool:
@@ -186,10 +191,12 @@ def describe(slot: str, stage: Optional[str], sets: list[dict]) -> tuple[str, st
     """The text, the reason and its source for one of the app's lifts."""
     plan, name, light = STAGES[stage or "strength"], slot[-6:], slot.startswith("light")
     lines = [
+        WARM_UP,
         "Two sets of each, well short of your limit. Stop with 4 reps left." if light else plan.detail
     ]
     if "quick" not in slot:
         lines.append(FINISH[name])
+    lines.append(COOL_DOWN)
     if any(s["weight_kg"] is None and s["exercise"] != JUMP for s in sets):
         lines.append(NO_WEIGHT)
     return " ".join(lines), LIGHT_WHY if light else plan.why, LIGHT_SOURCE if light else plan.source

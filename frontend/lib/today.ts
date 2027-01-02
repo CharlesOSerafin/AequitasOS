@@ -33,6 +33,8 @@ export type Session = {
   rpe: number | null;
   // Null for a session with no set length, or a distance that isn't set.
   minutes: number | null;
+  // "06:00", or null if it isn't known.
+  start: string | null;
   meters: number | null;
   // The logged workout that did it.
   workoutId: number | null;
@@ -55,9 +57,15 @@ export function practiceSession(session: TeamSession): Session {
       session.title ||
       `${session.is_own ? "Your" : "Team"} ${nounFor(session.workout_type)}`,
     title: session.title,
-    detail: session.minutes ? formatDuration(session.minutes) : "",
+    detail: [
+      session.start_time && formatClock(session.start_time),
+      session.minutes && formatDuration(session.minutes),
+    ]
+      .filter(Boolean)
+      .join(" · "),
     rpe: session.rpe,
     minutes: session.minutes,
+    start: session.start_time ?? null,
     meters: null,
     workoutId: session.workout_id,
     done: session.workout_id !== null,
@@ -70,9 +78,15 @@ export function suggestedSession(workout: PlannedWorkout): Session {
     type: workout.workout_type,
     name: plannedName(workout),
     title: null,
-    detail: formatDuration(workout.minutes),
+    detail: [
+      workout.start_time && formatClock(workout.start_time),
+      formatDuration(workout.minutes),
+    ]
+      .filter(Boolean)
+      .join(" · "),
     rpe: workout.rpe,
     minutes: workout.minutes,
+    start: workout.start_time ?? null,
     meters: workout.distance_meters,
     workoutId: workout.workout_id,
     done: workout.workout_id !== null,
@@ -101,6 +115,7 @@ export function sessionsFor(
           : "",
         rpe: null,
         minutes: event.target_minutes,
+        start: null,
         meters: event.distance_meters,
         workoutId: event.workout_id,
         done: event.workout_id !== null,
@@ -113,7 +128,84 @@ export function sessionsFor(
         (w) => w.planned_date === day && w.workout_type !== "off" && !w.paused
       )
       .map(suggestedSession),
-  ];
+  ].sort((a, b) => byStart(a.start, b.start));
+}
+
+// Earlier first. Without a time it stays below the ones that have one.
+export function byStart(a?: string | null, b?: string | null): number {
+  return (a ?? "99").localeCompare(b ?? "99");
+}
+
+// Less than this between lifting and endurance work got in the way of
+// strength: https://pubmed.ncbi.nlm.nih.gov/25546450/
+const HOURS_APART = 6;
+const ENDURANCE = ["rowing", "running", "biking"];
+// Nobody wants to start a second session outside these, in minutes.
+const DAY_START = 6 * 60;
+const DAY_END = 20 * 60;
+const USUAL_MINUTES = 90;
+
+const toMinutes = (clock: string) =>
+  Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
+const toClock = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+// "6:00 AM", or "06:00" where that's usual.
+export function formatClock(clock: string): string {
+  return new Date(toMinutes(clock) * 60_000).toLocaleTimeString(undefined, {
+    timeZone: "UTC",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+// When to do a workout that shares its day with a lift, or a lift that shares
+// it with something else. Null if there's nothing to say.
+export function timingOf(workout: PlannedWorkout, plan: PlanWeek): string | null {
+  const lifting = workout.workout_type === "lifting";
+  if (!lifting && !ENDURANCE.includes(workout.workout_type)) return null;
+  const pairs = (type: string) =>
+    lifting ? ENDURANCE.includes(type) : type === "lifting";
+  const day = workout.planned_date;
+  const other = [
+    ...plan.team
+      .filter((s) => s.session_date === day && pairs(s.workout_type))
+      .map(practiceSession),
+    // Of two suggestions, only the lift says it.
+    ...plan.workouts
+      .filter(
+        (w) =>
+          lifting && w.planned_date === day && !w.paused && pairs(w.workout_type)
+      )
+      .map(suggestedSession),
+  ].sort((a, b) => (b.rpe ?? 5) - (a.rpe ?? 5))[0];
+  if (!other) return null;
+
+  const noun = `your ${nounFor(other.type)}`;
+  const apart = HOURS_APART * 60;
+  if (!other.start) {
+    return `Leave ${HOURS_APART} hours between this and ${noun} if you can.`;
+  }
+  const start = toMinutes(other.start);
+  const end = start + (other.minutes ?? USUAL_MINUTES);
+
+  if (workout.start_time) {
+    const mine = toMinutes(workout.start_time);
+    const gap = Math.max(mine - end, start - mine - workout.minutes);
+    if (gap >= apart) return null;
+    if (gap < 0) return `This is at the same time as ${noun}.`;
+    return `That's close to ${noun}. ${HOURS_APART} hours apart is better for your strength.`;
+  }
+  // To the next quarter of an hour.
+  const after = Math.ceil((end + apart) / 15) * 15;
+  if (after <= DAY_END) {
+    return `Best from ${formatClock(toClock(after))}, ${HOURS_APART} hours after ${noun}.`;
+  }
+  const before = Math.floor((start - apart - workout.minutes) / 15) * 15;
+  if (before >= DAY_START) {
+    return `Best by ${formatClock(toClock(before))}, ${HOURS_APART} hours before ${noun}.`;
+  }
+  return `Do it as far from ${noun} as your day allows.`;
 }
 
 export type DoneWorkout = {

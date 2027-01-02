@@ -34,6 +34,7 @@ export default function PlannedForm({
 
   const [first] = useState({
     day: workout.planned_date,
+    start: workout.start_time ?? "",
     sport: resting ? "rowing" : workout.workout_type,
     name: resting ? "" : plannedName(workout),
     minutes: resting ? "" : String(workout.minutes),
@@ -96,16 +97,18 @@ export default function PlannedForm({
     !swaps &&
     (setsChanged ||
       (Object.keys(first) as (keyof typeof first)[]).some(
-        (field) => field !== "day" && form[field] !== first[field]
+        (field) =>
+          field !== "day" && field !== "start" && form[field] !== first[field]
       ));
 
   async function save() {
     setSaving(true);
     const saved = await plans.change(workout, week, async () => {
       let now = workout;
-      if (form.day !== first.day || swaps) {
+      if (form.day !== first.day || form.start !== first.start || swaps) {
         now = await updatePlanned(workout.id, {
           planned_date: form.day,
+          start_time: form.start || null,
           ...(swaps ? { workout_type: form.sport } : {}),
         });
       }
@@ -171,7 +174,7 @@ export default function PlannedForm({
         </select>
       </label>
 
-      <label className="field-label col-span-6">
+      <label className="field-label col-span-3">
         <span>Name</span>
         <input
           type="text"
@@ -181,6 +184,15 @@ export default function PlannedForm({
           autoComplete="off"
           placeholder={swaps ? "Same workout, new targets" : undefined}
           {...text("name")}
+        />
+      </label>
+      <label className="field-label col-span-3">
+        <span>Starts at</span>
+        <input
+          type="time"
+          className="field"
+          value={form.start}
+          onChange={(e) => change({ start: e.target.value })}
         />
       </label>
 

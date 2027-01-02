@@ -1,5 +1,5 @@
 // Reads a schedule that was typed or pasted as text, one session on a line:
-// "Jan 5, rowing, 90 min, easy, Steady state". The date comes first. The rest
+// "Jan 5, 6:00 AM, rowing, 90 min, easy, Steady state". The date comes first. The rest
 // can be in any order, and what isn't recognized becomes the title.
 
 import { addDays } from "@/lib/training";
@@ -32,6 +32,17 @@ const EFFORTS: [RegExp, number][] = [
 
 function find<T>(choices: [RegExp, T][], text: string): T | undefined {
   return choices.find(([pattern]) => pattern.test(text))?.[1];
+}
+
+// "6 am", "6:30pm" or "18:30" as "18:30", or null.
+function readClock(text: string): string | null {
+  const found = text.match(/^(\d{1,2})(?::([0-5]\d))?\s*([ap])\.?m\.?$/) ??
+    text.match(/^(\d{1,2}):([0-5]\d)$/);
+  if (!found) return null;
+  const [, hours, minutes = "00", half] = found;
+  if (half ? +hours < 1 || +hours > 12 : +hours > 23) return null;
+  const hour = half ? (+hours % 12) + (half === "p" ? 12 : 0) : +hours;
+  return `${String(hour).padStart(2, "0")}:${minutes}`;
 }
 
 // "2027-01-05" for a real day, or null.
@@ -81,6 +92,7 @@ function readLine(text: string, today: string): ScheduleLine {
   let type: string | undefined;
   let minutes: number | null = null;
   let rpe: number | null = null;
+  let start: string | null = null;
   let own = false;
   const title: string[] = [];
 
@@ -92,6 +104,7 @@ function readLine(text: string, today: string): ScheduleLine {
     if (!type && find(TYPES, word)) type = find(TYPES, word);
     else if (!rpe && find(EFFORTS, word)) rpe = find(EFFORTS, word) ?? null;
     else if (length) minutes = Number(length[1]) * (length[2][0] === "h" ? 60 : 1);
+    else if (!start && readClock(word)) start = readClock(word);
     else if (effort) rpe = Number(effort[1]);
     else if (/^(me|mine|own)$/.test(word)) own = true;
     else title.push(part);
@@ -114,6 +127,7 @@ function readLine(text: string, today: string): ScheduleLine {
       title: title.join(", ") || null,
       minutes: off ? null : minutes,
       rpe: off ? null : rpe,
+      start_time: off ? null : start,
       is_own: own,
     },
   };

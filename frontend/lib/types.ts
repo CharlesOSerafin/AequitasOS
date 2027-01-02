@@ -165,6 +165,8 @@ export type TeamSession = {
   // Null when the schedule doesn't say.
   minutes: number | null;
   rpe: number | null;
+  // "06:00", or null if it isn't known.
+  start_time: string | null;
   // Set by the user for themselves, and not by the team.
   is_own: boolean;
   // The logged workout that did it.
@@ -176,6 +178,8 @@ export type TeamSessionInput = Omit<TeamSession, "id" | "workout_id">;
 export type PlannedWorkout = {
   id: number;
   planned_date: string;
+  // When the user wants to do it, like "16:30".
+  start_time: string | null;
   workout_type: string;
   slot: string;
   title: string;

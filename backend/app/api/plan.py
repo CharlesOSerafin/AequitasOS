@@ -741,6 +741,8 @@ def update_planned(
         if plan.monday(data.planned_date) != week.week_start:
             raise HTTPException(400, "Pick a day in the same week")
         workout.planned_date = data.planned_date
+    if "start_time" in data.model_fields_set:
+        workout.start_time = data.start_time
     if data.workout_type and data.workout_type != workout.workout_type:
         if workout.slot in ("own", "rest"):
             raise HTTPException(400, "Edit the workout to change its sport")

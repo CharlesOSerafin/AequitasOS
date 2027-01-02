@@ -141,28 +141,31 @@ _HARD_SOURCE = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12423243"
 _EASY = "Endurance plans keep about three quarters of the training easy."
 _EASY_SOURCE = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12568352"
 
+# Part of the time that an easy session is planned for.
+EASY_ENDS = "Take the first 5 minutes gently and ease off for the last 5."
+
 SLOTS = {
     "easy": Slot(
-        "Easy", "Steady the whole way. You should be able to talk in full sentences.",
+        "Easy", "Steady, at a pace where you can talk in full sentences. " + EASY_ENDS,
         _EASY, _EASY_SOURCE, rpe=EASY_RPE,
     ),
     "long": Slot(
-        "Long and easy", "The longest one of the week, just as easy as the others.",
+        "Long and easy", "The longest one of the week, just as easy as the others. " + EASY_ENDS,
         _EASY, _EASY_SOURCE, rpe=EASY_RPE,
     ),
     "intervals": Slot(
         "Intervals", "Warm up for 12 minutes, then 5 x 4 minutes hard with 3 minutes easy "
-        "between. Finish easy.",
+        "between. Finish with 6 minutes easy.",
         _HARD, _HARD_SOURCE, 50, 7, 20, 12,
     ),
     "short_intervals": Slot(
         "Intervals", "Warm up for 12 minutes, then 4 x 4 minutes hard with 3 minutes easy "
-        "between. Finish easy.",
+        "between. Finish with 8 minutes easy.",
         _HARD, _HARD_SOURCE, 45, 7, 16, 9,
     ),
     "steady_hard": Slot(
         "Steady hard", "Warm up for 10 minutes, then hold a strong, even effort for 20 "
-        "minutes. Finish easy.",
+        "minutes. Finish with 10 minutes easy.",
         _HARD, _HARD_SOURCE, 40, 6, 20,
     ),
     "race_pace": Slot(
@@ -171,7 +174,7 @@ SLOTS = {
     ),
     "race_sharp": Slot(
         "Short and sharp", "Warm up for 12 minutes, then 4 x 1 minute at race pace with 3 "
-        "minutes easy between. Finish easy.",
+        "minutes easy between. Finish with 5 minutes easy.",
         "In a taper the training gets shorter but stays fast.",
         "https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/", 30, 6, 4, 9,
     ),
@@ -183,12 +186,12 @@ SLOTS = {
     # The same aim in 30 minutes.
     "quick_intervals": Slot(
         "Short intervals", "Warm up for 8 minutes, then 4 x 3 minutes hard with 2 minutes easy "
-        "between. Finish easy.",
+        "between. Finish with 4 minutes easy.",
         _HARD, _HARD_SOURCE, SHORT_MINUTES, 7, 12, 6,
     ),
     "quick_steady": Slot(
         "Short and steady", "Warm up for 8 minutes, then hold a strong, even effort for 15 "
-        "minutes. Finish easy.",
+        "minutes. Finish with 7 minutes easy.",
         _HARD, _HARD_SOURCE, SHORT_MINUTES, 6, 15,
     ),
     "quick_lift_a": Slot("Short lift A", "", "", "", SHORT_MINUTES, 5),
@@ -342,11 +345,12 @@ def make_race_practice(slot: str, day: date, event: Event, target) -> PlannedWor
     rest = 3 * (count - 1)
     times = f"{count} x " if count > 1 else ""
     between = " with 3 minutes easy between" if count > 1 else ""
+    work = 12 + count * piece + rest
+    workout.minutes = ceil((work + 5) / 5) * 5
     workout.detail = (
         f"Warm up for 12 minutes, then {times}{_time(piece)} at the pace of your race{between}. "
-        "Finish easy."
+        f"Finish with {round(workout.minutes - work)} minutes easy."
     )
-    workout.minutes = ceil((12 + count * piece + rest + 5) / 5) * 5
     return workout
 
 
@@ -601,7 +605,7 @@ def step(
     changed = make("long" if is_long else "easy", workout.planned_date, sport, target, found)
     if is_long:
         # It may not be the longest one of the week, like the usual text says.
-        changed.detail = "Longer than usual, and just as easy."
+        changed.detail = "Longer than usual, and just as easy. " + EASY_ENDS
     return changed
 
 

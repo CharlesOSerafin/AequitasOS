@@ -64,6 +64,7 @@ export const workouts = [
 export const planned: PlannedWorkout = {
   id: 1,
   planned_date: TODAY,
+  start_time: null,
   workout_type: "rowing",
   slot: "easy",
   title: "Easy",
@@ -100,6 +101,7 @@ export const week: PlanWeek = {
       title: "Morning practice",
       minutes: 90,
       rpe: 6,
+      start_time: null,
       is_own: false,
       workout_id: null,
     },

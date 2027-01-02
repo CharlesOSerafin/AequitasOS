@@ -25,6 +25,8 @@ class TeamSession(Base):
     # Null when the schedule doesn't say.
     minutes = Column(Float, nullable=True)
     rpe = Column(Float, nullable=True)
+    # "06:00", where the user is. Null if it isn't known.
+    start_time = Column(String(5), nullable=True)
     # Set by the user for themselves, and not by the team.
     is_own = Column(Boolean, nullable=False, server_default=false())
 
@@ -90,6 +92,8 @@ class PlannedWorkout(Base):
         Integer, ForeignKey("plan_weeks.id", ondelete="CASCADE"), nullable=False, index=True
     )
     planned_date = Column(Date, nullable=False)
+    # When the user wants to do it, like "16:30".
+    start_time = Column(String(5), nullable=True)
     workout_type = Column(String(50), nullable=False)
     # Which kind of session it is. See SLOTS in app/plan.py.
     slot = Column(String(20), nullable=False)

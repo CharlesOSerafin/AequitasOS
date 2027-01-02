@@ -255,7 +255,11 @@ export function clearPlan(week: string) {
 
 export function updatePlanned(
   id: number,
-  data: { planned_date?: string; workout_type?: string }
+  data: {
+    planned_date?: string;
+    workout_type?: string;
+    start_time?: string | null;
+  }
 ) {
   return request<PlannedWorkout>(
     "PATCH",
