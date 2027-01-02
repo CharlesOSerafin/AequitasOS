@@ -81,6 +81,7 @@ The load and recovery numbers are simple app metrics. They aren't validated spor
 - Hard sessions never go next to another hard day, there are two lifts a week with the team's counted, and one day stays free. A run is at most 10% longer than your longest from the last 30 days.
 - Planned lifts follow what's published for competitive rowers: cleans, squats, bench pulls and trap bar deadlifts, four weeks each of building, strength and power. Weights start from your own lifts, lighter with little history or after time away. The lift on or right before a hard day is a light one. `backend/app/lifting.py` lists the sources, where they disagree, and what's a judgment call.
 - After 4 days without a workout, or a pause of 3 days or more, Today offers to ease you back in: lighter days, as many as you missed but 3 to 7, with hard sessions after them. It asks first, because the log can miss workouts.
+- There are nine kinds of hard rows, such as 4 x 4 minutes, 8 x 500 m, 20/40s, 30/9:30s and King Rat (5 x 5 minutes). The plan changes them from one four week pattern to the next, and **Hard rows** under a planned row lets you pick one yourself. Long ones only go into bigger weeks.
 - Each planned row has a target stroke rate: 18 to 20 for easy rows, 24 to 26 for steady hard ones, 26 to 30 for intervals and up to 36 for short, sharp ones before a race. Edit sets your own.
 - Rowing tests (500 m, 2k, 5k and 4 x 500 m) keep their history on the Progress page. All-out ones are found in your log, and you can type others. 4 x 500 always has to be typed, because the log can't tell it from other intervals. The latest test, faster or slower, sets the pace of your hard rows at once, also in weeks planned already. After three hard rows since then, those set it. A 500 m alone changes no pace.
 - On Sunday, once the day is done, Today looks back at the week: what was planned, what you did and how it felt. After a hard or medium week that went well it offers about 5% more hours for your usual week, and less when the week felt too hard or you did much less than planned twice in a row. Your hours only change when you say so. The rules are in `backend/app/review.py`.
@@ -277,6 +278,8 @@ All routes except register, login, `/`, and `/health` need the `aequitas_session
 | DELETE | `/plan/weeks/{date}` | Remove that week's plan. Practices stay. |
 | PATCH | `/plan/workouts/{id}` | Move a planned workout to another day of its week, or swap its sport |
 | DELETE | `/plan/workouts/{id}` | Drop a planned workout |
+| GET | `/plan/sessions` | The hard rows to pick from |
+| POST | `/plan/workouts/{id}/session` | Trade a planned row for one of them (`slot`) |
 | POST | `/me/tests` | Add a rowing test (`key`, `day`, `minutes`, and `rest_minutes` for 4 x 500) |
 | DELETE | `/me/tests/{id}` | Delete a typed rowing test |
 | POST | `/plan/review` | Close the review of a week (`today`, `week_start`, `hours` for a usual week) |

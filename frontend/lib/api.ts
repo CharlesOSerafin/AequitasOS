@@ -20,6 +20,7 @@ import type {
   TeamSessionInput,
   TrainingWeek,
   RowingTestInput,
+  RowSession,
   UsualInput,
   UsualNumbers,
   User,
@@ -299,6 +300,20 @@ export function pickVersion(id: number, kind: "easy" | "short" | "rest") {
     `/plan/workouts/${id}/version`,
     CHANGE_FAILED,
     { kind }
+  );
+}
+
+// The hard rows to pick from, easier ones first.
+export function getSessions() {
+  return request<RowSession[]>("GET", "/plan/sessions", "Couldn't load the sessions");
+}
+
+export function pickSession(id: number, slot: string) {
+  return request<PlannedWorkout>(
+    "POST",
+    `/plan/workouts/${id}/session`,
+    CHANGE_FAILED,
+    { slot }
   );
 }
 

@@ -33,6 +33,8 @@ from app.schemas.plan import (
     PlanRequest,
     Question,
     ReviewRead,
+    SessionPick,
+    SessionRead,
     StepRequest,
     TeamSchedule,
     TeamSessionBase,
@@ -844,10 +846,14 @@ def update_planned(
         check_not_paused(db, current_user, data.workout_type)
         # Race practice only makes sense in the sport of the race.
         slot = "short_intervals" if workout.slot.startswith("race") else workout.slot
+        if data.workout_type != "rowing":
+            slot = plan.usual_slot(slot)
         entries = load_entries(db, current_user.id)
         minutes = workout.minutes
         if data.workout_type == "running":
             minutes = min(minutes, run_limit(entries, workout.planned_date))
+        if slot != workout.slot:
+            minutes = min(minutes, plan.SLOTS[slot].minutes)
         swapped = plan.make(
             slot, workout.planned_date, data.workout_type,
             personal_targets(current_user, list(entries.values()), workout.planned_date), minutes,
@@ -915,6 +921,34 @@ def write_planned(
         "speed_high": None if lifting else data.speed,
         "stroke_rate": data.stroke_rate if data.workout_type == "rowing" else None,
     })
+    db.commit()
+    return describe(workout)
+
+
+@router.get("/sessions", response_model=List[SessionRead])
+def get_sessions(current_user: User = Depends(get_current_user)):
+    """The hard rows to pick from, easier ones first."""
+    return [
+        SessionRead(slot=name, **{
+            field: getattr(plan.SLOTS[name], field) for field in ("title", "detail", "minutes", "rpe")
+        }) for name in plan.SESSIONS
+    ]
+
+
+@router.post("/workouts/{planned_id}/session", response_model=PlannedWorkoutRead)
+def pick_session(
+    planned_id: RowId,
+    data: SessionPick,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Trade a row for one of the hard ones."""
+    workout, _ = get_owned_workout(db, planned_id, current_user)
+    if data.slot not in plan.SESSIONS or workout.workout_type != "rowing":
+        raise HTTPException(400, "Pick one of the sessions, for a row")
+    check_not_paused(db, current_user, "rowing")
+    target = get_targets(db, current_user, workout.planned_date)
+    plan.change(workout, plan.content(plan.make(data.slot, workout.planned_date, "rowing", target)))
     db.commit()
     return describe(workout)
 

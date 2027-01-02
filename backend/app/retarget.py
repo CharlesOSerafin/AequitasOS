@@ -11,7 +11,7 @@ from app.effort import load_entries
 from app.models.plan import PlannedWorkout, PlanWeek
 from app.models.user import User
 from app.models.workout import Workout
-from app.plan import HARD_RPE, SLOTS
+from app.plan import HARD_RPE, SLOTS, find_aim
 from app.usual import personal_targets
 
 # A race sets the pace of its own sessions.
@@ -41,8 +41,7 @@ def update_paces(db: Session, user: User) -> None:
     def moved(fields: dict) -> dict:
         if fields["slot"] not in HARD_SLOTS or fields["workout_type"] != "rowing":
             return fields
-        slot = SLOTS[fields["slot"]]
-        aim = target("rowing", slot.rpe, slot.work_minutes, slot.rest_minutes)
+        aim = find_aim(fields["slot"], "rowing", target)
         return {**fields, "speed_low": aim.speed_low, "speed_high": aim.speed_high}
 
     for workout in planned:

@@ -261,6 +261,15 @@ export type UsualInput = {
   reps?: number;
 };
 
+// A kind of hard row to pick.
+export type RowSession = {
+  slot: string;
+  title: string;
+  detail: string;
+  minutes: number;
+  rpe: number;
+};
+
 export type OwnWorkoutInput = {
   workout_type: string;
   title: string;

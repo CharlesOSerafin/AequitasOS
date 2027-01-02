@@ -363,6 +363,7 @@ def test_a_new_plan_starts_light_after_time_off(client, someone, sport):
 
 @pytest.mark.parametrize("slot", [
     "intervals", "short_intervals", "steady_hard", "race_sharp", "quick_intervals", "quick_steady",
+    "king_rat", "five_hundreds", "two_blocks", "twenty_forties", "thirties", "threshold",
 ])
 def test_the_text_adds_up_to_the_planned_time(slot):
     kind = plan.SLOTS[slot]
