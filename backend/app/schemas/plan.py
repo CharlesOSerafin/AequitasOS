@@ -128,6 +128,9 @@ class PlannedWorkoutRead(BaseModel):
     speed_high: Optional[float]
     heart_rate_low: Optional[float]
     heart_rate_high: Optional[float]
+    # Strokes a minute, only for rows. For intervals, in the hard parts.
+    stroke_rate_low: Optional[float] = None
+    stroke_rate_high: Optional[float] = None
     workout_id: Optional[int] = None
 
     class Config:
@@ -281,6 +284,7 @@ class OwnWorkout(BaseModel):
     detail: Optional[str] = Field(default=None, max_length=300)
     # Meters per minute.
     speed: Optional[float] = Field(default=None, gt=0, le=3000)
+    stroke_rate: Optional[float] = Field(default=None, ge=10, le=60)
     sets: List[SetInput] = Field(default=[], max_length=200)
 
     @field_validator("title", "detail", mode="before")

@@ -32,6 +32,11 @@ export default function PlannedForm({
       ? (workout.speed_low + workout.speed_high) / 2
       : null;
 
+  const middleRate =
+    workout.stroke_rate_low && workout.stroke_rate_high
+      ? (workout.stroke_rate_low + workout.stroke_rate_high) / 2
+      : null;
+
   const [first] = useState({
     day: workout.planned_date,
     start: workout.start_time ?? "",
@@ -40,6 +45,7 @@ export default function PlannedForm({
     minutes: resting ? "" : String(workout.minutes),
     meters: workout.distance_meters,
     pace: middle ? formatPace(middle, workout.workout_type, preferences) : "",
+    rate: middleRate ? String(middleRate) : "",
     rpe: resting ? "" : String(workout.rpe),
     detail: workout.detail ?? "",
   });
@@ -57,7 +63,7 @@ export default function PlannedForm({
     readPace(form.pace, form.sport, preferences) === null;
 
   const change = (part: Partial<typeof form>) => setForm({ ...form, ...part });
-  const text = (field: "name" | "minutes" | "pace" | "rpe" | "detail") => ({
+  const text = (field: "name" | "minutes" | "pace" | "rate" | "rpe" | "detail") => ({
     className: "field",
     value: form[field],
     onChange: (
@@ -70,8 +76,8 @@ export default function PlannedForm({
     change({
       sport,
       ...(sport === first.sport
-        ? { meters: first.meters, pace: first.pace }
-        : { meters: null, pace: "" }),
+        ? { meters: first.meters, pace: first.pace, rate: first.rate }
+        : { meters: null, pace: "", rate: "" }),
       ...(form.name === first.name || !form.name
         ? { name: sport === first.sport ? first.name : "" }
         : {}),
@@ -83,6 +89,7 @@ export default function PlannedForm({
     !form.name &&
     !form.meters &&
     !form.pace &&
+    !form.rate &&
     form.minutes === first.minutes &&
     form.rpe === first.rpe &&
     form.detail === first.detail;
@@ -126,6 +133,8 @@ export default function PlannedForm({
           : form.pace === first.pace && form.sport === first.sport
             ? middle
             : readPace(form.pace, form.sport, preferences),
+        stroke_rate:
+          form.sport === "rowing" && form.rate ? Number(form.rate) : null,
         sets: lifting ? fromDrafts(exercises) : [],
       });
     });
@@ -223,7 +232,7 @@ export default function PlannedForm({
 
       {!lifting && (
         <DistanceField
-          className="col-span-3"
+          className={form.sport === "rowing" ? "col-span-2" : "col-span-3"}
           label={`Distance (${unit})`}
           placeholder="Optional"
           unit={unit}
@@ -232,16 +241,32 @@ export default function PlannedForm({
         />
       )}
       {hasPace && (
-        <label className="field-label col-span-3">
+        <label
+          className={`field-label ${form.sport === "rowing" ? "col-span-2" : "col-span-3"}`}
+        >
           <span>
             {form.sport === "rowing" ? "Split (/500m)" : `Pace (/${unit})`}
           </span>
           <input
             type="text"
             inputMode="text"
-            placeholder="Optional, 2:15"
+            placeholder={form.sport === "rowing" ? "2:15" : "Optional, 2:15"}
             aria-invalid={badPace}
             {...text("pace")}
+          />
+        </label>
+      )}
+      {form.sport === "rowing" && (
+        <label className="field-label col-span-2">
+          <span>Rate (spm)</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min="10"
+            max="60"
+            step="any"
+            placeholder="Optional"
+            {...text("rate")}
           />
         </label>
       )}
@@ -287,7 +312,7 @@ export default function PlannedForm({
         <button
           type="button"
           onClick={() => {
-            change({ name: "", minutes: "", meters: null, pace: "", rpe: "", detail: "" });
+            change({ name: "", minutes: "", meters: null, pace: "", rate: "", rpe: "", detail: "" });
             setSetsChanged(true);
             setExercises([]);
           }}

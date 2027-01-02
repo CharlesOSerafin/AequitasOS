@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from app import plan
-from app.effort import targets
+from app.effort import Target, targets
 from app.models.plan import Event, TeamSession
 from app.models.user import User
 from tests.test_effort import PROFILE, estimates, save_profile
@@ -661,6 +661,15 @@ def test_writing_your_own(client, ready):
     assert own["heart_rate_low"] < own["heart_rate_high"]
     assert own["changed"] and own["slot"] == "own"
     assert first(client, ready, rpe=5) == own
+    # An easy row has a stroke rate. One that the user writes has their own, or none.
+    assert (row["stroke_rate_low"], row["stroke_rate_high"]) == (18, 20)
+    assert own["stroke_rate_low"] is None
+    own = client.put(url, json={**OWN, "stroke_rate": 24}, headers=ready).json()
+    assert own["stroke_rate_low"] == own["stroke_rate_high"] == 24
+    run = client.put(url, json={**OWN, "workout_type": "running", "stroke_rate": 24}, headers=ready).json()
+    assert run["stroke_rate_low"] is None
+    assert client.put(url, json={**OWN, "stroke_rate": 5}, headers=ready).status_code == 422
+    client.put(url, json=OWN, headers=ready)
 
     sets = [{"exercise": "Front squat", "reps": 5, "weight_kg": 80}] * 3
     lift = client.put(url, json={**OWN, "workout_type": "lifting", "sets": sets}, headers=ready).json()
@@ -743,3 +752,17 @@ def test_changes_are_private(client, ready, bob):
     assert client.post(f"{url}/step", json={"direction": "harder"}, headers=bob).status_code == 404
     assert client.post(f"{url}/restore", headers=bob).status_code == 404
     assert client.put(url, json=OWN, headers=bob).status_code == 404
+
+
+def test_every_hard_or_easy_row_has_a_stroke_rate():
+    for name, slot in plan.SLOTS.items():
+        assert bool(slot.stroke_rate) == (slot.rpe > 0 and "lift" not in name), name
+
+
+def test_putting_back_a_workout_from_before_stroke_rates():
+    workout = plan.make("easy", NEXT, "rowing", lambda *_: Target(), 60)
+    before = {k: v for k, v in plan.content(workout).items() if k != "stroke_rate"}
+    plan.change(workout, {**before, "minutes": 30})
+    workout.original = before
+    plan.change(workout, workout.original)
+    assert workout.original is None

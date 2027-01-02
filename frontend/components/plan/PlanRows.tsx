@@ -38,7 +38,7 @@ import type {
   Workout,
 } from "@/lib/types";
 
-// The pace, speed or power and the heart rate to aim for. In a session with
+// The pace, speed or power, heart rate and stroke rate to aim for. In a session with
 // hard parts, that's what they are for.
 export function targetsOf(workout: PlannedWorkout, preferences: Preferences) {
   const [slow, fast] = [workout.speed_low, workout.speed_high].map(
@@ -81,6 +81,9 @@ export function targetsOf(workout: PlannedWorkout, preferences: Preferences) {
       workout.heart_rate_low && workout.heart_rate_high
         ? `${workout.heart_rate_low}–${workout.heart_rate_high}`
         : null,
+    strokeRate: workout.stroke_rate_low
+      ? [...new Set([workout.stroke_rate_low, workout.stroke_rate_high])].join("–")
+      : null,
   };
 }
 
@@ -326,7 +329,7 @@ export function PlannedRow({
   const { preferences, workouts } = useAppData();
   const [editing, setEditing] = useState(false);
   const isDone = workouts.some((w) => w.id === workout.workout_id);
-  const { hardParts, speed, heartRate } = targetsOf(workout, preferences);
+  const { hardParts, speed, heartRate, strokeRate } = targetsOf(workout, preferences);
   const resting = workout.workout_type === "off";
 
   return (
@@ -367,11 +370,12 @@ export function PlannedRow({
         {workout.paused && <p className="text-sm font-semibold">Paused</p>}
         {!workout.workout_id && !workout.paused && (
           <>
-            {(speed || heartRate) && (
+            {(speed || heartRate || strokeRate) && (
               <p className="text-sm font-semibold tabular-nums">
                 {hardParts && "Hard parts "}
                 {[
                   speed && `${speed.value} ${speed.unit}`,
+                  strokeRate && `${strokeRate} spm`,
                   heartRate && `${heartRate} bpm`,
                 ]
                   .filter(Boolean)
