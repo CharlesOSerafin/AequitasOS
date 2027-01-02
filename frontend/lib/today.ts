@@ -41,8 +41,13 @@ export type Session = {
   done: boolean;
 };
 
+// Their names already say that they're rows.
+const ROWS_BY_NAME = ["king_rat", "five_hundreds", "twenty_forties", "thirties"];
+
 export function plannedName(workout: PlannedWorkout): string {
-  if (["own", "rest"].includes(workout.slot)) return workout.title;
+  if (["own", "rest", ...ROWS_BY_NAME].includes(workout.slot)) {
+    return workout.title;
+  }
   if (workout.workout_type === "lifting") return workout.title;
   if (workout.slot === "easy") return `Easy ${nounFor(workout.workout_type)}`;
   if (workout.slot === "long") return `Long ${nounFor(workout.workout_type)}`;

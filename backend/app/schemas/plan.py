@@ -158,6 +158,19 @@ class VersionRequest(BaseModel):
     kind: Literal["easy", "short", "rest"]
 
 
+class SessionRead(BaseModel):
+    """A kind of hard row that the user can pick."""
+    slot: str
+    title: str
+    detail: str
+    minutes: float
+    rpe: float
+
+
+class SessionPick(BaseModel):
+    slot: str = Field(max_length=20)
+
+
 class CheckInput(BaseModel):
     today: date
     feel: Optional[Literal["good", "ok", "rough"]] = None

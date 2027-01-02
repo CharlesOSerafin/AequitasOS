@@ -59,10 +59,7 @@ export function targetsOf(workout: PlannedWorkout, preferences: Preferences) {
   );
 
   return {
-    hardParts:
-      workout.slot.includes("intervals") ||
-      workout.slot.startsWith("race") ||
-      workout.slot.includes("steady"),
+    hardParts: workout.rpe >= 6 && workout.slot !== "own",
     speed:
       slow && fast
         ? {

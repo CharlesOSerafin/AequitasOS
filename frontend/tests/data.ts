@@ -208,6 +208,12 @@ export async function fakeApi(page: Page, options: {
     }
     const answers: Record<string, unknown> = {
       "/me": options.user ?? user,
+      "/plan/sessions": [
+        { slot: "steady_hard", title: "Steady hard", detail: "Warm up for 10 minutes, then hold a strong, even effort for 20 minutes. Finish with 10 minutes easy.", minutes: 40, rpe: 6 },
+        { slot: "thirties", title: "30/9:30s", detail: "Warm up for 15 minutes, then 4 x 30 seconds as hard as you can, each with 9:30 easy after it. Finish with 5 minutes easy.", minutes: 60, rpe: 6 },
+        { slot: "twenty_forties", title: "20/40s", detail: "Warm up for 10 minutes, then 50 x 20 seconds at your 2k pace with 40 seconds easy between. Finish with 10 minutes easy.", minutes: 70, rpe: 6 },
+        { slot: "king_rat", title: "King Rat", detail: "Warm up for 15 minutes, then 5 x 5 minutes, each as hard as you can repeat, with 5 minutes easy between. Finish with 10 minutes easy.", minutes: 70, rpe: 9 },
+      ],
       [path.startsWith("/me/tests") ? path : "/me/usual"]: {
         paces: [{ key: "easy_row", speed: 200, count: 2 }],
         tests: [

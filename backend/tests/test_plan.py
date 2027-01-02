@@ -702,7 +702,7 @@ def test_swapping_the_sport_can_be_put_back(client, ready):
 def test_a_change_says_what_it_does_to_the_week(client, ready):
     save_profile(client, ready, plan_start=str(NEXT - plan.WEEK))
     make(client, ready, focus="rowing")
-    row, hard_one = first(client, ready), first(client, ready, rpe=7)
+    row, hard_one = first(client, ready), first(client, ready, rpe=8)
     url = f"/plan/workouts/{row['id']}"
     next_to = date.fromisoformat(hard_one["planned_date"]) + DAY
     if next_to >= NEXT + plan.WEEK:
@@ -766,3 +766,54 @@ def test_putting_back_a_workout_from_before_stroke_rates():
     workout.original = before
     plan.change(workout, workout.original)
     assert workout.original is None
+
+
+def hard_rows(start, week, hours=12, sport="rowing", most=None):
+    user = User(**PROFILE, weekly_hours=hours, max_weekly_hours=most, plan_start=start)
+    kind, share = plan.week_kind(user, week)
+    found = plan.propose(user, week, week, kind, share, sport, targets(user, [], week))
+    return [w.slot for w in sorted(found.workouts, key=lambda w: -w.rpe) if w.rpe >= 6]
+
+
+def test_hard_rows_change_from_pattern_to_pattern():
+    start = NEXT
+    seen = []
+    for n in range(4):
+        hard = start + (4 * n + 1) * plan.WEEK
+        seen.append((hard_rows(start, hard), hard_rows(start, hard + 2 * plan.WEEK)))
+    assert seen[0] == (["five_hundreds", "thirties"], ["twenty_forties"])
+    assert seen[1] == (["king_rat", "threshold"], ["two_blocks"])
+    assert seen[2] == (["intervals", "steady_hard"], ["short_intervals"])
+    assert seen[3] == seen[0]
+    # A short week has no room for the long ones, and other sports keep the usual ones.
+    assert "king_rat" not in hard_rows(start, start + 5 * plan.WEEK, hours=4)
+    assert set(hard_rows(start, start + 5 * plan.WEEK, sport="biking")) == {"intervals", "steady_hard"}
+
+
+def test_paces_of_sessions():
+    user = User(**PROFILE)
+    target = targets(user, [], NEXT)
+    rows = {slot: plan.make(slot, NEXT, "rowing", target) for slot in plan.SESSIONS}
+    two_k = 2000 / plan.predict_minutes(target, "rowing", 2000)
+    assert rows["twenty_forties"].speed_low < two_k < rows["twenty_forties"].speed_high
+    assert rows["thirties"].speed_low is None
+    assert rows["steady_hard"].speed_low < rows["king_rat"].speed_low < two_k
+    assert rows["threshold"].speed_low < rows["two_blocks"].speed_low < rows["five_hundreds"].speed_low
+
+
+def test_picking_a_session(client, ready, bob):
+    titles = [s["title"] for s in client.get("/plan/sessions", headers=ready).json()]
+    assert len(titles) == len(set(titles)) == 9
+    make(client, ready, focus="rowing")
+    row = first(client, ready)
+    url = f"/plan/workouts/{row['id']}"
+    assert client.post(f"{url}/session", json={"slot": "king_rat"}, headers=bob).status_code == 404
+    assert client.post(f"{url}/session", json={"slot": "lift_a"}, headers=ready).status_code == 400
+    picked = client.post(f"{url}/session", json={"slot": "king_rat"}, headers=ready).json()
+    assert (picked["title"], picked["minutes"], picked["rpe"], picked["changed"]) == ("King Rat", 70, 9, True)
+    assert picked["can_ease"] and not picked["can_harden"] and picked["has_short"]
+    # On a bike it turns into intervals that aren't only for rowing.
+    ride = client.patch(url, json={"workout_type": "biking"}, headers=ready).json()
+    assert (ride["slot"], ride["minutes"]) == ("intervals", 50)
+    assert client.post(f"{url}/session", json={"slot": "king_rat"}, headers=ready).status_code == 400
+    assert client.post(f"{url}/restore", headers=ready).json()["slot"] == row["slot"]

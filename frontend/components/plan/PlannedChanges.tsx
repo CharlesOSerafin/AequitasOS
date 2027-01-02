@@ -3,9 +3,15 @@
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
 import PlannedForm from "@/components/plan/PlannedForm";
+import SessionList from "@/components/plan/SessionList";
 import TroubleForm from "@/components/plan/TroubleForm";
 import type { Plans } from "@/components/plan/usePlans";
-import { pickVersion, planWeek, restorePlanned, stepPlanned } from "@/lib/api";
+import {
+  pickSession,
+  pickVersion,
+  planWeek, restorePlanned,
+  stepPlanned,
+} from "@/lib/api";
 import type { PlannedWorkout } from "@/lib/types";
 
 // Trades a planned workout for an easier or harder one, opens it for editing
@@ -21,6 +27,7 @@ export default function PlannedChanges({
 }) {
   const [editing, setEditing] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function change(action: () => Promise<PlannedWorkout>) {
@@ -62,7 +69,8 @@ export default function PlannedChanges({
         </p>
       )}
       {!editing && (
-        <div className="flex flex-wrap gap-x-5 empty:hidden">
+        // Links are taller than they look, so a second row needs room.
+        <div className="flex flex-wrap gap-x-5 gap-y-6 empty:hidden">
           {workout.changed && (
             <button
               disabled={busy}
@@ -81,9 +89,25 @@ export default function PlannedChanges({
               Short on time
             </button>
           )}
+          {workout.workout_type === "rowing" && !workout.paused && (
+            <button
+              disabled={busy}
+              onClick={() => {
+                setPicking(!picking);
+                setStopping(false);
+              }}
+              aria-expanded={picking}
+              className="link"
+            >
+              Hard rows
+            </button>
+          )}
           {workout.workout_type !== "off" && !workout.paused && (
             <button
-              onClick={() => setStopping(!stopping)}
+              onClick={() => {
+                setStopping(!stopping);
+                setPicking(false);
+              }}
               aria-expanded={stopping}
               className="link"
             >
@@ -91,6 +115,16 @@ export default function PlannedChanges({
             </button>
           )}
         </div>
+      )}
+      {picking && !editing && (
+        <SessionList
+          current={workout.slot}
+          busy={busy}
+          onPick={async (slot) => {
+            await change(() => pickSession(workout.id, slot));
+            setPicking(false);
+          }}
+        />
       )}
       {stopping && !editing && (
         <TroubleForm

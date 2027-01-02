@@ -7,6 +7,8 @@ Fixed rules pick everything, so the same data always gives the same week:
 - Team practices come first and count toward the load and the most hours the
   user wants. The app only fills what's left.
 - Hard sessions go on days with no other hard one on either side.
+- Which hard rows those are changes from one four week pattern to the next, in a
+  fixed order. One that's too long or hard for the week gives way to a usual one.
 - Lifts are two a week, counting the team's, with a day between. The one on or
   right before a hard day is light. See app/lifting.py for what's in them.
 - Easy sessions fill the rest, and one day stays free.
@@ -41,7 +43,7 @@ from datetime import date, timedelta
 from math import ceil, inf
 from typing import NamedTuple, Optional
 
-from app.effort import FADE
+from app.effort import FADE, Target
 from app.models.plan import Event, PlannedWorkout, TeamSession
 from app.models.user import User
 from app.models.workout import Workout
@@ -141,6 +143,10 @@ class Slot(NamedTuple):
     rest_minutes: float = 0
     # Strokes a minute if it's a row, in the hard part if it has one.
     stroke_rate: Optional[tuple[int, int]] = None
+    # Where the pace isn't the one for the RPE: the one of a race this long, or
+    # none at all in sprints, which the app can't predict.
+    pace_meters: Optional[float] = None
+    sprint: bool = False
 
 
 _HARD = "Hard sessions raise your fitness, and recovering from one can take two days."
@@ -161,12 +167,12 @@ SLOTS = {
         _EASY, _EASY_SOURCE, rpe=EASY_RPE, stroke_rate=(18, 20),
     ),
     "intervals": Slot(
-        "Intervals", "Warm up for 12 minutes, then 5 x 4 minutes hard with 3 minutes easy "
+        "5 x 4 minutes", "Warm up for 12 minutes, then 5 x 4 minutes hard with 3 minutes easy "
         "between. Finish with 6 minutes easy.",
         _HARD, _HARD_SOURCE, 50, 7, 20, 12, (26, 30),
     ),
     "short_intervals": Slot(
-        "Intervals", "Warm up for 12 minutes, then 4 x 4 minutes hard with 3 minutes easy "
+        "4 x 4 minutes", "Warm up for 12 minutes, then 4 x 4 minutes hard with 3 minutes easy "
         "between. Finish with 8 minutes easy.",
         _HARD, _HARD_SOURCE, 45, 7, 16, 9, (26, 30),
     ),
@@ -190,6 +196,44 @@ SLOTS = {
     "lift_b": Slot("Lift B", "", "", "", LIFT_MINUTES, 5),
     "light_lift_a": Slot("Light lift A", "", "", "", LIGHT_LIFT_MINUTES, 4),
     "light_lift_b": Slot("Light lift B", "", "", "", LIGHT_LIFT_MINUTES, 4),
+    # Only for rowing. See ROWS for which ones the plan picks.
+    "king_rat": Slot(
+        "King Rat", "Warm up for 15 minutes, then 5 x 5 minutes, each as hard as you can repeat, "
+        "with 5 minutes easy between. Finish with 10 minutes easy.",
+        _HARD, _HARD_SOURCE, 70, 9, 25, 20, (28, 32),
+    ),
+    "five_hundreds": Slot(
+        "8 x 500 m", "Warm up for 12 minutes, then 8 x 500 m fast with 2 minutes easy between. "
+        "Finish with 6 minutes easy.",
+        "Fast pieces with short rest, from Concept2's own training plans.",
+        "https://www.concept2.com/training/plans/500m-erg-test", 45, 8, 13, 14, (30, 34),
+    ),
+    "two_blocks": Slot(
+        "2 x 4 x 2 minutes", "Warm up for 12 minutes, then 4 x 2 minutes hard with 1 minute easy "
+        "between. Row easy for 7 minutes and do all four again. Finish with 9 minutes easy.",
+        "Trained juniors who added this twice a week for 8 weeks took about 5 seconds off their 2k.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC8309708", 50, 7, 16, 13, (26, 30),
+    ),
+    "twenty_forties": Slot(
+        "20/40s", "Warm up for 10 minutes, then 50 x 20 seconds at your 2k pace with 40 seconds "
+        "easy between. Finish with 10 minutes easy.",
+        "It gives you many strokes at race pace without the strain of a race.",
+        _HARD_SOURCE, 70, 6, 17, 33, (30, 34), pace_meters=2000,
+    ),
+    "thirties": Slot(
+        "30/9:30s", "Warm up for 15 minutes, then 4 x 30 seconds as hard as you can, each with "
+        "9:30 easy after it. Finish with 5 minutes easy.",
+        "Short all-out pieces improved the 2k of national team rowers the most out of three kinds "
+        "of intervals. Theirs lasted a minute.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11983448", 60, 6, 2, 38, (34, 40), sprint=True,
+    ),
+    "threshold": Slot(
+        "3 x 10 minutes", "Warm up for 10 minutes, then 3 x 10 minutes strong and even with 3 "
+        "minutes easy between. Finish with 4 minutes easy.",
+        "Longer pieces raise the pace that you can hold for a long time.",
+        "https://rowingcanada.org/uploads/2021/02/The-System-of-Training-Intensity.pdf",
+        50, 6, 30, 6, (24, 28),
+    ),
     # The same aim in 30 minutes.
     "quick_intervals": Slot(
         "Short intervals", "Warm up for 8 minutes, then 4 x 3 minutes hard with 2 minutes easy "
@@ -213,6 +257,16 @@ SLOTS = {
 # The steps from one suggestion to an easier or harder one. Below them all is rest.
 EASY_STEPS = (30, 50, 75)
 HARD_STEPS = ("steady_hard", "short_intervals", "intervals")
+
+# Hard rows about as hard as each of those steps. Every four weeks the plan takes
+# the next one of each, and the usual ones are last.
+ROWS = (
+    ("thirties", "threshold", "steady_hard"),
+    ("twenty_forties", "two_blocks", "short_intervals"),
+    ("five_hundreds", "king_rat", "intervals"),
+)
+# What the user can pick for a day.
+SESSIONS = [slot for step in ROWS for slot in reversed(step)]
 
 # Everything about a planned workout but its day.
 CONTENT = (
@@ -525,6 +579,24 @@ def ease_back(workout: PlannedWorkout, back: Comeback, target) -> Optional[Plann
     return make("easy", day, sport, target, minutes)
 
 
+def usual_slot(slot: str) -> str:
+    """The kind of session to do instead in another sport than rowing."""
+    step = next((n for n, rows in enumerate(ROWS) if slot in rows), None)
+    return slot if step is None else HARD_STEPS[step]
+
+
+def find_aim(slot: str, sport: str, target, minutes: float = 0) -> Target:
+    """The pace and heart rate to aim for in a session of this kind."""
+    kind = SLOTS[slot]
+    if kind.sprint:
+        return Target()
+    if kind.pace_meters:
+        best = predict_minutes(target, sport, kind.pace_meters)
+        speed = best and kind.pace_meters / best
+        return Target(speed * 0.99, speed * 1.01) if speed else Target()
+    return target(sport, kind.rpe, kind.work_minutes or minutes, kind.rest_minutes)
+
+
 def make(
     slot: str, day: date, sport: str, target, minutes: Optional[float] = None
 ) -> PlannedWorkout:
@@ -532,7 +604,7 @@ def make(
     kind = SLOTS[slot]
     lifting = "lift" in slot
     minutes = minutes or kind.minutes
-    aim = target(sport, kind.rpe, kind.work_minutes or minutes, kind.rest_minutes)
+    aim = find_aim(slot, sport, target, minutes)
     meters = None
     if sport == "rowing" and slot in ("easy", "long"):
         meters = round(minutes * easy_row_speed(target) / 500) * 500
@@ -583,8 +655,9 @@ def step(
     now = None
     if not resting and workout.rpe >= HARD_RPE:
         now = {
-            "steady_hard": 0, "quick_steady": 0, "race_sharp": 0,
-            "short_intervals": 1, "quick_intervals": 1,
+            "quick_steady": 0, "race_sharp": 0,
+            "quick_intervals": 1,
+            **{slot: n for n, rows in enumerate(ROWS) for slot in rows},
         }.get(slot)
         if now is None:
             now = 0 if slot == "own" and workout.rpe < 7 else 2
@@ -766,20 +839,31 @@ def propose(
     hard_days = set(hard_nearby) | races | {s.session_date for s in ahead if may_be_hard(s)}
     known_hard = races | {s.session_date for s in ahead if s.rpe and may_be_hard(s)}
     in_week = sum(may_be_hard(s) for s in ahead) + hard_done
+    instead = {}
     if kind in ("taper", "race"):
         slots = ("race_sharp",) * 2 if event else ("short_intervals",)
     elif event and kind in HARD_SESSIONS:
         slots = ("race_pace", "steady_hard")
     else:
         slots = ("intervals" if kind == "hard" else "short_intervals", "steady_hard")
+        if sport == "rowing":
+            patterns = max((week - user.plan_start).days, 0) // 28 if user.plan_start else 0
+            instead = {HARD_STEPS[n]: rows[patterns % len(rows)] for n, rows in enumerate(ROWS)}
     no_hard = phase.no_hard if phase else set()
+
+    def has_room(slot, part=0.6):
+        minutes = SLOTS[slot].minutes
+        # About half of the load stays for easy work.
+        return minutes * SLOTS[slot].rpe <= max(load_left, 0) * part and minutes <= minutes_left
+
     count = 0 if sport in paused else max(HARD_SESSIONS.get(kind, 0) - in_week, 0)
     for slot in slots[:count]:
-        minutes, rpe = SLOTS[slot].minutes, SLOTS[slot].rpe
-        # Half of the load stays for easy work.
-        if minutes * rpe > max(load_left, 0) * 0.6 or minutes > minutes_left:
+        # Some of these are long, so they need a bigger week.
+        if has_room(instead.get(slot, slot), 0.4):
+            slot = instead.get(slot, slot)
+        if not has_room(slot):
             continue
-        if sport == "running" and minutes > run_limit:
+        if sport == "running" and SLOTS[slot].minutes > run_limit:
             continue
         fits = [
             day for day in empty

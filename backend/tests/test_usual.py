@@ -235,7 +235,7 @@ def test_a_new_test_moves_the_hard_rows_already_planned(client, ready):  # noqa:
         week = client.get(f"/plan/weeks/{NEXT}", params={"today": str(TODAY)}, headers=ready).json()
         return {
             w["id"]: w["speed_low"] for w in week["workouts"]
-            if w["workout_type"] == "rowing" and (w["rpe"] >= 6) == hard_ones
+            if w["workout_type"] == "rowing" and (w["rpe"] >= 6) == hard_ones and w["speed_low"]
         }
     make(client, ready, focus="rowing")
     hard_ones = False
